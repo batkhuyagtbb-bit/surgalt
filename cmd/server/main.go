@@ -295,6 +295,9 @@ func run(log *slog.Logger) error {
 		CSPMode:      env("CSP_MODE", "enforce"),
 		MinifyStatic: os.Getenv("STATIC_MINIFY") != "0",
 		IntroDir:     env("STORAGE_DIR", "./data") + "/intro",
+		// Өгөгдлийн сангийн автомат нөөшлөлт (backup.go): schedule.json байхгүй үед ашиглах анхдагч.
+		BackupIntervalHours: int(envInt("BACKUP_INTERVAL_HOURS", 168)),
+		BackupKeep:          int(envInt("BACKUP_KEEP", 7)),
 	}, st, tokens, hub, fstore, log)
 
 	base := env("PUBLIC_URL", "http://localhost"+env("ADDR", ":8080"))

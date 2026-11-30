@@ -61,12 +61,16 @@ type Config struct {
 	MinifyStatic bool
 	// IntroDir — нүүрний танилцуулга видеоны (HD) хавтас дискэнд: /static/intro/<нэр> эндээс (хоосон бол зөвхөн embed).
 	IntroDir string
+	// Өгөгдлийн сангийн автомат нөөшлөлтийн анхдагч хуваарь (backup.go; schedule.json байхгүй үед). 0 бол унтраана.
+	BackupIntervalHours int // анхдагч 168 (7 хоног)
+	BackupKeep          int // сүүлийн хэдийг үлдээх (анхдагч 7; 0 бол бүгдийг)
 }
 
 type Server struct {
 	// Давтах сануулга (review.go): сүүлд илгээсэн өдөр (процесс дотор; давхардлыг store.ClaimReviews хамгаална).
 	reviewMu     sync.Mutex
 	reviewDay    string
+	backupMu     sync.Mutex // нэг зэрэг нэг л нөөшлөлт (backup.go)
 	cfg          Config
 	store        store.Store
 	tokens       *auth.Signer
@@ -228,6 +232,7 @@ func (s *Server) Background(ctx context.Context) {
 	go s.reviewDue.Janitor(ctx, time.Minute)
 	go s.boardLoop(ctx)
 	go s.hitLoop(ctx)
+	go s.backupLoop(ctx)
 	go s.notifyLoop(ctx)
 	go s.payoutLoop(ctx)
 	go s.planLoop(ctx)
@@ -493,6 +498,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/transactions", s.handleAdminTransactions)
 	mux.HandleFunc("GET /api/admin/finance", s.handleAdminFinance)
 	mux.HandleFunc("GET /api/admin/system", s.handleAdminSystem)
+	// Өгөгдлийн сангийн нөөц хувилбар (backup.go)
+	mux.HandleFunc("GET /api/admin/backups", s.handleAdminBackups)
+	mux.HandleFunc("POST /api/admin/backups", s.handleAdminCreateBackup)
+	mux.HandleFunc("PUT /api/admin/backups/schedule", s.handleAdminBackupSchedule)
+	mux.HandleFunc("GET /api/admin/backups/{name}", s.handleAdminBackupDownload)
+	mux.HandleFunc("DELETE /api/admin/backups/{name}", s.handleAdminBackupDelete)
 	mux.HandleFunc("POST /api/admin/expenses", s.handleAdminAddExpense)
 	mux.HandleFunc("DELETE /api/admin/expenses/{id}", s.handleAdminDeleteExpense)
 	mux.HandleFunc("POST /api/hit", s.handleHit)

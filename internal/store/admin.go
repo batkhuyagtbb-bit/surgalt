@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"io"
 	"time"
 )
 
@@ -126,4 +127,9 @@ type DBStats struct {
 // DBStatser — сангийн хэмжээг гаргаж чаддаг store (ClickHouse); санах ойн store хэрэгжүүлэхгүй.
 type DBStatser interface {
 	DBStats(ctx context.Context) (*DBStats, error)
+}
+
+// DBBackuper — бүх хүснэгтийн өгөгдлийг ZIP болгон бичиж чаддаг store. Зөвхөн ClickHouse хэрэгжүүлнэ.
+type DBBackuper interface {
+	Backup(ctx context.Context, w io.Writer) error
 }

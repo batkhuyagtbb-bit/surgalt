@@ -1,7 +1,13 @@
 package store
 
 import (
+	"archive/zip"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"reflect"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -238,4 +244,142 @@ func (c *ClickHouse) DBStats(ctx context.Context) (*DBStats, error) {
 		return nil
 	})
 	return st, nil
+}
+
+// backupTableInfo — manifest.json доторх нэг хүснэгтийн тэмдэглэл.
+type backupTableInfo struct {
+	Name string `json:"name"`
+	Rows uint64 `json:"rows"`
+}
+
+// Backup — сангийн бүх (View биш, түр биш) хүснэгтийн өгөгдлийг нэг ZIP болгон w руу урсгаж бичнэ.
+// Хүснэгт бүр <name>.jsonl (NDJSON) болж бичигдэнэ; manifest.json-д ерөнхий мэдээлэл, _errors.txt-д алдаанууд.
+// Хүснэгтийг FINAL-гүйгээр уншина — backup нь бүх хувилбар, deleted мөрүүдийг түүхий байдлаар авна (нөхөн сэргээхэд бүрэн).
+// Санах ойд бүгдийг хураахгүй: ZIP writer руу шууд урсгана. Best-effort — нэг хүснэгтийн алдаа бусдыг зогсоохгүй.
+func (c *ClickHouse) Backup(ctx context.Context, w io.Writer) error {
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+
+	var dbName, chVersion string
+	if err := c.conn.QueryRow(ctx, "SELECT currentDatabase(), version()").Scan(&dbName, &chVersion); err != nil {
+		return err
+	}
+
+	// Хүснэгтийн нэрс (chTables-д байхгүй admin_expenses зэргийг ч багтаана).
+	var tables []string
+	if err := c.query(ctx, `SELECT name FROM system.tables WHERE database = currentDatabase()
+		AND engine NOT LIKE '%View%' AND NOT is_temporary ORDER BY name`, nil, func(r driver.Rows) error {
+		var name string
+		if err := r.Scan(&name); err != nil {
+			return err
+		}
+		tables = append(tables, name)
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	// firstErr — зөвхөн ҮХМЭЛ алдаа (manifest бичих, zip хаах). Нэг хүснэгтийн алдаа backup-ийг бүхэлд нь
+	// унагахгүй — _errors.txt-д тэмдэглээд үргэлжилнэ (нэг эвдэрсэн мөр бүх хуулбарыг зогсоохоос сэргийлнэ).
+	var firstErr error
+	var errLines []string
+	infos := make([]backupTableInfo, 0, len(tables))
+	for _, name := range tables {
+		rows, err := c.backupTable(ctx, zw, name)
+		if err != nil {
+			errLines = append(errLines, name+": "+err.Error())
+		}
+		infos = append(infos, backupTableInfo{Name: name, Rows: rows})
+	}
+
+	// manifest.json — хамгийн сүүлд (мөрийн тоо гарсан хойно).
+	manifest := map[string]any{
+		"created_at": time.Now().UTC().Format(time.RFC3339),
+		"database":   dbName,
+		"version":    chVersion,
+		"engine":     "ClickHouse",
+		"tables":     infos,
+	}
+	if mw, err := zw.Create("manifest.json"); err == nil {
+		enc := json.NewEncoder(mw)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(manifest); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	} else if firstErr == nil {
+		firstErr = err
+	}
+
+	if len(errLines) > 0 {
+		if ew, err := zw.Create("_errors.txt"); err == nil {
+			for _, line := range errLines {
+				_, _ = io.WriteString(ew, line+"\n")
+			}
+		}
+	}
+	if err := zw.Close(); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	return firstErr
+}
+
+// backupTable — нэг хүснэгтийн бүх мөрийг <name>.jsonl (NDJSON) болгон zw руу бичиж, мөрийн тоог буцаана.
+func (c *ClickHouse) backupTable(ctx context.Context, zw *zip.Writer, name string) (uint64, error) {
+	jw, err := zw.Create(name + ".jsonl")
+	if err != nil {
+		return 0, err
+	}
+	var rowCount uint64
+	// backtick-ээр хашина; FINAL биш — түүхий бүх мөр (хувилбар, deleted орно).
+	err = c.query(ctx, "SELECT * FROM `"+name+"`", nil, func(r driver.Rows) error {
+		cols := r.Columns()
+		types := r.ColumnTypes()
+		ptrs := make([]any, len(cols))
+		for i, ct := range types {
+			ptrs[i] = reflect.New(ct.ScanType()).Interface()
+		}
+		if err := r.Scan(ptrs...); err != nil {
+			return err
+		}
+		rec := make(map[string]any, len(cols))
+		for i, col := range cols {
+			rec[col] = jsonSafeFloat(reflect.ValueOf(ptrs[i]).Elem().Interface())
+		}
+		b, err := json.Marshal(rec)
+		if err != nil {
+			return fmt.Errorf("мөрийг JSON болгоход: %w", err)
+		}
+		if _, err := jw.Write(append(b, '\n')); err != nil {
+			return err
+		}
+		rowCount++
+		return nil
+	})
+	return rowCount, err
+}
+
+// jsonSafeFloat — NaN/±Inf float утгыг null болгоно (json.Marshal тэдгээрт алдаа өгдөг тул). Nullable (*float)
+// болон scalar хоёуланг барина. Ийм утга study_sessions.focus_sum зэрэгт орж ирж болзошгүй.
+func jsonSafeFloat(v any) any {
+	switch x := v.(type) {
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return nil
+		}
+	case float32:
+		if d := float64(x); math.IsNaN(d) || math.IsInf(d, 0) {
+			return nil
+		}
+	case *float64:
+		if x != nil && (math.IsNaN(*x) || math.IsInf(*x, 0)) {
+			return nil
+		}
+	case *float32:
+		if x != nil {
+			if d := float64(*x); math.IsNaN(d) || math.IsInf(d, 0) {
+				return nil
+			}
+		}
+	}
+	return v
 }

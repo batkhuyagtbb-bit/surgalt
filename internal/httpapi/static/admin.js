@@ -698,9 +698,19 @@ VIEWS.system = {
   fresh: false,
   async render(tools, el, live) {
     const self = VIEWS.system;
-    tools.innerHTML = `<button type="button" class="btn btn-ghost btn-sm" data-fresh>${ic("refresh", 16)} Шинээр тооцох</button>`;
-    tools.onclick = (e) => { if (e.target.closest("[data-fresh]")) { self.fresh = true; route(); } };
-    const d = await api("/api/admin/system" + (self.fresh ? "?fresh=1" : "")); self.fresh = false;
+    tools.innerHTML = `<button type="button" class="btn btn-gold btn-sm" data-backup-now>${ic("down", 16)} Одоо нөөцлөх</button><button type="button" class="btn btn-ghost btn-sm" data-fresh>${ic("refresh", 16)} Шинээр тооцох</button>`;
+    tools.onclick = async (e) => {
+      if (e.target.closest("[data-fresh]")) { self.fresh = true; route(); return; }
+      const b = e.target.closest("[data-backup-now]");
+      if (!b || b.disabled) return;
+      b.disabled = true; b.innerHTML = `${ic("refresh", 16)} Бэлдэж байна…`;
+      try { const r = await api("/api/admin/backups", { method: "POST" }); toast(`Нөөцлөлөө ✓ ${r?.name || ""}`); route(); }
+      catch (x) { toast(x.message, true); b.disabled = false; b.innerHTML = `${ic("down", 16)} Одоо нөөцлөх`; }
+    };
+    const [d, bk] = await Promise.all([
+      api("/api/admin/system" + (self.fresh ? "?fresh=1" : "")),
+      api("/api/admin/backups").catch(() => null),
+    ]); self.fresh = false;
     if (!live()) return;
     const F = d.files, D = d.db, S = d.server;
     const fUsed = F ? F.disk_total - F.disk_free : 0, low = F && F.disk_total && F.disk_free / F.disk_total < 0.1;
@@ -726,6 +736,30 @@ VIEWS.system = {
     ${(D.tables || []).length ? `<div class="adm-table-wrap"><table class="adm-table" id="dbT"><thead><tr><th data-sort="name" data-type="text">Хүснэгт</th><th data-sort="rows">Мөр</th><th data-sort="bytes">Дискэн дээр</th><th data-sort="raw">Шахаагүй</th><th data-sort="ratio">Шахалт</th></tr></thead><tbody></tbody></table></div>` : ""}` : ""}
     ${d.db_err ? `<p class="adm-empty">⚠️ Өгөгдлийн сангийн хэмжээг уншиж чадсангүй: ${esc(d.db_err)}</p>` : ""}
 
+    <h2 class="adm-h">Нөөц хувилбар (backup)</h2>
+    <p class="muted small" style="margin:-4px 0 12px">Бүх хүснэгтийн өгөгдлийг нэг ZIP файл (хүснэгт тус бүр <code>.jsonl</code> + <code>manifest.json</code>) болгон сервер дискэн дээр үүсгэнэ. Сервер доорх хуваарьаар автоматаар нөөцлөж, хуучныг нь устгана; бэлэн файлыг жагсаалтаас татна. Файл бүрэн өгөгдөл (нууц мэдээлэл) агуулах тул зөвхөн хянагчид татагдана.</p>
+    <section class="adm-card">
+      <header><h3>Автомат хуваарь</h3><span class="muted small" id="bkNext"></span></header>
+      ${bk ? `<div class="bk-sched" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:13px">Давтамж<select id="bkInterval">
+          <option value="0">Унтраах</option>
+          <option value="12">12 цаг тутам</option>
+          <option value="24">Өдөр бүр</option>
+          <option value="168">7 хоногт нэг</option>
+          <option value="720">30 хоногт нэг</option>
+        </select></label>
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:13px">Хадгалах тоо<input type="number" id="bkKeep" min="1" max="365" step="1" style="width:90px"></label>
+        <button type="button" class="btn btn-gold btn-sm" data-bk-save>Хуваарь хадгалах</button>
+      </div>` : `<p class="muted small">Хуваарийн мэдээлэл ачаалж чадсангүй. Хуудсаа сэргээнэ үү.</p>`}
+    </section>
+    <section class="adm-card">
+      <header><h3>Нөөц файлууд</h3><span class="muted small">${num((bk?.backups || []).length)} файл</span></header>
+      ${(bk?.backups || []).length ? `<div class="bk-list">${bk.backups.map((f) => `<div class="bk-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line,#eee)">
+        <div style="min-width:0"><code>${esc(f.name)}</code><br><small class="muted">${bytes(f.size)} · ${dt(f.created_at)}</small></div>
+        <div style="display:flex;gap:6px;flex-shrink:0"><button type="button" class="btn btn-ghost btn-sm" data-bk-dl="${esc(f.name)}">${ic("down", 15)} Татах</button><button type="button" class="btn btn-ghost btn-sm" data-bk-del="${esc(f.name)}">${ic("trash", 15)}</button></div>
+      </div>`).join("")}</div>` : empty(bk ? "Одоохондоо нөөц хувилбар алга — «Одоо нөөцлөх» дарна уу" : "Нөөц хувилбарын мэдээлэл ачаалж чадсангүй")}
+    </section>
+
     <h2 class="adm-h">Сервер</h2>
     <section class="kp-grid small">
       ${kpi("Ажилласан хугацаа", uptime(S.uptime_sec), `${dt(S.started_at)}-с хойш`)}
@@ -734,6 +768,34 @@ VIEWS.system = {
       ${kpi("Хувилбар", esc(S.version || "—"), `${esc(S.go || "")} · ${num(S.goroutines)} goroutine`)}
     </section>`;
     if ($("#dbT")) sortable($("#dbT"), D.tables.map((t) => ({ ...t, ratio: t.bytes ? t.raw / t.bytes : 0 })), (t) => `<tr><td><code>${esc(t.name)}</code></td><td class="n">${num(t.rows)}</td><td class="n"><b>${bytes(t.bytes)}</b></td><td class="n">${t.raw ? bytes(t.raw) : "—"}</td><td class="n">${t.ratio ? t.ratio.toFixed(1) + "×" : "—"}</td></tr>`, ["bytes", -1]);
+    const sc = bk?.schedule;
+    const iSel = $("#bkInterval"), kIn = $("#bkKeep");
+    if (sc && iSel && kIn) {
+      if (![...iSel.options].some((o) => +o.value === sc.interval_hours)) iSel.add(new Option(`${sc.interval_hours} цаг тутам`, sc.interval_hours), iSel.options[1]);
+      iSel.value = String(sc.interval_hours); kIn.value = sc.keep;
+    }
+    const nx = $("#bkNext");
+    if (nx) nx.textContent = !sc ? "" : !sc.interval_hours ? "Автомат унтраалттай" : bk?.next_at ? `Дараагийнх: ${dt(bk.next_at)}` : "Эхний нөөшлөлт удахгүй";
+    el.onclick = async (e) => {
+      const dl = e.target.closest("[data-bk-dl]");
+      if (dl) { try { await download("/api/admin/backups/" + encodeURIComponent(dl.dataset.bkDl), dl.dataset.bkDl); } catch { toast("Татаж чадсангүй — дахин оролдоно уу", true); } return; }
+      const del = e.target.closest("[data-bk-del]");
+      if (del) {
+        if (!confirm(`${del.dataset.bkDel}-ийг бүр мөсөн устгах уу?`)) return;
+        try { await api("/api/admin/backups/" + encodeURIComponent(del.dataset.bkDel), { method: "DELETE" }); toast("Устгалаа"); route(); }
+        catch (x) { toast(x.message, true); }
+        return;
+      }
+      const sv = e.target.closest("[data-bk-save]");
+      if (sv) {
+        if (!iSel || !kIn) { toast("Мэдээлэл ачаалагдаагүй — хуудсаа сэргээнэ үү", true); return; }
+        const iv = +iSel.value, kp = +kIn.value;
+        if (iv > 0 && kp < 1) { toast("Автомат асаалттай үед хадгалах тоо дор хаяж 1 байх ёстой", true); return; }
+        sv.disabled = true;
+        try { await api("/api/admin/backups/schedule", { method: "PUT", body: { interval_hours: iv, keep: kp } }); toast("Хуваарь хадгалагдлаа ✓"); route(); }
+        catch (x) { toast(x.message, true); sv.disabled = false; }
+      }
+    };
   },
 };
 
