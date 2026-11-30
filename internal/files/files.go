@@ -74,8 +74,9 @@ type Store struct {
 	key         []byte
 	maxFileSize int64
 	tc          *Transcoder
-	locks       sync.Map // teacherID -> *sync.Mutex (квот шалгалтыг цуваа болгоно)
-	refs        sync.Map // тасалбарын богино лавлагаа -> refHit (видео гүйлгэх бүрт хавтас уншихгүй)
+	opt         *optWorker // Office/PDF-ийг оруулсны дараа ард шахагч (optimize.go); nil — шахахгүй
+	locks       sync.Map   // teacherID -> *sync.Mutex (квот шалгалтыг цуваа болгоно)
+	refs        sync.Map   // тасалбарын богино лавлагаа -> refHit (видео гүйлгэх бүрт хавтас уншихгүй)
 }
 
 type refHit struct{ path, disk string }
@@ -270,6 +271,8 @@ func (s *Store) SaveOpts(teacherID, visibility, originalName string, r io.Reader
 	if err != nil {
 		return nil, err
 	}
+	// Office/PDF: файл шууд бэлэн; ард шахаж ижил нэрээр нь атомаар солино (optimize.go).
+	s.queueOptimize(final)
 	return s.info(teacherID, visibility, fi), nil
 }
 
@@ -390,6 +393,7 @@ func (s *Store) Delete(teacherID, visibility, name string) error {
 	if os.Remove(filepath.Join(vdir, failedPrefix+name)) == nil {
 		removed = true
 	}
+	_ = os.Remove(filepath.Join(vdir, optimizePendingPrefix+name)) // шахах дарааллын тэмдэг
 	// Хөрвүүлж буй эх файлууд (өргөтгөл нь өөр байж болно).
 	stem := strings.TrimSuffix(name, filepath.Ext(name))
 	if ms, _ := filepath.Glob(filepath.Join(vdir, processingPrefix+globEscape(stem)+".*")); len(ms) > 0 {

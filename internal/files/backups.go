@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -122,6 +123,101 @@ func (s *Store) VerifyBackup(name string) error {
 		}
 	}
 	return errors.New("manifest.json дутуу — нөөц хувилбар бүрэн бус")
+}
+
+// ErrNoBackup — сэргээхэд тохирох (manifest-тэй, мөртэй) нөөц хувилбар алга.
+var ErrNoBackup = errors.New("сэргээх нөөц хувилбар алга")
+
+// BackupCheck — нөөц ZIP-ийн агуулгыг шалгасан дүн (сэргээхийн өмнө).
+type BackupCheck struct {
+	Complete  bool   // _errors.txt алга — бүх хүснэгт алдаагүй нөөшлөгдсөн
+	Tables    int    // manifest-ийн хүснэгтийн тоо
+	Rows      uint64 // manifest-ийн нийт мөр
+	CreatedAt string // manifest-ийн created_at
+}
+
+// CheckBackupFile — дурын замтай (нэрийн хэлбэр шалгахгүй — RESTORE_FROM-д) ZIP-ийг нээж, manifest.json-ийг
+// уншиж задалж, _errors.txt байгаа эсэхийг шалгана. Зөвхөн төв директор ба manifest-ийг уншина (хурдан).
+func CheckBackupFile(path string) (BackupCheck, error) {
+	var chk BackupCheck
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return chk, err
+	}
+	defer zr.Close()
+	var manifest *zip.File
+	chk.Complete = true
+	for _, f := range zr.File {
+		switch f.Name {
+		case "manifest.json":
+			manifest = f
+		case "_errors.txt":
+			chk.Complete = false
+		}
+	}
+	if manifest == nil {
+		return chk, errors.New("manifest.json дутуу — нөөц хувилбар бүрэн бус")
+	}
+	rc, err := manifest.Open()
+	if err != nil {
+		return chk, err
+	}
+	defer rc.Close()
+	var m struct {
+		CreatedAt string `json:"created_at"`
+		Tables    []struct {
+			Name string `json:"name"`
+			Rows uint64 `json:"rows"`
+		} `json:"tables"`
+	}
+	if err := json.NewDecoder(io.LimitReader(rc, 64<<20)).Decode(&m); err != nil {
+		return chk, fmt.Errorf("manifest.json уншигдсангүй: %w", err)
+	}
+	chk.Tables, chk.CreatedAt = len(m.Tables), m.CreatedAt
+	for _, t := range m.Tables {
+		chk.Rows += t.Rows
+	}
+	return chk, nil
+}
+
+// RestoreCandidate — хоосон санг сэргээх нөөц хувилбар: хамгийн шинэ, VerifyBackup-ийг давсан, manifest нь
+// уншигддаг, нэг ч мөртэй, _errors.txt-гүй (complete=true) файл. Бүрэн нь алга бол хамгийн шинэ бүрэн бусыг
+// complete=false-тай буцаана. Аль нь ч алга бол ErrNoBackup.
+// «Шинэ» — файлын нэрэн дэх үүссэн цагаар (surgalt-backup-YYYYMMDD-HHMMSS): файлуудыг өөр сервер рүү хуулахад
+// ModTime өөрчлөгддөг ч нэр хэвээр үлдэнэ. 0 мөртэй (хоосон сангаас авсан) backup-ийг алгасна — түүнийг
+// «сэргээх» нь утгагүй бөгөөд өмнөх жинхэнэ хувилбарыг халхлах ёсгүй.
+func (s *Store) RestoreCandidate() (path string, info BackupInfo, complete bool, err error) {
+	list, err := s.ListBackups()
+	if err != nil {
+		return "", BackupInfo{}, false, err
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].Name != list[j].Name {
+			return list[i].Name > list[j].Name
+		}
+		return list[i].CreatedAt.After(list[j].CreatedAt)
+	})
+	var partial *BackupInfo
+	for i := range list {
+		b := list[i]
+		if s.VerifyBackup(b.Name) != nil {
+			continue
+		}
+		chk, err := CheckBackupFile(filepath.Join(s.BackupsDir(), b.Name))
+		if err != nil || chk.Rows == 0 {
+			continue
+		}
+		if chk.Complete {
+			return filepath.Join(s.BackupsDir(), b.Name), b, true, nil
+		}
+		if partial == nil {
+			partial = &b
+		}
+	}
+	if partial != nil {
+		return filepath.Join(s.BackupsDir(), partial.Name), *partial, false, nil
+	}
+	return "", BackupInfo{}, false, ErrNoBackup
 }
 
 // CleanTempBackups — өмнөх унасан/тасарсан нөөшлөлтөөс үлдсэн түр файлуудыг (*.tmp) устгана. Эхлэх үед дуудна.

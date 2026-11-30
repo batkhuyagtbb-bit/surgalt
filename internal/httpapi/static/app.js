@@ -4721,13 +4721,17 @@ function profilePage() {
   fromHash() || moveInk();
   addEventListener("resize", moveInk);
   document.fonts?.ready.then(moveInk);
-  // Нэр, товчнууд дэлгэцээс гармагц таб цэс дээд талд наалдана.
-  const head = $(".pf-head");
-  new IntersectionObserver(([e]) => {
-    const stuck = !e.isIntersecting && e.boundingClientRect.top < 0;
+  // Нэр, товчнууд дэлгэцээс гармагц таб цэс дээд талд наалдана. Утас, таблет (≤760px) дээр цэс олон мөр chip болдог
+  // (app.css) тул наалдахгүй — дэлгэцийн ихэнхийг эзлэхгүй, сайтын толгойн цэс ч нуугдахгүй.
+  const head = $(".pf-head"), narrow = matchMedia("(max-width:760px)");
+  let pastBar = false;
+  const setStuck = () => {
+    const stuck = pastBar && !narrow.matches;
     head.style.paddingBottom = stuck ? tabs.offsetHeight + "px" : ""; // цэс урсгалаас гарахад агуулга үсрэхгүй
     root.classList.toggle("pf-stuck", stuck); $(".nav")?.toggleAttribute("hidden", stuck); moveInk();
-  }, { threshold: 0 }).observe($(".pf-bar"));
+  };
+  new IntersectionObserver(([e]) => { pastBar = !e.isIntersecting && e.boundingClientRect.top < 0; setStuck(); }, { threshold: 0 }).observe($(".pf-bar"));
+  narrow.addEventListener?.("change", setStuck);
 
   // Урт танилцуулга: 5 мөрөөс хэтэрвэл "Цааш унших".
   const bio = $("#pfBio"), more = $("#pfBioMore");

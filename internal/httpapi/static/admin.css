@@ -271,3 +271,12 @@ html.adm-noscroll{overflow:hidden}
 .org-acts{white-space:nowrap}
 .org-danger{border-color:#f5c2c0}
 @media (max-width:760px){.exp-form .wide{grid-column:1/-1}}
+/* Утас, таблет: бүх хэсэг (Систем — нөөц хувилбар г.м.) харагдана — нэг мөрөнд нуугдмал гүйлгэх биш, олон мөрөнд chip.
+   Цэс олон мөр болох тул дээд талд наалдахгүй. Хүснэгт дэлгэцэндээ багтаж хоёр тийш гүйлгэгдэнэ (гарчиг наалдана). */
+@media (max-width:960px){
+  .adm-side{position:static}
+  .adm-nav{flex-wrap:wrap;overflow:visible;width:100%;margin:0;padding:0;gap:6px}
+  .adm-nav a{padding:7px 11px;background:rgba(255,255,255,.06)}
+  .adm-table-wrap{overflow:auto;max-height:70vh;-webkit-overflow-scrolling:touch}
+}
+@media (max-width:960px){.adm-drawer-body .adm-table-wrap{max-height:none}} /* drawer өөрөө гүйлгэгддэг — давхар гүйлгээгүй */

@@ -11,3 +11,6 @@ surgalt.bad.exe
 
 *.rar
 *.zip
+
+# Гадны програм (ffmpeg г.м.) — серверт тусад нь суулгана
+/tools/

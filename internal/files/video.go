@@ -122,18 +122,21 @@ type job struct{ src, dst string }
 
 // Transcoder нь хязгаарлагдмал тооны ffmpeg процесс ажиллуулна.
 type Transcoder struct {
-	ffmpeg  string
-	soffice string
-	jobs    chan job
-	log     *slog.Logger
+	ffmpeg   string
+	soffice  string
+	jobs     chan job
+	log      *slog.Logger
+	optimize func(path string) // PDF болсон баримтыг шахах дараалалд (optimize.go)
 }
 
 // StartTranscoder: ffmpeg (видео → WebM), soffice (Office → PDF). Аль нь олдоогүй
-// төрлийг хөрвүүлэхгүй, эх форматаар хадгална.
+// төрлийг хөрвүүлэхгүй, эх форматаар хадгална. Мөн баримт шахагчийг (optimize.go) эхлүүлнэ — Office доторх
+// зургийг цэвэр Go-оор шахдаг тул гадны програм олдоогүй ч ажиллана.
 func (s *Store) StartTranscoder(ctx context.Context, workers int, log *slog.Logger) {
 	t := &Transcoder{jobs: make(chan job, 1024), log: log}
-	if bin, err := exec.LookPath("ffmpeg"); err == nil {
+	if bin := findFFmpeg(); bin != "" {
 		t.ffmpeg = bin
+		log.Info("ffmpeg олдлоо — видеог WebM болгон шахна", "bin", bin)
 	} else {
 		log.Warn("ffmpeg олдсонгүй — видеог WebM болгохгүй, эх форматаар хадгална")
 	}
@@ -146,9 +149,17 @@ func (s *Store) StartTranscoder(ctx context.Context, workers int, log *slog.Logg
 	if t.soffice == "" {
 		log.Warn("LibreOffice (soffice) олдсонгүй — Word/PowerPoint-ийг PDF болгохгүй")
 	}
+	opt := &Optimizer{FFmpeg: t.ffmpeg, QPDF: findQPDF(), TmpDir: filepath.Join(s.root, optimizeTmpDir)}
+	if opt.QPDF != "" {
+		log.Info("qpdf олдлоо — PDF-ийг алдагдалгүй шахна", "bin", opt.QPDF)
+	} else {
+		log.Warn("qpdf олдсонгүй — PDF-ийг шахахгүй (QPDF_PATH эсвэл <exe хавтас>\\tools\\qpdf\\bin)")
+	}
+	s.startOptimizer(ctx, opt, log)
 	if t.ffmpeg == "" && t.soffice == "" {
 		return
 	}
+	t.optimize = s.queueOptimize
 	s.tc = t
 	for i := 0; i < max(1, workers); i++ {
 		go t.worker(ctx)
@@ -204,7 +215,12 @@ func (t *Transcoder) run(ctx context.Context, j job) {
 	cctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
 	seg := strconv.Itoa(SegmentSec)
-	cmd := exec.CommandContext(cctx, t.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", j.src,
+	input, err := ffInputArgs(j.src) // итгэлгүй файл: сав танигдахгүй бол (манифест г.м.) ffmpeg-д өгөхгүй
+	if err != nil {
+		t.fail(ctx, j, err, nil)
+		return
+	}
+	cmd := exec.CommandContext(cctx, t.ffmpeg, append(append([]string{"-hide_banner", "-nostdin", "-loglevel", "error", "-y"}, input...),
 		// 1280px-ээс том бол багасгана; VP9 чанарын горим, олон цөм ашиглана.
 		"-vf", "scale='min(1280,iw)':-2",
 		"-c:v", "libvpx-vp9", "-crf", "33", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4",
@@ -212,7 +228,7 @@ func (t *Transcoder) run(ctx context.Context, j job) {
 		"-force_key_frames", "expr:gte(t,n_forced*"+seg+")",
 		"-c:a", "libopus", "-b:a", "96k",
 		"-f", "segment", "-segment_time", seg, "-segment_format", "webm", "-reset_timestamps", "1",
-		filepath.Join(work, "p%03d.webm"))
+		filepath.Join(work, "p%03d.webm"))...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.fail(ctx, j, err, out)
@@ -289,4 +305,12 @@ func (t *Transcoder) runOffice(ctx context.Context, j job) {
 	}
 	os.Remove(j.src)
 	t.log.Info("баримт PDF боллоо", "dst", filepath.Base(j.dst), "took", time.Since(start).Round(time.Millisecond))
+	if t.optimize != nil {
+		t.optimize(j.dst)
+	}
 }
+
+// findFFmpeg — ffmpeg-ийн зам: FFMPEG_PATH орчны хувьсагч → PATH → програмын хавтас доторх tools\ffmpeg\bin.
+// Windows сервис системийн PATH-ийн өөрчлөлтийг сервер дахин ачаалах хүртэл хардаггүй тул програмын хажууд
+// байрлуулсан ffmpeg-ийг шууд олно.
+func findFFmpeg() string { return findTool("FFMPEG_PATH", "ffmpeg") }

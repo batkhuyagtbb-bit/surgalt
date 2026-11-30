@@ -16,6 +16,9 @@ import (
 // errBackupBusy — өөр нөөшлөлт аль хэдийн явагдаж байгаа тул татгалзав.
 var errBackupBusy = errors.New("нөөшлөлт аль хэдийн явагдаж байна")
 
+// errBackupEmptyDB — сан хоосон: хоосон нөөц үүсгээд эргэлтээр (PruneBackups) жинхэнэ хуучин нөөцийг устгахаас сэргийлнэ.
+var errBackupEmptyDB = errors.New("өгөгдлийн сан хоосон — нөөцлөх зүйл алга")
+
 // ---- Хянагчийн самбар: өгөгдлийн сангийн нөөц хувилбар (backup) ----
 // Бүх хүснэгтийн өгөгдлийг нэг ZIP болгон сервер дискэн дээр (<STORAGE_DIR>/backups/) үүсгэнэ: гараар эсвэл
 // тогтсон хуваарьаар. Хуучныг эргэлдүүлж устгана. Файлууд нууц өгөгдөл агуулна тул зөвхөн хянагчид татагдана.
@@ -83,6 +86,10 @@ func (s *Server) handleAdminCreateBackup(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		if errors.Is(err, errBackupBusy) {
 			writeErr(w, http.StatusConflict, "нөөшлөлт аль хэдийн явагдаж байна — түр хүлээгээд дахин оролдоно уу")
+			return
+		}
+		if errors.Is(err, errBackupEmptyDB) {
+			writeErr(w, http.StatusConflict, "өгөгдлийн сан хоосон байна — хоосон нөөц үүсгэвэл хуучин нөөц эргэлтээр устаж болзошгүй тул нөөцлөөгүй")
 			return
 		}
 		s.log.Error("backup үүсгэх", "err", err)
@@ -211,6 +218,14 @@ func (s *Server) runBackup(ctx context.Context) (files.BackupInfo, error) {
 		return files.BackupInfo{}, errBackupBusy
 	}
 	defer s.backupMu.Unlock()
+	if r, ok := s.store.(store.DBRestorer); ok {
+		ectx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		empty, err := r.DBEmpty(ectx)
+		cancel()
+		if err == nil && empty {
+			return files.BackupInfo{}, errBackupEmptyDB
+		}
+	}
 	// Хүсэлт тасарсан ч (таб хаах) нөөшлөлт дуусна; гэхдээ ClickHouse гацвал үүрд блоклохгүйн тулд дээд хугацаатай.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Hour)
 	defer cancel()
@@ -269,6 +284,10 @@ func (s *Server) backupTick(ctx context.Context) {
 		return
 	}
 	info, err := s.runBackup(ctx)
+	if errors.Is(err, errBackupEmptyDB) {
+		s.log.Warn("автомат backup алгаслаа: өгөгдлийн сан хоосон")
+		return
+	}
 	if err != nil {
 		s.log.Error("автомат backup", "err", err)
 		return

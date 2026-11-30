@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 )
@@ -132,4 +133,51 @@ type DBStatser interface {
 // DBBackuper — бүх хүснэгтийн өгөгдлийг ZIP болгон бичиж чаддаг store. Зөвхөн ClickHouse хэрэгжүүлнэ.
 type DBBackuper interface {
 	Backup(ctx context.Context, w io.Writer) error
+}
+
+// ErrRestoreNotEmpty — сан хоосон биш тул сэргээлтээс татгалзав (байгаа өгөгдлийг хэзээ ч дарж бичихгүй).
+// Олон хуулбар зэрэг эхлэхэд нөгөө хуулбар түрүүлж сэргээсэн үед ч энэ алдаа ирнэ.
+var ErrRestoreNotEmpty = errors.New("өгөгдлийн сан хоосон биш — сэргээлтээс татгалзав")
+
+// DBRestorer — Backup-ийн ZIP-ээс бүрэн хоосон санг сэргээж чаддаг store. Зөвхөн ClickHouse хэрэгжүүлнэ
+// (санах ойн store хэрэгжүүлэхгүй — type assertion бүтэлгүйтвэл боломж унтарна).
+type DBRestorer interface {
+	// DBEmpty — одоогийн санд нэг ч хүснэгтэд мөр байхгүй бол true. Өгөгдөлтэй эсэх нь тодорхойгүй хүснэгт
+	// (гадаад эх сурвалжтай engine г.м.) байвал false (хоосон гэж батлахгүй).
+	DBEmpty(ctx context.Context) (bool, error)
+	// Restore — zipPath-ийн хүснэгт бүрийг одоогийн сангийн ижил нэртэй хүснэгт рүү оруулна. Сан хоосон биш бол
+	// ErrRestoreNotEmpty. Алдаа гарвал энэ удаа оруулсан хүснэгтүүдийг TRUNCATE хийж (өмнө нь хоосон байсан) алдааг буцаана.
+	Restore(ctx context.Context, zipPath string) (*RestoreResult, error)
+}
+
+// RestoreResult — сэргээлтийн дүн (лог, тайланд).
+type RestoreResult struct {
+	File       string            `json:"file"`
+	CreatedAt  string            `json:"created_at"` // manifest.json-ийн created_at (backup үүссэн цаг)
+	Source     string            `json:"source"`     // backup авсан сангийн нэр
+	Version    string            `json:"version"`    // backup авсан ClickHouse-ийн хувилбар
+	Complete   bool              `json:"complete"`   // _errors.txt алга (бүх хүснэгт бүрэн нөөшлөгдсөн)
+	Errors     []string          `json:"errors,omitempty"`
+	Tables     []RestoreTable    `json:"tables"`
+	Rows       uint64            `json:"rows"`
+	Skipped    []string          `json:"skipped,omitempty"`    // backup-д байгаа ч одоогийн санд алга — алгасав
+	Missing    []string          `json:"missing,omitempty"`    // санд байгаа ч backup-д алга — хоосон үлдэнэ
+	Mismatches []RestoreMismatch `json:"mismatches,omitempty"` // оруулсан мөр manifest-ийн тоотой зөрсөн
+	Duration   time.Duration     `json:"duration"`
+}
+
+// RestoreTable — нэг хүснэгтийн сэргээлт.
+type RestoreTable struct {
+	Name      string   `json:"name"`
+	Rows      uint64   `json:"rows"`                // оруулсан мөр (jsonl-ийн мөр)
+	Expected  int64    `json:"expected"`            // manifest-ийн мөр; -1 = manifest-д алга
+	Defaulted []string `json:"defaulted,omitempty"` // backup-д байхгүй тул DEFAULT-аар бөглөгдсөн баганууд
+	Ignored   []string `json:"ignored,omitempty"`   // одоогийн хүснэгтэд байхгүй тул алгассан түлхүүрүүд
+}
+
+// RestoreMismatch — manifest-д бичигдсэн ба бодитоор оруулсан мөрийн тоо зөрсөн хүснэгт.
+type RestoreMismatch struct {
+	Table    string `json:"table"`
+	Expected int64  `json:"expected"`
+	Restored uint64 `json:"restored"`
 }

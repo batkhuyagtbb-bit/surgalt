@@ -134,6 +134,11 @@ func main() {
 	} else if n > 0 {
 		log.Info(".env ачааллаа", "vars", n)
 	}
+	// surgalt optimize-files [-apply] — өмнө оруулсан Office/PDF файлуудыг шахна (optimize.go). .env-ээс STORAGE_DIR,
+	// FFMPEG_PATH, QPDF_PATH-ийг авна; сервер ажиллаж байхад ч аюулгүй.
+	if len(os.Args) > 1 && os.Args[1] == "optimize-files" {
+		os.Exit(runOptimizeFiles(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	// LOG_FILE: Windows service-ийн wrapper stdout-ыг хаана ч хадгалдаггүй тул алдаа (500 г.м.) алга болдог байв.
 	if p := os.Getenv("LOG_FILE"); p != "" {
 		if w, err := openLogFile(p, 50<<20); err != nil {
@@ -207,6 +212,11 @@ func run(log *slog.Logger) error {
 
 	fstore, err := files.New(env("STORAGE_DIR", "./data"), []byte(secret), envInt("MAX_FILE_MB", 2048)<<20)
 	if err != nil {
+		return err
+	}
+
+	// Сан бүрэн хоосон бол (шинэ сервер, сэргээлт) сүүлийн backup-ийг оруулаад үргэлжилнэ (restore.go).
+	if err := autoRestore(ctx, log, st, fstore); err != nil {
 		return err
 	}
 

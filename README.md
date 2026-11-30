@@ -30,6 +30,7 @@ Go дээр бичигдсэн, **секундэд 10 000+ хүсэлт** даа
 | Зураг | Автоматаар **WebP**, урт тал ≤ **1000px**, EXIF эргэлт засна, GPS мэдээлэл арилна |
 | Видео | Ард **WebM (VP9+Opus)** болгоно (ffmpeg) |
 | Баримт | Word/PowerPoint/Excel → PDF (LibreOffice); бүх PDF **3D ном** шиг эргүүлж уншина |
+| Баримтын шахалт | Оруулсны дараа ард, нэр/URL хэвээр: pptx/docx/xlsx доторх PNG/JPEG (урт тал ≤1920, ижил формат), видео (H.264, ffmpeg); PDF алдагдалгүй (qpdf байвал). Хуучин файлд `surgalt optimize-files` |
 | Багтаамжийн төлбөр | Үнэгүй **300MB** + нэмэлт **300MB / 500MB / 1GB / 2GB / 5GB** сарын багц |
 | Мэдэгдэл | Үзэлт, худалдан авалт, элсэлт, мессеж → бодит цагийн мэдэгдэл + браузерийн notification |
 | Responsive | Утас (≤560px), таблет (561–1100px), компьютер — бүгд шалгагдсан |
@@ -59,6 +60,23 @@ ClickHouse нь OLAP сан тул store дараах зарчмаар бичи�
 - Тест: `SURGALT_TEST_CLICKHOUSE_DSN=clickhouse://127.0.0.1:9000/default [SURGALT_TEST_KEEPER=127.0.0.1:9181] go test ./internal/httpapi`
   — HTTP API-ийн бүх тест жинхэнэ ClickHouse (+Keeper түгжээ) дээр ажиллана; `TestRegisterDuplicateEmailConcurrent`
   нэг имэйлээр 20 зэрэг бүртгэлээс яг 1 амжилттай гарахыг шалгана.
+- **Нөөц хувилбар ба сэргээлт**: хянагчийн самбараас гараар эсвэл хуваарьаар (`BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP`)
+  бүх хүснэгтийг `<STORAGE_DIR>/backups/surgalt-backup-*.zip` (хүснэгт бүр NDJSON + `manifest.json`) болгоно.
+  Service эхлэхэд ClickHouse сан **бүрэн хоосон** бол хамгийн сүүлийн бүрэн (`_errors.txt`-гүй) backup-ийг автоматаар
+  сэргээгээд хэвийн эхэлнэ (`internal/store/clickhouse_restore.go`, `cmd/server/restore.go`): өгөгдөлтэй санд хэзээ ч
+  хүрэхгүй, алдаа гарвал оруулсан хүснэгтүүдийг TRUNCATE хийж service эхлэхгүй. `BACKUP_AUTO_RESTORE=0` — унтраана;
+  `RESTORE_FROM=<zip зам>` — тодорхой файлаас (дурын нэр). App хэрэглэгчид `format()` хүснэгтийн функц ашиглах
+  эрх (`CREATE TEMPORARY TABLE`) хэрэгтэй.
+- **Баримтын шахалт** (`internal/files/optimize*.go`): Office/PDF оруулмагц файл шууд бэлэн, ард нэг ажиллагч шахаж
+  ижил нэрээр атомаар (temp + rename) солино. Office: `*/media/` доторх PNG/JPEG-ийг ижил формат, нэрээр (урт тал
+  ≤1920, JPEG q85, ICC/EXIF эргэлт хэвээр, зураг ≥10% багассан бол), mp4/mov/m4v-г H.264 CRF 23 (≥15%); бусад
+  оруулга агуулгаараа өөрчлөгдөхгүй. PDF: `qpdf --recompress-flate --object-streams=generate --linearize`. Баримт
+  бүхэлдээ ≥5% багассан, шинэ zip шалгалтад тэнцсэн үед л солино; бусад үед эх файл хэвээр. GIF, EMF/WMF/SVG,
+  нууц үгтэй баримтад хүрэхгүй. Хэрэгсэл: `FFMPEG_PATH`/`QPDF_PATH` → PATH → `<exe хавтас>\tools\{ffmpeg,qpdf}\bin`.
+  Хуучин файлууд: `surgalt.exe optimize-files [-apply] [-dir STORAGE_DIR] [-teacher ID] [-no-video]` — анхдагч нь
+  туршилт (файл бүрийн өмнө/дараах хэмжээ); `-apply` эхийг `<STORAGE_DIR>/_originals/<yyyymmdd>/` руу хадгалж
+  солино (шалгасны дараа тэр хавтсыг устгаж диск чөлөөлнө). Сервер ажиллаж байхад ч аюулгүй (түгжээтэй файлыг
+  алгасна), видео файлд хүрэхгүй.
 
 ## Protobuf API: gRPC + gRPC-Web + Connect-JSON (нэг handler)
 
