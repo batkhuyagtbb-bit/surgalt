@@ -229,7 +229,7 @@ func (t *Transcoder) run(ctx context.Context, j job) {
 		"-c:a", "libopus", "-b:a", "96k",
 		"-f", "segment", "-segment_time", seg, "-segment_format", "webm", "-reset_timestamps", "1",
 		filepath.Join(work, "p%03d.webm"))...)
-	out, err := cmd.CombinedOutput()
+	out, err := runLimited(cmd, ffmpegMemLimit) // итгэлгүй видео: санах ойн дээд хязгаартай
 	if err != nil {
 		t.fail(ctx, j, err, out)
 		return

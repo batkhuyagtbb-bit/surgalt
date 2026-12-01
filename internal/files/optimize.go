@@ -13,9 +13,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
-	"runtime/debug"
 	"time"
 )
 
@@ -44,6 +44,10 @@ const (
 	officeMaxEntries    = 20000     // zip оруулгын тоо үүнээс их бол хөндөхгүй (жинхэнэ баримтад хэдэн зуу л байдаг)
 
 	optimizeJobTimeout = 30 * time.Minute // нэг файлыг шахах нийт хугацааны дээд хязгаар (ард ажиллагч)
+
+	pdfMaxBytes    = 300 << 20 // үүнээс том PDF-ийг qpdf-ээр хөндөхгүй
+	qpdfMemLimit   = 1 << 30   // qpdf процессын санах ойн дээд хязгаар (Windows Job Object)
+	ffmpegMemLimit = 3 << 30   // ffmpeg процессын санах ойн дээд хязгаар (итгэлгүй видео задлах)
 
 	// optimizeTmpDir — <STORAGE_DIR> доторх түр хавтас: багшийн хавтсанд биш тул багтаамжид тоологдохгүй,
 	// rename атомаар (нэг диск) хийгдэнэ.
@@ -134,6 +138,10 @@ func (o *Optimizer) Optimize(ctx context.Context, path string) (*OptimizeResult,
 		f.Close()
 	} else {
 		f.Close()
+		if fi.Size() > pdfMaxBytes { // qpdf бүх stream-ийг задалдаг — асар том PDF-ийг хөндөхгүй
+			res.Skip = fmt.Sprintf("PDF хэт том (%d MB > %d MB)", fi.Size()>>20, pdfMaxBytes>>20)
+			return res, nil
+		}
 		tmp, err = o.optimizePDF(ctx, path)
 	}
 	if err != nil {
@@ -219,12 +227,13 @@ func (o *Optimizer) optimizePDF(ctx context.Context, path string) (string, error
 		return "", err
 	}
 	tmp.Close()
-	cctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(cctx, o.QPDF, "--recompress-flate", "--compression-level=9",
-		"--object-streams=generate", "--linearize", path, tmp.Name()).CombinedOutput()
+	// Итгэлгүй PDF: flate bomb stream-ийг задлахад санах ой хэт өсвөл OS (Job Object) qpdf-ийг зогсооно.
+	out, err := runLimited(exec.CommandContext(cctx, o.QPDF, "--recompress-flate", "--compression-level=9",
+		"--object-streams=generate", "--linearize", path, tmp.Name()), qpdfMemLimit)
 	if err == nil {
-		out, err = exec.CommandContext(cctx, o.QPDF, "--check", tmp.Name()).CombinedOutput()
+		out, err = runLimited(exec.CommandContext(cctx, o.QPDF, "--check", tmp.Name()), qpdfMemLimit)
 	}
 	if err != nil {
 		os.Remove(tmp.Name())
@@ -250,12 +259,12 @@ func transcodeH264(ctx context.Context, ffmpeg, in, out string) error {
 	if err != nil {
 		return err
 	}
-	b, err := exec.CommandContext(cctx, ffmpeg, append(append([]string{"-hide_banner", "-nostdin", "-loglevel", "error", "-y"}, input...),
+	b, err := runLimited(exec.CommandContext(cctx, ffmpeg, append(append([]string{"-hide_banner", "-nostdin", "-loglevel", "error", "-y"}, input...),
 		"-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
 		// Зөвхөн багасгана (жижиг видеог томруулахгүй), харьцаа хэвээр, хэмжээ тэгш тоо (yuv420p-д шаардлагатай).
 		"-vf", "scale='min("+side+",iw)':'min("+side+",ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
 		"-c:v", "libx264", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p",
-		"-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", format, out)...).CombinedOutput()
+		"-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", format, out)...), ffmpegMemLimit)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -282,7 +291,7 @@ func mediaDuration(ctx context.Context, ffmpeg, path string) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	b, _ := exec.CommandContext(ctx, ffmpeg, append([]string{"-hide_banner", "-nostdin"}, input...)...).CombinedOutput() // гаралтгүй тул exit 1
+	b, _ := runLimited(exec.CommandContext(ctx, ffmpeg, append([]string{"-hide_banner", "-nostdin"}, input...)...), ffmpegMemLimit) // гаралтгүй тул exit 1
 	m := durationRe.FindSubmatch(b)
 	if m == nil {
 		return 0, errors.New("тодорхойгүй")
