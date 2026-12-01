@@ -61,7 +61,7 @@ lib/
   features/  auth, shell (доод цэс), home, search, notifications, chat, profile, course, lesson, cards, teacher, web
   widgets/   common.dart — LoadView (ачаалж/алдаа/дахин оролдох), ErrorView, EmptyView, CourseCover, Avatar …
 test/        загвар задлах, API клиент/алдаа, сесс, токен, yt/vm, холбоос, mini-markdown, анхаарлын сесс,
-             блок рендер, 360dp + том текстийн layout тест, push (хуурамч backend: бүртгэл, гаралт, tap → зам)
+             блок рендер, LaTeX томьёо (math_test), 360dp + том текстийн layout тест, push (хуурамч backend: бүртгэл, гаралт, tap → зам)
 ```
 
 Төлөв: `provider` (Session, NotificationsController, PushService — ChangeNotifier), дэлгэц бүр өөрийн ачааллыг `LoadView`-оор.
@@ -76,7 +76,7 @@ test/        загвар задлах, API клиент/алдаа, сесс, �
 | Мэдэгдэл: жагсаалт, уншаагүйн тэмдэг, уншсан болгох, холбоосоор дэлгэц рүү, багшийн «Дахин нээх»/«Нээх», push (FCM) | ✓ | Студийн холбоосууд (`/me#…`) |
 | Чат: жагсаалт (суралцагч + багш), мессеж, илгээх, хариулах, realtime, сургалтын бүлэг чат | ✓ | Зураг хавсаргах, реакц, засах (v1-д байхгүй) |
 | Сургалт: тойм, бүлэг, түгжээ/drip/хориг, явц, үнэгүй элсэлт, нууц үгээр нээх | ✓ | Төлбөр (`/c/{id}`, QPay) |
-| Хичээл: текст (цэвэрлэсэн HTML / mini-markdown), гарчиг, зураг, видео (6 мин хэсгүүд), аудио, асуулт (single/multi/text/match), embed (тусгаарласан WebView), YouTube/Vimeo | ✓ | Зурган асуулт, баримт үзэгч (PDF/PPT), үүлэн үг, самбар, шалгалт, даалгавар илгээх, хэлэлцүүлэг |
+| Хичээл: текст (цэвэрлэсэн HTML / mini-markdown, LaTeX томьёо — мөр доторх ба тусдаа мөрийн), гарчиг, зураг, видео (6 мин хэсгүүд), аудио, асуулт (single/multi/text/match), embed (тусгаарласан WebView), YouTube/Vimeo | ✓ | Зурган асуулт, баримт үзэгч (PDF/PPT), үүлэн үг, самбар, шалгалт, даалгавар илгээх, хэлэлцүүлэг |
 | Идэвхийн сесс: start + beat 15 сек, анхаарлын сануулга, идэвх шалгах асуулт, усан тэмдэг, «Дуусгах» (409) | ✓ | |
 | Тэмдэглэл (зөвхөн харах), flash card давталт + story-view + reviews/done | ✓ | Тэмдэглэл нэмэх/засах |
 | Багш: миний сургалт, хичээлийн жагсаалт, журнал (хүснэгт), тэмдэглэлийн статистик | ✓ | Студи (засварлах) `/t/{username}#course={id}`, суралцагч, хэтэвч |
@@ -163,7 +163,7 @@ flutter build appbundle --dart-define-from-file=firebase.json --dart-define=API_
 ## Багцууд (хувилбар тогтоосон)
 
 material_ui 1.11.1 · http 1.6.0 · web_socket_channel 3.0.3 · flutter_secure_storage 11.2.0 · go_router 18.1.4 ·
-provider 6.1.5+1 · flutter_widget_from_html_core 0.17.4 · flutter_svg 2.5.1 · video_player 2.14.1 · intl 0.20.3 ·
+provider 6.1.5+1 · flutter_widget_from_html_core 0.17.4 · flutter_math_fork 0.7.4 (LaTeX, KaTeX фонт) · flutter_svg 2.5.1 · video_player 2.14.1 · intl 0.20.3 ·
 webview_flutter 4.14.1 (+ _android 4.14.1, _wkwebview 3.27.2) · url_launcher 6.3.3 · file_selector 1.1.0 ·
 firebase_core 5.2.0 · firebase_messaging 17.1.0 · cupertino_icons 2.0.0 · dev: flutter_lints 6.0.0
 
@@ -173,8 +173,9 @@ firebase_core 5.2.0 · firebase_messaging 17.1.0 · cupertino_icons 2.0.0 · dev
   нээлттэй үед WebSocket-оор ирж, арын горимоос буцахад дахин татагдана. iOS push туршаагүй (Mac хэрэгтэй).
 - **Google OAuth** WebView-д хориотой (`disallowed_useragent`) тул v1-д зөвхөн имэйл/нууц үг. Mobile redirect URI
   (эсвэл App Link) сервер талд хэрэгтэй.
-- **iOS-д WebM** (VP9/Opus) AVPlayer тоглуулахгүй — iOS дээр хуваасан видео алдаа өгвөл «Вэбээр үзэх» товч
-  гарна; бүрэн шийдэлд сервер MP4/HLS эсвэл media_kit хэрэгтэй. iOS build туршаагүй.
+- **Видео**: сервер бүх видеог MP4 (H.264+AAC) болгодог тул iOS AVPlayer, Android ExoPlayer хоёул тоглуулна. Хуучин WebM
+  холбоосыг сервер MP4 руу чиглүүлж `/api/media/<ticket>/video.mp4` өгнө. Тоглуулж чадаагүй үед «Вэбээр үзэх» товч
+  гарна. iOS build туршаагүй.
 - Баримт (PDF/PPT/Word, тасалбартай) native үзэгчгүй — вэбийн хичээлийн хуудсаар.
 - Шалгалт, даалгавар, хэлэлцүүлэг, үүлэн үг, самбар, зурган асуулт — WebView.
 - Flash card-ийн Leitner хайрцаг (вэб дээр localStorage-д) апп-д хадгалагдахгүй; картууд санамсаргүй дарааллаар.

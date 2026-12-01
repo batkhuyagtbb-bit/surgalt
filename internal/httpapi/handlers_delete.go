@@ -45,7 +45,7 @@ func (s *Server) teacherFilesInUse(ctx context.Context, teacherID, excludeLesson
 				continue
 			}
 			for _, p := range lessonFileRefs(&ls[i]) {
-				used[p] = true
+				used[s.files.Canonical(p)] = true // хуучин .webm ба MP4 нь нэг файл
 			}
 		}
 	}
@@ -56,7 +56,7 @@ func (s *Server) teacherFilesInUse(ctx context.Context, teacherID, excludeLesson
 		}
 		for _, u := range []string{b.CoverURL, b.FileURL} {
 			if u != "" {
-				used[strings.SplitN(u, "?", 2)[0]] = true
+				used[s.files.Canonical(strings.SplitN(u, "?", 2)[0])] = true
 			}
 		}
 	}
@@ -68,6 +68,7 @@ func (s *Server) deleteOrphanFiles(teacherID string, refs []string, used map[str
 	n := 0
 	seen := map[string]bool{}
 	for _, p := range refs {
+		p = s.files.Canonical(p) // хуучин .webm холбоос → MP4 болгосон файл (used-ийн түлхүүртэй ижил)
 		if seen[p] || used[p] || !files.OwnedBy(p, teacherID) {
 			continue
 		}

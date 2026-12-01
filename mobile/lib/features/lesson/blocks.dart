@@ -9,6 +9,7 @@ import '../../models/lesson.dart';
 import '../../nav.dart';
 import 'embed_view.dart';
 import 'lesson_scope.dart';
+import 'math_tex.dart';
 import 'media_player.dart';
 import 'mini_markdown.dart';
 import 'quiz_view.dart';
@@ -79,7 +80,7 @@ class BlockView extends StatelessWidget {
 }
 
 /// Сервер цэвэрлэсэн HTML (эсвэл mini-markdown-аас үүсгэсэн HTML)-ийг native-аар зурна. Холбоос: сайтынх бол
-/// апп доторх дэлгэц/WebView, гадаад бол хөтөч.
+/// апп доторх дэлгэц/WebView, гадаад бол хөтөч. LaTeX томьёо (`span.rt-math`) — [RichHtmlFactory].
 class RichTextView extends StatelessWidget {
   const RichTextView({super.key, required this.html});
   final String html;
@@ -89,6 +90,7 @@ class RichTextView extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return HtmlWidget(
       html,
+      factoryBuilder: RichHtmlFactory.new,
       baseUrl: cfg.baseUri,
       textStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5),
       customStylesBuilder: (e) {

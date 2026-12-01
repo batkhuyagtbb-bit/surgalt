@@ -140,6 +140,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "optimize-files" {
 		os.Exit(runOptimizeFiles(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	// surgalt video-mp4 [-apply] — өмнөх WebM (VP9) видеог iPhone тоглуулдаг MP4 (H.264) болгоно (videomp4.go).
+	if len(os.Args) > 1 && os.Args[1] == "video-mp4" {
+		os.Exit(runVideoMP4(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	// LOG_FILE: Windows service-ийн wrapper stdout-ыг хаана ч хадгалдаггүй тул алдаа (500 г.м.) алга болдог байв.
 	if p := os.Getenv("LOG_FILE"); p != "" {
 		if w, err := openLogFile(p, 50<<20); err != nil {

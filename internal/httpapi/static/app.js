@@ -2306,6 +2306,8 @@ function lessonMarker(body, base, ctx = {}) {
     }
   }
   mountMedia(); mTick();
+  const onMath = () => paint(); // томьёо хожуу зурагдвал (KaTeX ачаалсны дараа) тодруулгыг шинэ текстээр дахин байрлуулна
+  body.addEventListener("sg:math", onMath);
   body.addEventListener("click", onMn); body.addEventListener("keydown", onMnKey);
   body.addEventListener("pointerup", onUp); body.addEventListener("keyup", onUp); body.addEventListener("click", onClick);
   document.addEventListener("pointerdown", onDoc); addEventListener("message", onMsg); document.addEventListener("keydown", onQbKey);
@@ -2316,6 +2318,7 @@ function lessonMarker(body, base, ctx = {}) {
   }).catch(() => {});
   return () => {
     flush(); closePop(); closeQb(); closeLink(); clearInterval(mTimer);
+    body.removeEventListener("sg:math", onMath);
     body.removeEventListener("click", onMn); body.removeEventListener("keydown", onMnKey);
     body.removeEventListener("pointerup", onUp); body.removeEventListener("keyup", onUp); body.removeEventListener("click", onClick);
     document.removeEventListener("pointerdown", onDoc); removeEventListener("message", onMsg); document.removeEventListener("keydown", onQbKey);
@@ -2970,7 +2973,7 @@ const coverIO = "IntersectionObserver" in window ? new IntersectionObserver((es)
     doc.destroy();
   } catch {}
 }), { rootMargin: "200px" }) : null;
-function hydrateBooks(root = document) { $$(".book3d:not([data-h])", root).forEach((b) => { b.dataset.h = 1; coverIO?.observe(b); }); hydrateDocs(root); }
+function hydrateBooks(root = document) { $$(".book3d:not([data-h])", root).forEach((b) => { b.dataset.h = 1; coverIO?.observe(b); }); hydrateDocs(root); hydrateMath(root); }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-book], .book3d");
   if (!b) return;
@@ -3218,6 +3221,47 @@ function loadScript(src) {
     document.head.append(s);
   }));
   return scriptP.get(src);
+}
+/* ---------- Томьёо (LaTeX): <span class="rt-math">TeX</span> (мөр дотор), "rt-math rt-math-d" (тусдаа мөрөнд) ----------
+   KaTeX (локал vendor) зөвхөн томьёотой хуудсанд ачаалагдана. Эх TeX нь data-tex-д үлдэнэ (дахин зурахад аюулгүй,
+   давхар зурахгүй). trust:false — \href, \includegraphics, \html… хаалттай; TeX-ийг innerHTML-д хэзээ ч оруулахгүй.
+   Алдаатай TeX эсвэл KaTeX ачаалагдаагүй үед TeX-ийг өөрөөр нь (monospace) харуулна, title — алдааны тайлбар. */
+const KATEX_DIR = "/static/vendor/katex-0.16.11/";
+const KATEX_OPT = Object.freeze({ throwOnError: false, trust: false, strict: "ignore", maxSize: 20, maxExpand: 200 });
+let katexP = null;
+function katexLib() {
+  if (window.katex?.render) return Promise.resolve(window.katex);
+  return (katexP ||= Promise.all([loadCSS(KATEX_DIR + "katex.min.css"), loadScript(KATEX_DIR + "katex.min.js")])
+    .then(() => { if (!window.katex?.render) throw new Error(); return window.katex; })
+    .catch(() => { katexP = null; throw new Error("Томьёо харуулах сан ачаалагдсангүй — интернэт холболтоо шалгана уу"); }));
+}
+function mathFail(el, tex, msg) {
+  el.textContent = tex; el.classList.add("rt-math-err"); el.removeAttribute("data-m");
+  el.title = msg || "Томьёог харуулж чадсангүй";
+}
+function mathDraw(el, k) {
+  const tex = el.dataset.tex ?? el.textContent;
+  try {
+    k.render(tex, el, { ...KATEX_OPT, displayMode: el.classList.contains("rt-math-d") });
+    const bad = el.querySelector(".katex-error"); // throwOnError:false — алдаатай TeX-ийг KaTeX улаанаар буцаана
+    if (bad) return mathFail(el, tex, bad.getAttribute("title"));
+    el.dataset.m = "1"; el.classList.remove("rt-math-err"); el.removeAttribute("title");
+  } catch (e) { mathFail(el, tex, e?.message); }
+}
+// Шинээр орсон томьёонуудыг зурна (хичээл, урьдчилан харах, хуваалцсан хичээл). Засварлагч (contenteditable) доторхыг
+// хөндөхгүй — тэнд студийн атом. Хожуу (асинхрон) зурагдвал "sg:math" үйл явдал — маркер тодруулгаа дахин байрлуулна.
+function hydrateMath(root = document) {
+  const els = $$(".rt-math:not([data-tex])", root).filter((el) => !el.closest(".be-rt, [contenteditable='true']"));
+  if (!els.length) return;
+  els.forEach((el) => { el.dataset.tex = el.textContent; });
+  const run = (k, i, late) => { // олон томьёотой хичээлд хуудсыг гацаахгүй: 60-аар хувааж зурна
+    const end = Math.min(els.length, i + 60);
+    for (; i < end; i++) mathDraw(els[i], k);
+    if (i < els.length) return requestAnimationFrame(() => run(k, i, true));
+    if (late) (root.dispatchEvent ? root : document).dispatchEvent(new CustomEvent("sg:math", { bubbles: true }));
+  };
+  if (window.katex?.render) return void run(window.katex, 0, false);
+  katexLib().then((k) => run(k, 0, true), (e) => els.forEach((el) => mathFail(el, el.dataset.tex, e.message)));
 }
 const DOC_KIND = { ".pdf": "pdf", ".pptx": "pptx", ".docx": "docx", ".xlsx": "sheet", ".xls": "sheet", ".ods": "sheet", ".csv": "sheet", ".ppt": "legacy", ".doc": "legacy", ".odt": "legacy", ".odp": "legacy", ".rtf": "legacy" };
 const docKind = (url) => DOC_KIND[extOf(url)] || "";
@@ -7121,7 +7165,7 @@ function mountA11y() {
 // Бүх хуудсанд (зүүн доод буланд); iframe дотор (хичээлд суулгасан хуудас) давхардуулахгүй.
 if (window.self === window.top) mountA11y();
 
-window.SG = { Peer, peerPanel, peerStripHTML, coverPicker, coverHTML, coverKind, embedLink, THREAD_EVENTS, panelIn, mountClouds, mountBoards, openBoard, pay: payWindow, rubricView: rubricViewHTML, icon, embedDoc, ChatThread, pdfLib, BookReader, richHTML, blocksHTML, mountQuizzes, fmtBytes, extOf, $, $$, esc, api, apiList, Auth, toast, money, fmtDate, fmtTime, Live, mediaHTML, book3dHTML, hydrateBooks, Flipbook, openModal, closeModal, msgHTML, linkify, celebrate, reveals, counters, avatarHTML, ringHTML, hueOfName, fmtDay, WEEKDAYS, WEEKDAYS_SHORT };
+window.SG = { Peer, peerPanel, peerStripHTML, coverPicker, coverHTML, coverKind, embedLink, THREAD_EVENTS, panelIn, mountClouds, mountBoards, openBoard, pay: payWindow, rubricView: rubricViewHTML, icon, embedDoc, ChatThread, pdfLib, BookReader, richHTML, blocksHTML, mountQuizzes, fmtBytes, extOf, $, $$, esc, api, apiList, Auth, toast, money, fmtDate, fmtTime, Live, mediaHTML, book3dHTML, hydrateBooks, hydrateMath, katexLib, KATEX_OPT, Flipbook, openModal, closeModal, msgHTML, linkify, celebrate, reveals, counters, avatarHTML, ringHTML, hueOfName, fmtDay, WEEKDAYS, WEEKDAYS_SHORT };
 // Хөдөлгөөнийг цөөлсөн: хазайлт, соронзон товч, курсор дагасан гэрэл, нээлтийн хөшиг ашиглахгүй.
 splitText(); reveals(); counters(); navScroll(); ripples(); authNav(); chatRail(); hydrateBooks();
 Review.init(); // 🧠 давтах сануулгын цонх (нүүр, сургалт, профайл — нэвтэрсэн хэрэглэгчид)

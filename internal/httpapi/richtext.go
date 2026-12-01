@@ -40,8 +40,10 @@ var richVoid = map[string]bool{"br": true, "img": true, "hr": true}
 var richBreak = map[string]bool{"p": true, "div": true, "br": true, "li": true, "h2": true, "h3": true, "h4": true, "tr": true,
 	"blockquote": true, "pre": true, "table": true, "ul": true, "ol": true, "hr": true, "figure": true, "figcaption": true, "caption": true}
 
-// richClasses — засварлагчийн зургийн байрлал (зүүн, баруун, голд).
-var richClasses = map[string]bool{"rt-left": true, "rt-right": true, "rt-center": true}
+// richClasses — засварлагчийн зургийн байрлал (зүүн, баруун, голд); томьёо: <span class="rt-math">TeX</span> (мөр
+// дотор), "rt-math rt-math-d" — тусдаа мөрөнд голлуулсан. TeX нь span-ийн текст (escape хийгдсэн) — вэб KaTeX-ээр,
+// апп flutter_math-аар зурна; зурагдахгүй газарт (хайлт, мэдэгдэл) TeX-ээрээ уншигдана.
+var richClasses = map[string]bool{"rt-left": true, "rt-right": true, "rt-center": true, "rt-math": true, "rt-math-d": true}
 
 var (
 	cssColorRe = regexp.MustCompile(`^(#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}%?\s*,\s*\d{1,3}%?\s*,\s*\d{1,3}%?\s*(,\s*(0|1|0?\.\d{1,3})\s*)?\)|[a-zA-Z]{3,20})$`)

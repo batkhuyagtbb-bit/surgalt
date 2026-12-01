@@ -483,6 +483,7 @@ async function viewSharedLesson(x, lessonId) {
     ${l.exam ? `<p class="chip chip-gold">Шалгалт · ${l.exam.time_min || "∞"} мин · ${l.exam.attempts || "∞"} оролдлого · тэнцэх ${l.exam.pass_pct || 0}%</p>` : ""}${l.assignment ? `<p class="chip chip-gold">Даалгавар · дээд оноо ${l.assignment.max_score || 100}</p>` : ""}
     <div class="shared-view">${SG.blocksHTML(l.blocks || []) || `<p class="muted small">Энэ хичээлд агуулга нэмээгүй байна.</p>`}</div>
     <div class="dr-acts"><button type="button" class="btn btn-gold btn-sm" data-save-one>${ico("download", 15)}Өөрийн сургалтад хадгалах</button></div>`);
+  SG.hydrateMath($(".shared-view", m)); // томьёо (KaTeX)
   $("[data-save-one]", m).onclick = () => { close(); saveSharedDialog(x, { lessonId, title: l.title }); };
 }
 
@@ -742,21 +743,109 @@ Object.assign(ICON, {
   table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10M15 9.5v10"/>',
   spacing: '<path d="M11 6h9M11 12h9M11 18h9"/><path d="M5 4v16M3 6.5 5 4l2 2.5M3 17.5 5 20l2-2.5"/>',
   hr: '<path d="M3 12h18"/><path d="M8 7h8M8 17h8" opacity=".45"/>', eraser: '<path d="m7 21-4-4L14 6l6 6-8 9H7z"/><path d="M10 10l6 6M7 21h14"/>',
+  sigma: '<path d="M17.5 6.5V4.5h-11l6.5 7.5-6.5 7.5h11v-2"/>',
 });
 const RT_FORE = ["#111827", "#6b7280", "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0d9488", "#0891b2", "#1f3c8f", "#7c3aed", "#db2777", "#92400e"];
 const RT_BACK = ["#fff1a8", "#fde68a", "#fecaca", "#fed7aa", "#bbf7d0", "#99f6e4", "#bae6fd", "#c7d2fe", "#e9d5ff", "#fbcfe8", "#e5e7eb", "#f3f4f6"];
 const rtBtn = (cmd, icn, title, inner) => `<button type="button" data-cmd="${cmd}" title="${title}" aria-label="${title}">${inner || ico(icn, 17)}</button>`;
+/* Томьёо (LaTeX): хадгалах хэлбэр нь яг <span class="rt-math">TeX</span> эсвэл <span class="rt-math rt-math-d">TeX</span>
+   (сервер, гар утасны апп энэ гэрээгээр уншина). Засварлагч дотор томьёо нь засагдахгүй «атом»:
+   <span class="rt-eq[ rt-eq-d]" contenteditable="false" data-tex="TeX">KaTeX</span> — хадгалахдаа буцааж span болгоно. */
+const EQ_MAX = 4000; // нэг томьёоны TeX-ийн дээд урт
+// Бүтцийн загварууд (Word-ийн «Томьёо» таб шиг): [түлхүүр, нэр, товчны TeX дүрс, KaTeX-гүй үеийн дүрс, хувилбарууд [TeX, тайлбар]]
+const EQ_TPL = [
+  ["frac", "Бутархай", "\\frac{a}{b}", "a⁄b", [["\\frac{a}{b}", "Бутархай"], ["\\dfrac{a}{b}", "Том бутархай"], ["a/b", "Налуу бутархай"], ["\\binom{n}{k}", "Хослол"]]],
+  ["script", "Индекс", "x^{2}", "x²", [["x^{2}", "Зэрэг (дээд индекс)"], ["x_{i}", "Доод индекс"], ["x_{i}^{2}", "Доод ба дээд индекс"], ["e^{x}", "Илтгэгч"], ["{}^{14}_{6}C", "Изотоп"]]],
+  ["root", "Язгуур", "\\sqrt{x}", "√x", [["\\sqrt{x}", "Квадрат язгуур"], ["\\sqrt[3]{x}", "Куб язгуур"], ["\\sqrt[n]{x}", "n зэргийн язгуур"], ["\\frac{-b \\pm \\sqrt{b^{2}-4ac}}{2a}", "Квадрат тэгшитгэлийн шийд"]]],
+  ["int", "Интеграл", "\\int_{a}^{b}", "∫", [["\\int f(x)\\,dx", "Тодорхойгүй интеграл"], ["\\int_{a}^{b} f(x)\\,dx", "Тодорхой интеграл"], ["\\iint_{D} f(x,y)\\,dA", "Давхар интеграл"], ["\\oint_{C} \\vec{F}\\cdot d\\vec{r}", "Хүрээгээр авсан интеграл"]]],
+  ["sum", "Нийлбэр", "\\sum", "Σ", [["\\sum_{i=1}^{n} a_{i}", "Нийлбэр"], ["\\prod_{i=1}^{n} a_{i}", "Үржвэр"], ["\\bigcup_{i=1}^{n} A_{i}", "Нэгдэл"], ["\\bigcap_{i=1}^{n} A_{i}", "Огтлолцол"]]],
+  ["brk", "Хаалт", "\\left(x\\right)", "(x)", [["\\left( x \\right)", "Дугуй хаалт"], ["\\left[ x \\right]", "Дөрвөлжин хаалт"], ["\\left\\{ x \\right\\}", "Их хаалт"], ["\\left| x \\right|", "Модуль"], ["\\left\\| x \\right\\|", "Норм"], ["\\langle x \\rangle", "Өнцөг хаалт"]]],
+  ["fn", "Функц", "\\sin\\theta", "sin", [["\\sin x", "Синус"], ["\\cos x", "Косинус"], ["\\tan x", "Тангенс"], ["\\cot x", "Котангенс"], ["\\log_{a} x", "Логарифм"], ["\\ln x", "Натурал логарифм"], ["\\lim_{x \\to 0}", "Хязгаар"], ["\\lim_{n \\to \\infty}", "Хязгаар (∞)"]]],
+  ["acc", "Вектор", "\\vec{a}", "a⃗", [["\\vec{a}", "Вектор"], ["\\overrightarrow{AB}", "Вектор AB"], ["\\hat{a}", "Малгай"], ["\\bar{x}", "Дундаж (зураас)"], ["\\overline{AB}", "Хэрчим"], ["\\dot{x}", "Цэг"], ["\\tilde{a}", "Долгион"]]],
+  ["mat", "Матриц", "\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}", "[⋮]", [["\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}", "2×2 матриц"], ["\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}", "Дөрвөлжин хаалттай"], ["\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}", "Тодорхойлогч"], ["\\begin{pmatrix} a_{11} & a_{12} & a_{13} \\\\ a_{21} & a_{22} & a_{23} \\\\ a_{31} & a_{32} & a_{33} \\end{pmatrix}", "3×3 матриц"]]],
+  ["cases", "Систем", "\\begin{cases}a\\\\b\\end{cases}", "{", [["\\begin{cases} x, & x \\ge 0 \\\\ -x, & x < 0 \\end{cases}", "Хэсэгчилсэн функц"], ["\\begin{cases} a_{1}x + b_{1}y = c_{1} \\\\ a_{2}x + b_{2}y = c_{2} \\end{cases}", "Тэгшитгэлийн систем"]]],
+];
+// Тэмдэгт: [харагдах, TeX]
+const EQ_SYM = [
+  ["Грек үсэг", [["α", "\\alpha"], ["β", "\\beta"], ["γ", "\\gamma"], ["δ", "\\delta"], ["ε", "\\varepsilon"], ["ζ", "\\zeta"], ["η", "\\eta"], ["θ", "\\theta"], ["λ", "\\lambda"], ["μ", "\\mu"], ["ν", "\\nu"], ["ξ", "\\xi"], ["π", "\\pi"], ["ρ", "\\rho"], ["σ", "\\sigma"], ["τ", "\\tau"], ["φ", "\\varphi"], ["χ", "\\chi"], ["ψ", "\\psi"], ["ω", "\\omega"], ["Γ", "\\Gamma"], ["Δ", "\\Delta"], ["Θ", "\\Theta"], ["Λ", "\\Lambda"], ["Π", "\\Pi"], ["Σ", "\\Sigma"], ["Φ", "\\Phi"], ["Ψ", "\\Psi"], ["Ω", "\\Omega"]]],
+  ["Үйлдэл", [["±", "\\pm"], ["∓", "\\mp"], ["×", "\\times"], ["÷", "\\div"], ["·", "\\cdot"], ["∘", "\\circ"], ["∗", "\\ast"], ["⊕", "\\oplus"], ["⊗", "\\otimes"]]],
+  ["Харьцаа", [["≠", "\\neq"], ["≈", "\\approx"], ["≡", "\\equiv"], ["∼", "\\sim"], ["≅", "\\cong"], ["∝", "\\propto"], ["≤", "\\le"], ["≥", "\\ge"], ["≪", "\\ll"], ["≫", "\\gg"], ["⊥", "\\perp"], ["∥", "\\parallel"]]],
+  ["Сум", [["→", "\\to"], ["←", "\\leftarrow"], ["↔", "\\leftrightarrow"], ["⇒", "\\Rightarrow"], ["⇐", "\\Leftarrow"], ["⇔", "\\Leftrightarrow"], ["↑", "\\uparrow"], ["↓", "\\downarrow"], ["↦", "\\mapsto"]]],
+  ["Олонлог, логик", [["∈", "\\in"], ["∉", "\\notin"], ["⊂", "\\subset"], ["⊆", "\\subseteq"], ["⊃", "\\supset"], ["∪", "\\cup"], ["∩", "\\cap"], ["∅", "\\varnothing"], ["∀", "\\forall"], ["∃", "\\exists"], ["¬", "\\neg"], ["∧", "\\land"], ["∨", "\\lor"], ["ℕ", "\\mathbb{N}"], ["ℤ", "\\mathbb{Z}"], ["ℚ", "\\mathbb{Q}"], ["ℝ", "\\mathbb{R}"], ["ℂ", "\\mathbb{C}"]]],
+  ["Бусад", [["∞", "\\infty"], ["∂", "\\partial"], ["∇", "\\nabla"], ["°", "^{\\circ}"], ["′", "'"], ["…", "\\ldots"], ["⋯", "\\cdots"], ["∠", "\\angle"], ["△", "\\triangle"], ["ℏ", "\\hbar"], ["%", "\\%"]]],
+];
+const EQ_QUICK = "α β γ θ λ π σ ω Δ Σ Ω ± × ÷ · ≤ ≥ ≠ ≈ ≡ ∞ → ⇒ ⇔ ∈ ∉ ⊂ ∪ ∩ ∀ ∃ ∂ ∇ °".split(" ")
+  .map((c) => EQ_SYM.flatMap((g) => g[1]).find((s) => s[0] === c)).filter(Boolean);
+const eqSymBtn = ([c, tex]) => `<button type="button" class="rt-sym" data-tex-ins="${esc(tex)}" title="${esc(tex)}" aria-label="${esc(c + " " + tex)}">${c}</button>`;
+// Хадгалах (сервер, апп хүлээн авдаг) хэлбэр: <span class="rt-math[ rt-math-d]">TeX</span> — TeX нь зөвхөн текст.
+function mathSpan(tex, d) { const s = document.createElement("span"); s.className = d ? "rt-math rt-math-d" : "rt-math"; s.textContent = tex; return s; }
+// Засварлагчийн атом (эсвэл хувиргаагүй span)-ыг хадгалах хэлбэрт: KaTeX-ийн зурсан HTML хэзээ ч хадгалагдахгүй.
+function mathOut(root) {
+  for (const x of root.querySelectorAll(".rt-eq, span.rt-math")) {
+    if (!root.contains(x)) continue; // гаднах атомтайгаа хамт аль хэдийн солигдсон
+    const tex = x.getAttribute("data-tex") ?? x.textContent, d = x.classList.contains("rt-eq-d") || x.classList.contains("rt-math-d");
+    if (tex.trim()) x.replaceWith(mathSpan(tex, d)); else x.remove();
+  }
+}
+// Буулгасан HTML-ийн элемент томьёо бол {tex, d}: манай атом/span (data-tex эсвэл текст), бусад сайтын KaTeX ба
+// MathML (<annotation encoding="application/x-tex">). tex === "" — TeX-гүй MathML (хасна). Томьёо биш бол null.
+function mathPasted(n) {
+  const cl = n.classList, name = (n.localName || "").toLowerCase();
+  const ann = () => n.querySelector?.('annotation[encoding="application/x-tex"]')?.textContent;
+  let tex, d = false;
+  if (cl?.contains("rt-eq") || cl?.contains("rt-math")) {
+    tex = n.getAttribute("data-tex") ?? (cl.contains("rt-math") ? n.textContent : ann() ?? n.textContent);
+    d = cl.contains("rt-eq-d") || cl.contains("rt-math-d");
+  } else if (cl?.contains("katex-display") || cl?.contains("katex")) {
+    tex = ann(); if (tex == null) return null;
+    d = cl.contains("katex-display");
+  } else if (name === "math") { tex = ann() ?? ""; d = n.getAttribute("display") === "block"; }
+  else return null;
+  return { tex: String(tex).replace(/\u00a0/g, " ").trim().slice(0, EQ_MAX), d };
+}
+// Загварыг (сонгосон текстийг эхний {…} эсвэл « x » байранд нь хийж) TeX-д оруулах хэсэг: \frac{a}{b} + "x+1" → \frac{x+1}{b}.
+// Үсгээр төгссөн команд араасаа зайтай (\alpha + x → "\alpha x", "\alphax" болохгүй).
+function eqFill(tpl, sel) {
+  let t = tpl;
+  if (sel) {
+    const i = t.indexOf("{"), j = i < 0 ? -1 : t.indexOf("}", i);
+    if (j > i && !/^\\begin/.test(t)) t = t.slice(0, i + 1) + sel + t.slice(j);
+    else if (t.includes(" x ")) t = t.replace(" x ", ` ${sel} `);
+    else t = sel + " " + t;
+  }
+  return /\\[a-zA-Z]+$/.test(t) ? t + " " : t;
+}
+// Word шиг цэс (ribbon): «Нүүр» | «Оруулах» | «Томьёо», бүлэг бүрийн доор нэр. Сүүлд сонгосон таб энэ хөтөчид хадгалагдана.
+const RT_TABS = [["home", "Нүүр"], ["insert", "Оруулах"], ["math", "Томьёо"]];
+const rtTabGet = () => { let t = ""; try { t = localStorage.getItem("sg_rt_tab") || ""; } catch {} return RT_TABS.some(([k]) => k === t) ? t : "home"; };
+const rtTabSet = (t) => { try { localStorage.setItem("sg_rt_tab", t); } catch {} };
+const rtGrp = (cap, rows, cls = "") => `<div class="rt-grp${cls ? " " + cls : ""}" role="group" aria-label="${cap}"><div class="rt-gbody">${rows.map((r) => `<div class="rt-row">${r}</div>`).join("")}</div><span class="rt-gcap" aria-hidden="true">${cap}</span></div>`;
+const rtBig = (attrs, icn, label, title) => `<button type="button" class="rt-big" ${attrs} title="${title}" aria-label="${title}">${ico(icn, 22)}<span>${label}</span></button>`;
+let rtPanes = null, rtSeq = 0;
+const rtPaneHTML = () => rtPanes ||= {
+  home: rtGrp("Фонт", [
+    `<select data-rt-block title="Догол мөрийн хэлбэр" aria-label="Догол мөрийн хэлбэр"><option value="p">Энгийн текст</option><option value="h2">Гарчиг 1</option><option value="h3">Гарчиг 2</option><option value="h4">Гарчиг 3</option><option value="blockquote">Ишлэл</option><option value="pre">Код</option></select><select data-rt-size title="Үсгийн хэмжээ" aria-label="Үсгийн хэмжээ"><option value="">Хэмжээ</option><option value="2">Жижиг</option><option value="3">Энгийн</option><option value="4">Том</option><option value="5">Илүү том</option><option value="6">Маш том</option></select>`,
+    `${rtBtn("bold", "", "Тод (Ctrl+B)", "<b>B</b>")}${rtBtn("italic", "", "Налуу (Ctrl+I)", "<i>I</i>")}${rtBtn("underline", "", "Доогуур зураас (Ctrl+U)", "<u>U</u>")}${rtBtn("superscript", "", "Дээд индекс (x²)", "x²")}${rtBtn("subscript", "", "Доод индекс (H₂O)", "x₂")}<span class="be-sep"></span><button type="button" data-pal="fore" title="Үсгийн өнгө" aria-label="Үсгийн өнгө" aria-haspopup="true"><span class="rt-a">A</span></button><button type="button" data-pal="back" title="Тодруулах өнгө" aria-label="Тодруулах өнгө" aria-haspopup="true"><span class="rt-hl">A</span></button>${rtBtn("removeFormat", "eraser", "Хэлбэр арилгах")}`,
+  ]) + rtGrp("Догол мөр", [
+    `${rtBtn("insertUnorderedList", "ul", "Жагсаалт")}${rtBtn("insertOrderedList", "ol", "Дугаартай жагсаалт")}<span class="be-sep"></span>${rtBtn("outdent", "outdent", "Догол багасгах (Shift+Tab)")}${rtBtn("indent", "indent", "Догол нэмэх (Tab)")}`,
+    `${rtBtn("justifyLeft", "al-left", "Зүүн тийш")}${rtBtn("justifyCenter", "al-center", "Голлуулах")}${rtBtn("justifyRight", "al-right", "Баруун тийш")}${rtBtn("justifyFull", "al-just", "Хоёр талд тэгшлэх")}<span class="be-sep"></span><button type="button" data-rt-spacing title="Мөр, догол мөр хоорондын зай" aria-label="Мөр хоорондын зай" aria-haspopup="true">${ico("spacing", 17)}</button>`,
+  ]),
+  insert: rtGrp("Хүснэгт", [rtBig('data-rt-table aria-haspopup="true"', "table", "Хүснэгт", "Хүснэгт оруулах")])
+    + rtGrp("Дүрслэл", [rtBig("data-rt-img", "image", "Зураг", "Текст дотор зураг оруулах") + rtBig("data-rt-file", "clip", "Файл", "Энэ байрлалд файл (PDF, Word, PowerPoint…) оруулах") + rtBig('data-cmd="insertHorizontalRule"', "hr", "Зураас", "Хэвтээ зураас")])
+    + rtGrp("Холбоос", [rtBig('data-cmd="link"', "link", "Холбоос", "Холбоос (Ctrl+K)")])
+    + rtGrp("Тэмдэгт", [rtBig('data-rt-eq="i"', "sigma", "Томьёо", "Томьёо оруулах (Alt+=)")]),
+  math: rtGrp("Томьёо", [`<span class="rt-split">${rtBig('data-rt-eq="i"', "sigma", "Шинэ томьёо", "Шинэ томьёо — мөр дотор (Alt+=)")}<button type="button" class="rt-split-dd" data-rt-eqmenu title="Мөр дотор эсвэл тусдаа мөрөнд" aria-label="Томьёоны байрлал сонгох" aria-haspopup="true">${ico("down", 14)}</button></span>`])
+    + rtGrp("Бүтэц", [EQ_TPL.map(([k, n, pv, u]) => `<button type="button" class="rt-big rt-tpl" data-rt-tpl="${k}" title="${n}" aria-label="${n}" aria-haspopup="true"><span class="rt-tpl-i" data-pv="${esc(pv)}">${u}</span><span>${n}</span></button>`).join("")])
+    + rtGrp("Тэмдэгт", [`<div class="rt-syms">${EQ_QUICK.map(eqSymBtn).join("")}<button type="button" class="rt-sym rt-sym-all" data-rt-symall title="Бүх тэмдэгт" aria-label="Бүх тэмдэгт" aria-haspopup="true">⋯</button></div>`], "rt-grp-sym"),
+};
 // Хэрэгслийн самбар доош гүйлгэхэд текст дуустал дээд талд наалттай дагана (.rt-top sticky).
 function rtEditorHTML(b) {
-  return `<div class="rt-top"><div class="be-rt-bar" role="toolbar" aria-label="Текстийн хэлбэр">
-      ${rtBtn("undo", "undo", "Буцаах (Ctrl+Z)")}${rtBtn("redo", "redo", "Дахин хийх (Ctrl+Y)")}<span class="be-sep"></span>
-      <select data-rt-block title="Догол мөрийн хэлбэр" aria-label="Догол мөрийн хэлбэр"><option value="p">Энгийн текст</option><option value="h2">Гарчиг 1</option><option value="h3">Гарчиг 2</option><option value="h4">Гарчиг 3</option><option value="blockquote">Ишлэл</option><option value="pre">Код</option></select>
-      <select data-rt-size title="Үсгийн хэмжээ" aria-label="Үсгийн хэмжээ"><option value="">Хэмжээ</option><option value="2">Жижиг</option><option value="3">Энгийн</option><option value="4">Том</option><option value="5">Илүү том</option><option value="6">Маш том</option></select><span class="be-sep"></span>
-      ${rtBtn("bold", "", "Тод (Ctrl+B)", "<b>B</b>")}${rtBtn("italic", "", "Налуу (Ctrl+I)", "<i>I</i>")}${rtBtn("underline", "", "Доогуур зураас (Ctrl+U)", "<u>U</u>")}${rtBtn("superscript", "", "Дээд индекс (x²)", "x²")}${rtBtn("subscript", "", "Доод индекс (H₂O)", "x₂")}
-      <button type="button" data-pal="fore" title="Үсгийн өнгө" aria-label="Үсгийн өнгө"><span class="rt-a">A</span></button><button type="button" data-pal="back" title="Тодруулах өнгө" aria-label="Тодруулах өнгө"><span class="rt-hl">A</span></button><span class="be-sep"></span>
-      ${rtBtn("justifyLeft", "al-left", "Зүүн тийш")}${rtBtn("justifyCenter", "al-center", "Голлуулах")}${rtBtn("justifyRight", "al-right", "Баруун тийш")}${rtBtn("justifyFull", "al-just", "Хоёр талд тэгшлэх")}<button type="button" data-rt-spacing title="Мөр, догол мөр хоорондын зай" aria-label="Мөр хоорондын зай">${ico("spacing", 17)}</button><span class="be-sep"></span>
-      ${rtBtn("insertUnorderedList", "ul", "Жагсаалт")}${rtBtn("insertOrderedList", "ol", "Дугаартай жагсаалт")}${rtBtn("outdent", "outdent", "Догол багасгах (Shift+Tab)")}${rtBtn("indent", "indent", "Догол нэмэх (Tab)")}<span class="be-sep"></span>
-      ${rtBtn("link", "link", "Холбоос (Ctrl+K)")}<button type="button" data-rt-img title="Текст дотор зураг оруулах" aria-label="Зураг оруулах">${ico("image", 17)}</button><button type="button" data-rt-table title="Хүснэгт оруулах" aria-label="Хүснэгт оруулах">${ico("table", 17)}</button><button type="button" data-rt-file title="Энэ байрлалд файл (PDF, Word, PowerPoint…) оруулах" aria-label="Файл оруулах">${ico("clip", 17)}</button>${rtBtn("insertHorizontalRule", "hr", "Хэвтээ зураас")}${rtBtn("removeFormat", "eraser", "Хэлбэр арилгах")}</div>
+  const id = "rt" + ++rtSeq, cur = rtTabGet(), P = rtPaneHTML();
+  const pane = (k) => `<div class="rt-pane" role="tabpanel" id="${id}-p-${k}" aria-labelledby="${id}-t-${k}" data-rt-pane="${k}"${k === cur ? "" : " hidden"}>${P[k]}</div>`;
+  return `<div class="rt-top"><div class="rt-ribbon">
+      <div class="rt-tabbar"><div class="rt-qa" role="group" aria-label="Буцаах, дахин хийх">${rtBtn("undo", "undo", "Буцаах (Ctrl+Z)")}${rtBtn("redo", "redo", "Дахин хийх (Ctrl+Y)")}</div>
+        <div class="rt-tabs" role="tablist" aria-label="Текст засварлагчийн цэс">${RT_TABS.map(([k, t]) => `<button type="button" role="tab" class="rt-tab" id="${id}-t-${k}" aria-controls="${id}-p-${k}" aria-selected="${k === cur}" tabindex="${k === cur ? 0 : -1}" data-rt-tab="${k}">${t}</button>`).join("")}</div></div>
+      ${RT_TABS.map(([k]) => pane(k)).join("")}</div>
     <div class="rt-ctx" data-ctx="img" hidden><b>Зураг</b>${[25, 50, 75, 100].map((w) => `<button type="button" data-img-w="${w}">${w}%</button>`).join("")}<span class="be-sep"></span><button type="button" data-img-al="left" title="Зүүн талд, текст хажуугаар нь урсна">⇤ Зүүн</button><button type="button" data-img-al="center">Голд</button><button type="button" data-img-al="right" title="Баруун талд, текст хажуугаар нь урсна">Баруун ⇥</button><button type="button" data-img-al="">Мөрөнд</button><span class="be-sep"></span><button type="button" data-img-del>${ico("x", 14)}Устгах</button></div>
     <div class="rt-ctx" data-ctx="table" hidden><b>Хүснэгт</b><button type="button" data-tb="row+">+ Мөр</button><button type="button" data-tb="col+">+ Багана</button><button type="button" data-tb="row-">− Мөр</button><button type="button" data-tb="col-">− Багана</button><button type="button" data-tb="head">Толгой мөр</button><button type="button" data-tb="del">Хүснэгт устгах</button></div></div>
     <div class="be-rt rb-text" contenteditable="true" data-ph="Текстээ бичнэ үү… Word-оос хуулж буулгах, зураг чирж оруулах боломжтой">${b.html || SG.richHTML(b.text || "")}</div>`;
@@ -775,7 +864,10 @@ function cleanPaste(html) {
     for (const n of src.childNodes) {
       // вэб хуудас үгсийг &nbsp;-ээр холбодог — энгийн зай болгоно (эс бөгөөс мөр хугарахгүй, засварлагчаас гарна)
       if (n.nodeType === 3) { dst.append(pre ? n.nodeValue : n.nodeValue.replace(/[\r\n\t  ]+/g, " ")); continue; }
-      if (n.nodeType !== 1 || RT_SKIP.test(n.tagName)) continue;
+      if (n.nodeType !== 1) continue;
+      const m = mathPasted(n); // томьёо: TeX-ээр нь хадгалах хэлбэрт (буулгасны дараа засварлагч дахин зурна)
+      if (m) { if (m.tex) dst.append(mathSpan(m.tex, m.d)); continue; }
+      if (RT_SKIP.test(n.tagName)) continue;
       const tag = RT_TAGS[n.tagName];
       if (!tag) { walk(n, dst, pre); continue; }
       const el = document.createElement(tag);
@@ -793,17 +885,29 @@ function cleanPaste(html) {
     }
   };
   walk(doc.body, out, false);
-  $$("span:not([style])", out).forEach((s) => s.replaceWith(...s.childNodes));
+  $$("span:not([style]):not(.rt-math)", out).forEach((s) => s.replaceWith(...s.childNodes));
   $$("b[style*='font-weight']", out).forEach((s) => { if (/normal|400/.test(s.style.fontWeight)) s.replaceWith(...s.childNodes); }); // Google Docs-ийн гадна <b style="font-weight:normal">
   return out.innerHTML.trim();
 }
-// Засварлагчийн HTML (сонголтын тэмдэг, хуулагдаж буй зураггүй).
+// Засварлагчийн HTML (сонголтын тэмдэг, хуулагдаж буй зураггүй; томьёо — <span class="rt-math">TeX</span>).
 function rtHTML(rt) {
   const c = rt.cloneNode(true);
   $$("img[data-up]", c).forEach((x) => x.remove());
+  mathOut(c);
   $$(".rt-sel", c).forEach((x) => x.classList.remove("rt-sel"));
   $$("[class='']", c).forEach((x) => x.removeAttribute("class"));
   return c.innerHTML.trim();
+}
+// Засварлагчийн цэвэр текст (тойм, хайлтад): томьёо — TeX-ээрээ (KaTeX-ийн зурсан тэмдэгт биш). innerText-д мөр
+// таслалт зөв гарахын тулд хуулбарыг дэлгэцнээс гадна түр байрлуулна (нэг агшинд — зурагдахгүй).
+function rtText(rt) {
+  if (!rt.querySelector(".rt-eq")) return rt.innerText.trim();
+  const c = rt.cloneNode(true); mathOut(c);
+  c.querySelectorAll(".rt-math").forEach((s) => s.replaceWith(" " + s.textContent + " "));
+  c.removeAttribute("contenteditable"); c.setAttribute("aria-hidden", "true");
+  c.style.cssText = `position:fixed;left:-10000px;top:0;width:${rt.clientWidth || 600}px`;
+  document.body.append(c); const t = c.innerText.trim(); c.remove();
+  return t;
 }
 function beBlockHTML(b) {
   const [icn, label] = BE[b.type];
@@ -931,6 +1035,7 @@ function mountBlockEditor(f, blocks) {
     if (list.classList.contains("be-compact")) setCompact(false);
     const b = { id: beId(), type, ...data }; const tmp = document.createElement("div"); tmp.innerHTML = beBlockHTML(b);
     const el = tmp.firstElementChild; after && list.contains(after) ? after.after(el) : list.append(el);
+    mathInit(el); // хуваасан текстийн томьёо, «Томьёо» таб
     (el.querySelector(".be-rt, .be-h, .be-q") || el).focus?.({ preventScroll: true });
     setCur(el); flash(el); requestAnimationFrame(() => inView(el));
     return el;
@@ -1076,7 +1181,7 @@ function mountBlockEditor(f, blocks) {
     else if (cmd === "indent" || cmd === "outdent") indent(rt, cmd);
     else if (cmd === "removeFormat") { document.execCommand("removeFormat"); document.execCommand("unlink"); }
     else document.execCommand(cmd, false, val);
-    syncBar(rt);
+    eqTouch(rt); syncBar(rt);
   };
   // Өнгө арилгах: түр өнгө тавиад тэр өнгөтэй бүх загварыг хасна.
   const clearColor = (rt, kind) => {
@@ -1085,12 +1190,16 @@ function mountBlockEditor(f, blocks) {
     $$("[style]", rt).forEach((x) => { if (x.style.getPropertyValue(prop).replace(/\s/g, "") === "rgb(1,2,3)") { x.style.removeProperty(prop); if (!x.getAttribute("style")) x.removeAttribute("style"); if (x.tagName === "SPAN" && !x.attributes.length) x.replaceWith(...x.childNodes); } });
     $$("font[color='#010203']", rt).forEach((f) => f.replaceWith(...f.childNodes));
   };
-  const closePops = () => $$(".rt-pop", box).forEach((p) => p.remove());
+  const closePops = () => $$(".rt-pop", box).forEach((p) => { p._btn?.setAttribute("aria-expanded", "false"); p.remove(); });
+  // Цонх дарсан товчны доор (.rt-top дотор; цэс хэвтээ гүйлгэгдсэн, бүлэг дотор байсан ч зөв байрлана).
   const openPop = (btn, html) => {
     const top = btn.closest(".rt-top"), open = $(".rt-pop", top);
     closePops(); if (open?._btn === btn) return null;
     const p = document.createElement("div"); p.className = "rt-pop"; p.innerHTML = html; p._btn = btn;
-    top.append(p); p.style.left = Math.max(0, Math.min(btn.offsetLeft - (btn.closest(".be-rt-bar")?.scrollLeft || 0), top.clientWidth - p.offsetWidth)) + "px"; p.style.top = btn.offsetTop + btn.offsetHeight + 6 + "px";
+    top.append(p);
+    const tr = top.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    p.style.left = Math.max(0, Math.min(br.left - tr.left, top.clientWidth - p.offsetWidth)) + "px"; p.style.top = br.bottom - tr.top + 6 + "px";
+    if (btn.hasAttribute("aria-haspopup")) btn.setAttribute("aria-expanded", "true");
     return p;
   };
   const palHTML = (kind) => `<div class="rt-sws">${(kind === "fore" ? RT_FORE : RT_BACK).map((c) => `<button type="button" data-color="${c}" data-kind="${kind}" style="background:${c}" title="${c}" aria-label="${c}"></button>`).join("")}</div>
@@ -1127,6 +1236,184 @@ function mountBlockEditor(f, blocks) {
     const t = $("table[data-new]", rt); if (!t) return;
     t.removeAttribute("data-new"); const g = getSelection(), rg = document.createRange(); rg.selectNodeContents(t.querySelector("td")); rg.collapse(true); g.removeAllRanges(); g.addRange(rg); // курсор эхний нүдэнд
   };
+  // ---- Томьёо (LaTeX): засварлагчид засагдахгүй атом (KaTeX), дарахад засах цонх; ribbon-ы «Томьёо» таб ----
+  // Атомыг зөвхөн байранд нь өөрчилнө (зангилаа хэвээр) — хөтчийн Ctrl+Z түүхийг эвдэхгүй. Хуулсан, чирсэн, Word-ийн
+  // командаар хуулбарлагдсан атом шинэ зангилаа тул eqDone-д байхгүй → дахин зурагдана.
+  const eqDone = new WeakSet();
+  let kWait = null, kFail = false, eq = null, eqT = 0;
+  const kx = () => (window.katex?.render ? window.katex : null);
+  const drawAtom = (a, k = kx()) => {
+    const tex = a.getAttribute("data-tex") || "", d = a.classList.contains("rt-eq-d");
+    a.removeAttribute("style"); a.setAttribute("contenteditable", "false"); a.setAttribute("role", "img");
+    a.setAttribute("aria-label", "Томьёо: " + tex); a.title = "Томьёо — засах бол дарна уу";
+    if (k) { try { k.render(tex, a, { ...SG.KATEX_OPT, displayMode: d, output: "html" }); } catch (e) { a.textContent = tex; a.title = e?.message || a.title; } a.dataset.r = "1"; }
+    else { a.textContent = tex; a.removeAttribute("data-r"); } // KaTeX ачаалагдтал TeX-ээрээ
+    eqDone.add(a);
+  };
+  const drawPv = (root, k) => $$("[data-pv]:not([data-pvd])", root).forEach((el) => { try { k.render(el.dataset.pv, el, { ...SG.KATEX_OPT, displayMode: false, output: "html" }); el.dataset.pvd = "1"; } catch {} });
+  const withK = (fn) => { const k = kx(); if (k) return fn(k); if (!kFail) SG.katexLib().then(fn, () => { kFail = true; }); };
+  const mathPane = (pane) => withK((k) => drawPv(pane, k)); // «Томьёо» табын товчны дүрс (ачаалагдтал Unicode)
+  // Хадгалсан/буулгасан <span class="rt-math">TeX</span> → атом (байранд нь), зураагүй атомуудыг зурна.
+  const mathInit = (root) => {
+    for (const s of $$("span.rt-math", root)) {
+      if (!s.closest(".be-rt")) continue;
+      const tex = s.getAttribute("data-tex") ?? s.textContent, d = s.classList.contains("rt-math-d");
+      for (const at of [...s.attributes]) s.removeAttribute(at.name);
+      s.className = d ? "rt-eq rt-eq-d" : "rt-eq"; s.setAttribute("data-tex", tex); s.textContent = tex;
+    }
+    const k = kx(), todo = $$(".rt-eq", root).filter((a) => !eqDone.has(a) || (k && !a.dataset.r));
+    todo.forEach((a) => drawAtom(a, k));
+    if (!k && todo.length && !kFail) kWait ||= SG.katexLib().then((kk) => $$(".rt-eq", box).forEach((a) => drawAtom(a, kk)), () => { kFail = true; });
+    $$('[data-rt-pane="math"]:not([hidden])', root).forEach(mathPane);
+  };
+  // Word-ийн команд (тод, өнгө, хэлбэр арилгах…) сонголт доторх атомыг хөндсөн байж болзошгүй — дахин зурна.
+  const eqTouch = (rt) => {
+    const g = getSelection(), r = g.rangeCount && !g.isCollapsed ? g.getRangeAt(0) : null;
+    if (r) $$(".rt-eq", rt).forEach((a) => { if (r.intersectsNode(a)) eqDone.delete(a); });
+    mathInit(rt);
+  };
+  // Таб солих: хэрэглэгч сонговол бүх текст хэсгийн цэс нэг табтай (нэг ribbon шиг) ба хөтөчид хадгалагдана.
+  const setTab = (top, k, save) => {
+    const tops = save ? $$(".rt-top", list) : [top];
+    for (const t of tops) {
+      $$("[data-rt-tab]", t).forEach((b) => { const on = b.dataset.rtTab === k; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
+      $$("[data-rt-pane]", t).forEach((p) => { p.hidden = p.dataset.rtPane !== k; });
+      if (k === "math") mathPane($('[data-rt-pane="math"]', t));
+    }
+    if (save) rtTabSet(k);
+    closePops();
+  };
+  const eqMenuHTML = () => `<div class="rt-menu rt-eqmenu" role="menu" aria-label="Томьёоны байрлал"><button type="button" role="menuitem" data-rt-eq="i">Мөр доторх томьёо</button><button type="button" role="menuitem" data-rt-eq="d">Тусдаа мөрөнд, голлуулсан</button></div>`;
+  const tplHTML = (key) => { const g = EQ_TPL.find((x) => x[0] === key); return g ? `<div class="rt-gal" role="menu" aria-label="${g[1]}"><b>${g[1]}</b><div>${g[4].map(([tex, n]) => `<button type="button" role="menuitem" data-tex-ins="${esc(tex)}" title="${esc(n)}" aria-label="${esc(n)}"><span class="rt-gal-pv" data-pv="${esc(tex)}">${esc(tex)}</span><small>${esc(n)}</small></button>`).join("")}</div></div>` : ""; };
+  const symAllHTML = () => `<div class="rt-symall" role="menu" aria-label="Тэмдэгт">${EQ_SYM.map(([cat, xs]) => `<b>${cat}</b><div class="rt-syms">${xs.map(eqSymBtn).join("")}</div>`).join("")}</div>`;
+  const eqBoxHTML = (edit, d) => `<div class="rt-eqd-head"><b>${ico("sigma", 16)}${edit ? "Томьёо засах" : "Шинэ томьёо"}</b>
+      <span class="rt-seg" role="group" aria-label="Томьёоны байрлал"><button type="button" data-eq-mode="i" aria-pressed="${!d}">Мөр дотор</button><button type="button" data-eq-mode="d" aria-pressed="${d}">Тусдаа мөрөнд</button></span></div>
+    <textarea class="rt-eqd-tex" rows="3" maxlength="${EQ_MAX}" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Томьёоны LaTeX код" placeholder="LaTeX код — жишээ нь: x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}"></textarea>
+    <div class="rt-eqd-prev" aria-label="Урьдчилан харах"></div><p class="rt-eqd-err" role="alert"></p>
+    <div class="rt-eqd-acts">${edit ? `<button type="button" class="btn btn-danger btn-sm" data-eq-del>${ico("trash", 15)}Устгах</button>` : ""}<span class="rt-eqd-hint muted small">Ctrl+Enter — ${edit ? "хадгалах" : "оруулах"} · Esc — болих · «Бүтэц», «Тэмдэгт» товч кодод нэмэгдэнэ</span>
+      <button type="button" class="btn btn-ghost btn-sm" data-eq-cancel>Болих</button><button type="button" class="btn btn-gold btn-sm" data-eq-ok>${edit ? "Хадгалах" : "Оруулах"}</button></div>`;
+  // Курсорын яг өмнөх атом (Alt+= дарахад түүнийг засна); сонголт яг нэг томьёо бол тэр атом.
+  const atomAt = (r) => {
+    const n = r.startContainer, p = n.nodeType === 1 ? n.childNodes[r.startOffset - 1] : r.startOffset === 0 ? n.previousSibling : null;
+    return p?.nodeType === 1 && p.classList.contains("rt-eq") ? p : null;
+  };
+  const soleAtom = (r, rt) => {
+    const hit = $$(".rt-eq", rt).filter((a) => r.intersectsNode(a)); if (hit.length !== 1) return null;
+    const rest = r.cloneContents(); rest.querySelectorAll(".rt-eq").forEach((a) => a.remove());
+    return rest.textContent.trim() ? null : hit[0];
+  };
+  // Курсорын араас догол мөрийн төгсгөл хүртэл юу ч байхгүй эсэх (тэгвэл атомын араас зай — курсор гаргахад).
+  const atLineEnd = (rt, r) => {
+    const n = r.endContainer, el = n.nodeType === 1 ? n : n.parentElement, b = el?.closest("p,div,li,h2,h3,h4,blockquote,pre,td,th");
+    const end = b && b !== rt && rt.contains(b) ? b : rt, t = document.createRange();
+    t.setStart(r.endContainer, r.endOffset); t.setEnd(end, end.childNodes.length);
+    const f = t.cloneContents(); return !f.textContent.trim() && !f.querySelector("img,table,.rt-eq");
+  };
+  const eqPreview = (now) => { clearTimeout(eqT); if (now) eqDraw(); else eqT = setTimeout(eqDraw, 160); };
+  const eqDraw = () => {
+    if (!eq) return;
+    const { pv, er } = eq, tex = eq.ta.value.trim(), k = kx(), cur = eq;
+    er.textContent = ""; pv.classList.toggle("rt-eqd-d", eq.d); pv.classList.remove("rt-eqd-raw");
+    if (!tex) { pv.innerHTML = `<span class="muted small">Томьёо энд урьдчилан харагдана</span>`; return; }
+    if (!k) {
+      pv.textContent = tex; pv.classList.add("rt-eqd-raw");
+      if (kFail) { er.textContent = "Томьёо харуулах сан ачаалагдсангүй — томьёо TeX кодоороо хадгалагдана."; return; }
+      SG.katexLib().then(() => { if (eq === cur) eqDraw(); }, (e) => { kFail = true; if (eq === cur) er.textContent = e.message; });
+      return;
+    }
+    try { k.render(tex, pv, { ...SG.KATEX_OPT, displayMode: eq.d, throwOnError: true }); }
+    catch (e) { pv.textContent = tex; pv.classList.add("rt-eqd-raw"); er.textContent = "Алдаатай томьёо: " + String(e?.message || "").replace(/^KaTeX parse error:\s*/, ""); }
+  };
+  const eqClose = (back) => {
+    if (!eq) return;
+    const { rt, el, atom, range } = eq; eq = null; clearTimeout(eqT);
+    el.remove(); atom?.classList.remove("rt-eq-on");
+    if (!back || !rt.isConnected) return;
+    rt.focus({ preventScroll: true }); // курсорыг цонх нээхээс өмнөх байрлалд (засварласан бол томьёоны араас)
+    const g = getSelection(), r = document.createRange();
+    if (atom && rt.contains(atom)) { r.setStartAfter(atom); r.collapse(true); }
+    else if (range && rt.contains(range.startContainer) && rt.contains(range.endContainer)) { r.setStart(range.startContainer, range.startOffset); r.setEnd(range.endContainer, range.endOffset); }
+    else { r.selectNodeContents(rt); r.collapse(false); }
+    g.removeAllRanges(); g.addRange(r);
+  };
+  // o.atom — засах атом; o.tpl — загвар/тэмдэгтээр нээх; o.d — тусдаа мөрөнд; o.key — Alt+= (курсорын өмнөх атомыг засна).
+  const eqOpen = (rt, o = {}) => {
+    if (!rt) return;
+    if (eq && eq.rt === rt && !eq.atom && !o.atom && o.tpl == null && eq.el.isConnected) { // шинэ томьёоны цонх аль хэдийн нээлттэй
+      if (o.d != null && eq.d !== !!o.d) setMode(!!o.d);
+      eq.ta.focus({ preventScroll: true }); return;
+    }
+    if (eq?.el.isConnected && eq.ta.value.trim() && eq.ta.value !== eq.t0) eqCommit(); // өөр томьёо руу шилжихэд бичсэн нь хадгалагдана (Word шиг)
+    eqClose(false);
+    const top = rt.previousElementSibling;
+    let atom = o.atom || null, range = null, tex = "", d = !!o.d;
+    if (!atom) {
+      const r = rtRange?._rt === rt && rt.contains(rtRange.startContainer) && rt.contains(rtRange.endContainer) ? rtRange : null;
+      if (r) { range = r.cloneRange(); atom = r.collapsed ? (o.key ? atomAt(r) : null) : (o.tpl == null ? soleAtom(r, rt) : null); }
+    }
+    if (atom) { tex = atom.getAttribute("data-tex") || ""; d = atom.classList.contains("rt-eq-d"); atom.classList.add("rt-eq-on"); range = null; }
+    else { // сонгосон текст TeX болж орно (оруулахад сонголтыг орлоно); сонголт доторх томьёо — TeX-ээрээ
+      let sel = "";
+      if (range && !range.collapsed) { const fr = range.cloneContents(); fr.querySelectorAll(".rt-eq").forEach((a) => a.replaceWith(" " + (a.getAttribute("data-tex") || "") + " ")); sel = fr.textContent.replace(/\s+/g, " ").trim().slice(0, EQ_MAX); }
+      tex = o.tpl != null ? eqFill(o.tpl, sel) : sel;
+    }
+    const el = document.createElement("div"); el.className = "rt-eqd"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", atom ? "Томьёо засах" : "Шинэ томьёо");
+    el.innerHTML = eqBoxHTML(!!atom, d);
+    $(".rt-ribbon", top).after(el);
+    const ta = $(".rt-eqd-tex", el); ta.value = tex; // TeX зөвхөн value-д (innerHTML-д биш)
+    eq = { rt, el, ta, atom, range, d, t0: tex, pv: $(".rt-eqd-prev", el), er: $(".rt-eqd-err", el) };
+    setTab(top, "math", false);
+    ta.focus({ preventScroll: true }); ta.setSelectionRange(tex.length, tex.length);
+    eqPreview(true);
+  };
+  const setMode = (d) => { if (!eq) return; eq.d = d; $$("[data-eq-mode]", eq.el).forEach((b) => b.setAttribute("aria-pressed", (b.dataset.eqMode === "d") === d)); eqPreview(true); };
+  const eqCommit = () => {
+    if (!eq) return;
+    const { rt, atom, d } = eq, tex = eq.ta.value.replace(/\u00a0/g, " ").trim();
+    if (!rt.isConnected) return eqClose(false);
+    if (tex.length > EQ_MAX) return toast(`Томьёо хэт урт байна (${EQ_MAX} тэмдэгт хүртэл)`, true);
+    if (!tex) return atom ? eqDel() : eqClose(true);
+    if (atom && rt.contains(atom)) { // засах: байранд нь
+      atom.setAttribute("data-tex", tex); atom.classList.toggle("rt-eq-d", d); drawAtom(atom);
+      eqClose(true); syncBar(rt); return;
+    }
+    // Шинэ: цонх нээхээс өмнөх курсорын байрлалд insertHTML-ээр (Ctrl+Z-ээр буцаагдана)
+    const r = eq.range && rt.contains(eq.range.startContainer) && rt.contains(eq.range.endContainer) ? eq.range : null;
+    eqClose(false);
+    rt.focus({ preventScroll: true });
+    const g = getSelection();
+    if (r) { g.removeAllRanges(); g.addRange(r); } else restore(rt);
+    const cur = g.rangeCount ? g.getRangeAt(0) : null;
+    const html = mathSpan(tex, d).outerHTML + (cur && atLineEnd(rt, cur) ? "\u00a0" : "");
+    let ok = false; try { ok = document.execCommand("insertHTML", false, html); } catch {}
+    if (!ok) { // insertHTML дэмжээгүй хөтөч — гараар
+      const rg = g.rangeCount && rt.contains(g.getRangeAt(0).startContainer) ? g.getRangeAt(0) : null, s = mathSpan(tex, d);
+      if (rg) { rg.deleteContents(); rg.insertNode(s); rg.setStartAfter(s); rg.collapse(true); g.removeAllRanges(); g.addRange(rg); } else rt.append(s);
+    }
+    mathInit(rt); syncBar(rt);
+  };
+  const eqDel = () => {
+    if (!eq) return;
+    const { rt, atom } = eq; eqClose(false);
+    if (!atom || !rt.contains(atom)) return;
+    rt.focus({ preventScroll: true });
+    const g = getSelection(), r = document.createRange(); r.selectNode(atom); g.removeAllRanges(); g.addRange(r);
+    let ok = false; try { ok = document.execCommand("delete"); } catch {} // Ctrl+Z-ээр буцаагдана
+    if (!ok || rt.contains(atom)) atom.remove();
+    syncBar(rt);
+  };
+  // «Бүтэц», «Тэмдэгт» товч: нээлттэй цонхны кодод курсорын байрлалд; цонхгүй бол тэр загвартай шинэ томьёо.
+  const texIns = (rt, tpl) => {
+    if (!rt) return;
+    if (eq && eq.rt === rt && eq.el.isConnected) {
+      const ta = eq.ta, s = ta.selectionStart, e = ta.selectionEnd, ins = eqFill(tpl, ta.value.slice(s, e));
+      const was = ta.value; ta.focus({ preventScroll: true }); ta.setSelectionRange(s, e);
+      try { document.execCommand("insertText", false, ins); } catch {} // кодын Ctrl+Z-д орно
+      if (ta.value === was) ta.setRangeText(ins, s, e, "end"); // дэмжээгүй хөтөч
+      eqPreview(true); return;
+    }
+    eqOpen(rt, { tpl });
+  };
   box.addEventListener("focusin", (e) => { if (e.target.closest?.(".be-rt")) document.execCommand("defaultParagraphSeparator", false, "p"); }); // Enter → <p> (догол мөрийн зай)
   const tableOp = (rt, op) => {
     const cell = rtCell(rt); if (!cell) return;
@@ -1161,13 +1448,25 @@ function mountBlockEditor(f, blocks) {
     if (!r) return el;
     const tail = document.createRange(); tail.setStart(r.endContainer, r.endOffset); tail.setEnd(rt, rt.childNodes.length);
     const d = document.createElement("div"); d.append(tail.extractContents());
-    if (d.textContent.trim() || $("img, table, hr", d)) add("text", el, { html: d.innerHTML });
+    if (d.textContent.trim() || $("img, table, hr, .rt-eq", d)) add("text", el, { html: d.innerHTML });
     return el;
   };
-  box.addEventListener("mousedown", (e) => { if (e.target.closest(".be-rt-bar button, .rt-pop, .rt-ctx button")) e.preventDefault(); }); // сонголтыг алдахгүй
+  // Цэсний товч дарахад текстийн сонголт (томьёоны цонх нээлттэй бол кодын курсор) алдагдахгүй.
+  box.addEventListener("mousedown", (e) => { if (e.target.closest(".rt-ribbon button, .rt-pop, .rt-ctx button, .rt-eqd button")) e.preventDefault(); });
   box.addEventListener("click", (e) => {
     const t = e.target;
-    if (!t.closest(".rt-pop, [data-pal], [data-rt-table], [data-rt-spacing]")) closePops();
+    if (!t.closest(".rt-pop, [data-pal], [data-rt-table], [data-rt-spacing], [data-rt-tpl], [data-rt-eqmenu], [data-rt-symall]")) closePops();
+    const tab = t.closest("[data-rt-tab]"); if (tab) { setTab(tab.closest(".rt-top"), tab.dataset.rtTab, true); return; }
+    // Томьёо: цэсний товчнууд, засах цонх
+    const eqm = t.closest("[data-rt-eqmenu]"); if (eqm) { openPop(eqm, eqMenuHTML()); return; }
+    const tpl = t.closest("[data-rt-tpl]"); if (tpl) { const p = openPop(tpl, tplHTML(tpl.dataset.rtTpl)); if (p) withK((k) => drawPv(p, k)); return; }
+    const sa = t.closest("[data-rt-symall]"); if (sa) { openPop(sa, symAllHTML()); return; }
+    const ti = t.closest("[data-tex-ins]"); if (ti) { const rt = rtOf(ti); if (!ti.closest(".rt-symall")) closePops(); texIns(rt, ti.dataset.texIns); return; }
+    const ne = t.closest("[data-rt-eq]"); if (ne) { const rt = rtOf(ne); closePops(); eqOpen(rt, { d: ne.dataset.rtEq === "d" }); return; }
+    if (t.closest("[data-eq-ok]")) return eqCommit();
+    if (t.closest("[data-eq-cancel]")) return eqClose(true);
+    if (t.closest("[data-eq-del]")) return eqDel();
+    const md = t.closest("[data-eq-mode]"); if (md) { setMode(md.dataset.eqMode === "d"); eq?.ta.focus({ preventScroll: true }); return; }
     const sp = t.closest("[data-rt-spacing]"); if (sp) { const p = openPop(sp, spacingHTML()); if (p) markSpacing(rtOf(sp), p); return; }
     const lh = t.closest("[data-lh], [data-pm]");
     if (lh) { const rt = rtOf(lh); closePops(); if (lh.dataset.lh != null) spacing(rt, "lineHeight", lh.dataset.lh); else spacing(rt, "marginBottom", lh.dataset.pm); return; }
@@ -1190,6 +1489,7 @@ function mountBlockEditor(f, blocks) {
     const rt = t.closest(".be-rt");
     if (rt) {
       $$("img.rt-sel", rt).forEach((x) => x !== t && x.classList.remove("rt-sel"));
+      const at = t.closest(".rt-eq"); if (at && rt.contains(at)) { syncBar(rt); eqOpen(rt, { atom: at }); return; } // томьёо засах
       if (t.tagName === "IMG") { t.classList.add("rt-sel"); const r = document.createRange(); r.setStartAfter(t); r.collapse(true); rtRange = r; rtRange._rt = rt; }
       syncBar(rt);
     }
@@ -1275,13 +1575,27 @@ function mountBlockEditor(f, blocks) {
     if (e.target.classList.contains("be-qfile") && el) return uploadQimg(el, e.target.files[0]);
   });
   box.addEventListener("input", (e) => {
+    if (e.target.classList?.contains("rt-eqd-tex")) return eqPreview();
+    const rt = e.target.closest?.(".be-rt"); if (rt) mathInit(rt); // Ctrl+Z, чирж зөөсөн томьёо — дахин зурна
     const el = e.target.closest(".be-block"); if (e.target.classList.contains("be-r") && el) drawSpot(el);
     if (e.target.classList.contains("be-embed-h") && el) { const f = $(".be-embed-prev iframe", el); if (f) f.style.height = Math.max(80, Math.min(2000, +e.target.value || 420)) + "px"; } // урьдчилан харах тавьсан өндрөөр
   });
   box.addEventListener("keydown", (e) => {
+    if (e.target.closest?.(".rt-eqd")) { // томьёоны цонх: Ctrl+Enter — оруулах/хадгалах, Esc — болих (хичээлийн цонх хаагдахгүй)
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); eqClose(true); }
+      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); eqCommit(); }
+      return;
+    }
+    const tb = e.target.closest?.("[role=tab][data-rt-tab]"); // табууд: ←/→, Home/End
+    if (tb && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+      e.preventDefault(); const tabs = $$("[data-rt-tab]", tb.parentElement), i = tabs.indexOf(tb);
+      const nx = tabs[e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+      setTab(tb.closest(".rt-top"), nx.dataset.rtTab, true); nx.focus(); return;
+    }
     if (e.target.closest("[contenteditable]") && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); exec("link", e.target.closest("[contenteditable]")); }
     if (e.target.closest(".be-h, .be-q, .be-opt-t, .be-cap, .be-ex") && e.key === "Enter") e.preventDefault(); // маягт илгээгдэхгүй
     const rt = e.target.closest?.(".be-rt");
+    if (rt && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "=" || e.code === "Equal")) { e.preventDefault(); eqOpen(rt, { key: true }); return; } // Alt+= — томьёо (Word шиг)
     if (rt && (e.key === "Delete" || e.key === "Backspace") && $("img.rt-sel", rt)) { e.preventDefault(); $("img.rt-sel", rt).remove(); syncBar(rt); return; }
     if (rt && e.key === "Tab") { // жагсаалтад догол, хүснэгтэд дараагийн нүд
       const n = getSelection().anchorNode, at = n && (n.nodeType === 1 ? n : n.parentElement), cell = at?.closest("td,th");
@@ -1300,7 +1614,7 @@ function mountBlockEditor(f, blocks) {
     e.preventDefault();
     if (imgs.length && !html) { imgs.forEach((f) => rtImage(rt, f)); return; }
     const clean = html ? cleanPaste(html) : "";
-    if (clean.replace(/<br>/g, "").trim()) { document.execCommand("insertHTML", false, clean); return; }
+    if (clean.replace(/<br>/g, "").trim()) { document.execCommand("insertHTML", false, clean); mathInit(rt); return; } // томьёо → атом
     if (imgs.length) { imgs.forEach((f) => rtImage(rt, f)); return; }
     document.execCommand("insertText", false, cd.getData("text/plain"));
   });
@@ -1349,11 +1663,13 @@ function mountBlockEditor(f, blocks) {
     for (const file of fl) { const el = add(typeOfFile(file), after); upload(el, file); after = el; }
   });
 
+  mathInit(box); // хадгалсан томьёонууд → атом (hydrateBooks нь .be-rt доторхыг хөндөөгүй)
   f._be = {
     collect() {
+      if (eq) eqCommit(); // «Оруулах» дараагүй бичсэн томьёо алдагдахгүй
       return $$(":scope > .be-block", list).map((el) => {
         const id = el.dataset.id, type = el.dataset.type;
-        if (type === "text") { const rt = $(".be-rt", el), html = rtHTML(rt), text = rt.innerText.trim(); return text || /<(img|table|hr)\b/i.test(html) ? { id, type, html, text } : null; }
+        if (type === "text") { const rt = $(".be-rt", el), html = rtHTML(rt), text = rtText(rt); return text || /<(img|table|hr)\b|class="rt-math/i.test(html) ? { id, type, html, text } : null; }
         if (type === "heading") { const text = $(".be-h", el).value.trim(); return text ? { id, type, text } : null; }
         if (type === "embed") { const text = $(".be-embed", el).value.trim(); return text ? { id, type, text, height: +$(".be-embed-h", el).value || 420 } : null; }
         if (type === "board") return { id, type, text: $(".be-board-t", el).value.trim() || "Цагаан самбар", max: +$(".be-board-n", el).value || 4 };
@@ -2699,7 +3015,7 @@ async function files() {
   main.innerHTML = panel(`<div class="panel-head"><h2>Файлын сан</h2><span class="chip ${pct > 85 ? "chip-coral" : "chip-gold"}">${fmtSize(st.used)} / ${st.unlimited ? "хязгааргүй" : fmtSize(st.quota)}</span></div>
       <div class="meter"><i id="fMeter"></i></div>
       <p class="muted small">${st.base_plan ? `«${esc(st.base_plan)}» багцад ${esc(st.base_label)}` : `Үнэгүй ${plans.free_label}`}${st.plan_active ? ` + ${esc(String(st.plan_mb >= 1024 ? st.plan_mb / 1024 + "GB" : st.plan_mb + "MB"))} нэмэлт сан (${fmtDate(st.expires_at)} хүртэл)` : ""}.
-      Зураг автоматаар <b>WebP</b> болж ${plans.max_image_side}px хүртэл багасна, видео <b>WebM</b>, Word/PowerPoint <b>PDF (3D ном)</b> болно.</p>
+      Зураг автоматаар <b>WebP</b> болж ${plans.max_image_side}px хүртэл багасна, видео <b>MP4</b> (бүх утсанд тоглоно), Word/PowerPoint <b>PDF (3D ном)</b> болно.</p>
       <div class="dropzone" id="drop" tabindex="0"><strong>${ico("upload", 18)} Файлаа энд чирж оруулах эсвэл дарж сонгох</strong><span class="muted small">Видео, PDF, Word, PowerPoint, зураг, аудио</span>
         <select id="vis" style="width:auto"><option value="private">🔒 Хаалттай (төлбөртэй хичээлд)</option><option value="public">🌐 Нээлттэй (профайл зураг г.м)</option></select>
         <input type="file" id="fileIn" multiple hidden></div>
@@ -2845,7 +3161,7 @@ const fileType = (f) => { const t = f.content_type || "", e = f.name.slice(f.nam
 function fileCard(f, perMB, used) {
   const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
   let thumb;
-  if (f.status === "processing") thumb = `<span class="status-processing small">${ext === ".pdf" ? "PDF болгож" : "WebM болгож"} байна…</span>`;
+  if (f.status === "processing") thumb = `<span class="status-processing small">${ext === ".pdf" ? "PDF болгож" : "MP4 болгож"} байна…</span>`;
   else if (f.status === "failed") thumb = `<span class="form-error small">Хөрвүүлэлт амжилтгүй</span>`;
   else if (f.content_type.startsWith("image/")) thumb = `<img src="${esc(f.url)}" alt="" loading="lazy">`;
   else if (f.content_type.startsWith("video/")) thumb = `<video src="${esc(f.url)}#t=1" preload="metadata" muted></video>`;

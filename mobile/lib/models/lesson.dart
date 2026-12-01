@@ -122,7 +122,7 @@ class Block {
   final Quiz? quiz;
   final int height;
 
-  /// 6 минутын WebM хэсгүүд (дарааллаар тоглуулна).
+  /// 6 минутын MP4 (H.264) хэсгүүд (дарааллаар тоглуулна).
   final List<String> parts;
   final bool download;
   final int max;

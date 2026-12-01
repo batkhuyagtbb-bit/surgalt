@@ -370,6 +370,7 @@ func (s *Server) handleFileUsage(w http.ResponseWriter, r *http.Request) {
 			path = path[:i]
 		}
 		if strings.HasPrefix(path, "/files/") {
+			path = s.files.Canonical(path) // хуучин .webm холбоос → сангийн MP4 файлтай таарна (устгахаас сэрэмжлүүлэх)
 			out[path] = append(out[path], u)
 		}
 	}

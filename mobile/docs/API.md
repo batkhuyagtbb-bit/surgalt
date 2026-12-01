@@ -301,10 +301,20 @@ Notes on flags:
   - `id` (`^[a-z0-9]{4,16}$`)
   - `type` is one of text | heading | image | audio | video | file | quiz | embed | cloud | board
   - `text?`
-  - `html?` (text blocks; server-sanitized rich HTML, already rewritten via `richMedia`)
+  - `html?` (text blocks; server-sanitized rich HTML, already rewritten via `richMedia`). LaTeX formulas
+    (`richtext.go`, `richClasses`) arrive as exactly two span forms, with the TeX as the span's text (HTML-escaped,
+    e.g. `a&lt;b`), no child elements and no other attributes:
+    - `<span class="rt-math">TEX</span>`: inline formula, flows inside the paragraph.
+    - `<span class="rt-math rt-math-d">TEX</span>`: display formula, on its own line, centred.
+
+    The web renders them with KaTeX. The app renders them natively with `flutter_math_fork`
+    (`features/lesson/math_tex.dart`, `RichHtmlFactory` on `HtmlWidget`). The formula takes the surrounding text's
+    size and colour, scaled ×1.21 like KaTeX. A display formula wider than the screen scrolls horizontally. An inline
+    formula wider than the line shrinks to fit. Invalid TeX shows as monospace source. Places that show plain text
+    (search, notifications) read the TeX as is.
   - `url?`, `name?`, `size?`
   - `quiz?`, `height?` (embed, px)
-  - `parts?:string[]` (video split into 6-minute WebM segments, played in order)
+  - `parts?:string[]` (video split into 6-minute MP4 segments, played in order)
   - `download?:bool`
   - `max?:int` (cloud: words per student; board: team count)
 - Per type:
@@ -324,11 +334,11 @@ Notes on flags:
 - **Media URL forms returned in `url`/`parts[]`/`video_url`** (`media.go:44` viewerMedia, `handlers_blocks.go:183`):
   - `yt:<token>`: YouTube. `<token>` = base64url-no-padding of the REVERSED 11-char video ID (`obfuscate`). To decode: base64url-decode, reverse the bytes, giving the YouTube ID.
   - `vm:<token>`: Vimeo, same encoding. The result is the numeric ID.
-  - `/api/media/<ticket>/video.webm`, `/audio.<ext>`, or `/doc.pdf|pptx|docx|...`: private uploaded video/audio/documents, and external (non-YT) direct https media proxied by the server.
+  - `/api/media/<ticket>/video.mp4` (legacy `video.webm`), `/audio.<ext>`, or `/doc.pdf|pptx|docx|...`: private uploaded video/audio/documents, and external (non-YT) direct https media proxied by the server.
   - `/files/<teacherId>/private/<name>?exp=<unix>&sig=<hmac>`: other private files such as images and downloadable files. Signed, valid roughly 6-12 h (6 h TTL rounded up to the next 6 h window, `stableExp`).
   - `/files/<teacherId>/public/<name>`: public files, no signature, cached 30 days.
   - Plain `http(s)://...`: external, as is. Prefix relative paths with the base URL.
-- **Video format caveat**: uploads in `.mp4/.mov/.m4v/.webm/.mkv/.avi` are transcoded to WebM (VP9 + Opus) split into 6-minute segments when ffmpeg is present (`internal/files/video.go:101,226-230`; `Block.parts` lists the segments). WebM is not natively playable by iOS AVPlayer. Android ExoPlayer plays it. For iOS you need a WebView or a WebM-capable player (e.g. media_kit/libmpv). The web `<video>` plays it in Safari 17.4+. YouTube/Vimeo need their iframe player.
+- **Video format**: uploads in `.mp4/.mov/.m4v/.webm/.mkv/.avi` are transcoded to MP4 (H.264 High + AAC stereo, `moov` first / faststart, max 1280 px wide, constant frame rate capped at 30 fps) split into 6-minute segments when ffmpeg is present (`internal/files/video.go`, `h264Args`; `Block.parts` lists the segments). It plays natively in iOS AVPlayer, Android ExoPlayer and every browser. Older uploads were WebM (VP9); lessons may still store `<name>.webm` paths, but once the file is converted (`surgalt video-mp4 -apply`) the server resolves them to `<name>.mp4`, so the client always receives `.../video.mp4` tickets. A `.webm` URL can only appear for a file that has not been converted yet; Android plays it, iOS needs the WebView fallback. YouTube/Vimeo need their iframe player.
 - **Study session (activity tracking)**: REST and Connect both exist.
   - REST: `POST /api/activity/start {course_id, lesson_id, kind?:"lesson"|"exam"}` (`activity.go:111`) returns `{session_id, watermark:{name,id,ip}, policy:{camera,ping_sec(300),ping_answer_sec(30),idle_sec(120),beat_sec(15),active_min,active_done_sec,owner,max_warn}}`. `POST /api/activity/beat` (`activity.go:166`) returns `{ok:true, active_done_sec}`.
   - Beat body: `{session_id, active:int, idle:int, away:int, focus_sum?:float, focus_n?:int, camera?:bool, attempt_id?, end?:string, events?:[{type,detail}]}`. The seconds are capped to elapsed time since the previous beat (max 180).
@@ -634,4 +644,4 @@ All of these go through `requireTeacher` (which also returns 402 `plan_expired` 
 - The `GET /api/auth/recovery` response.
 - Whether App Links / Universal Links preserve the `#token` fragment.
 - Facebook, Microsoft and Instagram OAuth behavior inside an embedded WebView.
-- Real-device playback of WebM on iOS.
+- Real-device playback of the H.264 MP4 segments on iOS (AVPlayer).

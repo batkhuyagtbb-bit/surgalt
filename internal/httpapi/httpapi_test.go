@@ -1800,6 +1800,51 @@ func TestLearningRanks(t *testing.T) {
 	}
 }
 
+// MP4 болгосон хуучин WebM: хичээлийн ".webm" холбоос суралцагчид ".mp4" тасалбар болж video/mp4 ирнэ
+// (iPhone); сангийн ашиглалт MP4 файлд тоологдоно; MP4-ийг шууд холбосон хичээлийг устгахад хуучин холбоостой
+// хичээлийн видео устахгүй.
+func TestLegacyWebMLinkServesMP4(t *testing.T) {
+	srv, _ := newTestServer(t)
+	defer srv.Close()
+	tt, _ := register(t, srv, "teach", "teacher")
+	_, c := call(t, srv, "POST", "/api/courses", tt, `{"title":"Видео","price":0,"published":true}`)
+	cid := c["id"].(string)
+	vid := uploadFile(t, srv, tt, "lec.mp4", bytes.Repeat([]byte("v"), 4096)) // тестэд ffmpeg-гүй — шууд .mp4
+	legacy := strings.TrimSuffix(vid, ".mp4") + ".webm"
+	_, l1 := call(t, srv, "POST", "/api/courses/"+cid+"/lessons", tt, `{"title":"Хуучин","is_free":true,"blocks":[{"id":"v1","type":"video","url":"`+legacy+`"}]}`)
+	_, l2 := call(t, srv, "POST", "/api/courses/"+cid+"/lessons", tt, `{"title":"Шинэ","is_free":true,"blocks":[{"id":"v2","type":"video","url":"`+vid+`"}]}`)
+	s1, _ := register(t, srv, "stud", "student")
+	fetch := func() *http.Response {
+		_, got := call(t, srv, "GET", "/api/courses/"+cid+"/lessons/"+l1["id"].(string), s1, "")
+		u := got["blocks"].([]any)[0].(map[string]any)["url"].(string)
+		if !strings.HasPrefix(u, "/api/media/") || !strings.HasSuffix(u, "/video.mp4") {
+			t.Fatalf("хуучин .webm холбоос .mp4 тасалбар болох ёстой: %s", u)
+		}
+		req, _ := http.NewRequest("GET", srv.URL+u, nil)
+		req.Header.Set("Sec-Fetch-Dest", "video")
+		req.Header.Set("Range", "bytes=0-99")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res
+	}
+	if r := fetch(); r.StatusCode != 206 || r.Header.Get("Content-Type") != "video/mp4" {
+		t.Fatalf("MP4 ирэх ёстой: %d %v", r.StatusCode, r.Header)
+	}
+	_, use := call(t, srv, "GET", "/api/me/files/usage", tt, "")
+	if us, ok := use[vid].([]any); !ok || len(us) != 2 {
+		t.Fatalf("хоёр хичээл MP4 файлд тоологдох ёстой: %v", use)
+	}
+	if code, _ := call(t, srv, "DELETE", "/api/courses/"+cid+"/lessons/"+l2["id"].(string), tt, ""); code != 200 && code != 204 {
+		t.Fatalf("хичээл устгах: %d", code)
+	}
+	if r := fetch(); r.StatusCode != 206 {
+		t.Fatalf("хуучин холбоостой хичээлийн видео устах ёсгүй: %d", r.StatusCode)
+	}
+}
+
 // Видео холбоос: суралцагчид бодит /files/... зам харагдахгүй (тасалбар), шинэ таб/татагчаар нээхэд 403,
 // <video>-оос ирэхэд 200 + Range; багш өөрийн засварт ердийн замыг харна.
 func TestMediaTicket(t *testing.T) {

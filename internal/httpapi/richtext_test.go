@@ -46,6 +46,14 @@ func TestSanitizeRich(t *testing.T) {
 	if o, _, _ := sanitizeRich(`<svg><script>x</script><a>y</a></svg>z<p>&lt;b&gt;</p>`, tid); o != "z<p>&lt;b&gt;</p>" {
 		t.Errorf("svg/escape: %s", o)
 	}
+	// Томьёо (LaTeX): класс, escape хийсэн TeX текст үлдэнэ; бусад шинж, MathML хасагдана.
+	o, txt, _ := sanitizeRich(`<p>Энерги <span class="rt-math evil" data-x="1" onclick="x">E=mc^2</span></p><p><span class="rt-math rt-math-d">\frac{a&lt;b}{2}</span><math><mi>x</mi></math></p>`, tid)
+	if o != `<p>Энерги <span class="rt-math">E=mc^2</span></p><p><span class="rt-math rt-math-d">\frac{a&lt;b}{2}</span></p>` {
+		t.Errorf("томьёо: %s", o)
+	}
+	if !strings.Contains(txt, "E=mc^2") || !strings.Contains(txt, `\frac{a<b}{2}`) {
+		t.Errorf("томьёоны цэвэр текст: %q", txt)
+	}
 }
 
 // Хичээлд хадгалж, суралцагч ба багшид гарын үсэгтэй зурагтай HTML ирнэ; хоосон, зөвхөн зурагтай текст.

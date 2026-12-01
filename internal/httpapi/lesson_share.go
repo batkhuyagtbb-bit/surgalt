@@ -679,12 +679,13 @@ func (fc *fileCopy) copy(u string) (string, error) {
 	if !ok || fc.s.files == nil {
 		return "", errSharedFile
 	}
-	f, _, err := fc.s.files.Open(teacher, vis, name)
+	f, fi, err := fc.s.files.Open(teacher, vis, name)
 	if err != nil {
 		return "", errSharedFile
 	}
 	defer f.Close()
-	orig := name // <санамсаргүй>__<эх нэр> → эх нэрээр
+	name = fi.Name() // бодит нэр (хуучин .webm холбоос → MP4)
+	orig := name     // <санамсаргүй>__<эх нэр> → эх нэрээр
 	if i := strings.Index(name, "__"); i >= 0 {
 		orig = name[i+2:]
 	}

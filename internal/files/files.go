@@ -240,7 +240,7 @@ func (s *Store) SaveOpts(teacherID, visibility, originalName string, r io.Reader
 	_, _ = rand.Read(rnd[:])
 	name := hex.EncodeToString(rnd[:]) + "__" + base + ext
 
-	// Видео → WebM, Office → PDF: ард хөрвүүлнэ. Хариунд эцсийн замыг шууд өгнө.
+	// Видео → MP4 (H.264), Office → PDF: ард хөрвүүлнэ. Хариунд эцсийн замыг шууд өгнө.
 	if target := s.tc.targetExt(ext, officePDF); target != "" {
 		final := hex.EncodeToString(rnd[:]) + "__" + base + target
 		src := filepath.Join(vdir, processingPrefix+name)
@@ -328,10 +328,17 @@ func (s *Store) List(teacherID string) ([]Info, error) {
 		if err != nil {
 			return nil, err
 		}
+		has := make(map[string]bool, len(entries))
+		for _, e := range entries {
+			has[e.Name()] = true
+		}
 		for _, e := range entries {
 			n := e.Name()
-			if e.IsDir() || (strings.HasPrefix(n, ".") && !strings.HasPrefix(n, processingPrefix) && !strings.HasPrefix(n, failedPrefix)) || partRe.MatchString(n) {
-				continue // ".p02.webm" зэрэг видеоны дараагийн хэсгүүд эхний хэсгийнхээ доор
+			if e.IsDir() || (strings.HasPrefix(n, ".") && !strings.HasPrefix(n, processingPrefix) && !strings.HasPrefix(n, failedPrefix)) {
+				continue
+			}
+			if partRe.MatchString(n) && has["."+firstPartOf(n)+".parts"] {
+				continue // ".p02.mp4" зэрэг видеоны дараагийн хэсгүүд эхний хэсгийнхээ доор (багшийн "x.p02.mp4" файл биш)
 			}
 			if fi, err := e.Info(); err == nil {
 				out = append(out, *s.info(teacherID, v, fi))
@@ -354,12 +361,26 @@ func (s *Store) Open(teacherID, visibility, name string) (*os.File, fs.FileInfo,
 	if err != nil {
 		return nil, nil, ErrNotFound
 	}
-	f, err := os.Open(filepath.Join(dir, visibility, name))
+	f, fi, err := openRegular(filepath.Join(dir, visibility, name))
+	if err == nil {
+		return f, fi, nil
+	}
+	// Хуучин "<нэр>.webm" холбоос (тасалбар, гарын үсэгтэй URL), эх нь MP4 болж зөөгдсөн: MP4-ийг өгнө. fi.Name()
+	// нь бодит нэр — Content-Type-ийг түүнээс авна. WebM байсаар байвал түүнийг (дамжуулж буй тоглуулагчид MP4-ийн
+	// байт холилдохгүй); шинэ холбоосыг Canonical аль хэдийн MP4 болгодог.
+	if alt := mp4Sibling(name); alt != "" {
+		return openRegular(filepath.Join(dir, visibility, alt))
+	}
+	return nil, nil, err
+}
+
+func openRegular(p string) (*os.File, fs.FileInfo, error) {
+	f, err := os.Open(p)
 	if err != nil {
 		return nil, nil, ErrNotFound
 	}
 	fi, err := f.Stat()
-	if err != nil || fi.IsDir() {
+	if err != nil || !fi.Mode().IsRegular() {
 		f.Close()
 		return nil, nil, ErrNotFound
 	}
@@ -376,19 +397,19 @@ func (s *Store) Delete(teacherID, visibility, name string) error {
 	}
 	vdir := filepath.Join(dir, visibility)
 	removed := false
-	if b, err := os.ReadFile(partsFile(filepath.Join(vdir, name))); err == nil { // хуваагдсан видео: бүх хэсэг
-		var names []string
-		if json.Unmarshal(b, &names) == nil {
-			for _, n := range names {
-				if n != name && fileNameRe.MatchString(n) {
-					_ = os.Remove(filepath.Join(vdir, n))
-				}
-			}
-		}
-		_ = os.Remove(partsFile(filepath.Join(vdir, name)))
-	}
+	removeParts(vdir, name)
 	if os.Remove(filepath.Join(vdir, name)) == nil {
 		removed = true
+	}
+	// MP4 болгосон видео: эх нь түгжээтэй байсан тул үлдсэн хуучин "<нэр>.webm" ихэр (ижил байршуулалт, ижил 16 hex)
+	// — хамт устгана, үгүй бол хуучин холбоосоор дахин олдож, video-mp4 дахин хөрвүүлнэ.
+	if strings.HasSuffix(name, ".mp4") {
+		if twin := strings.TrimSuffix(name, ".mp4") + ".webm"; fileNameRe.MatchString(twin) {
+			removeParts(vdir, twin)
+			if os.Remove(filepath.Join(vdir, twin)) == nil {
+				removed = true
+			}
+		}
 	}
 	if os.Remove(filepath.Join(vdir, failedPrefix+name)) == nil {
 		removed = true
@@ -409,6 +430,23 @@ func (s *Store) Delete(teacherID, visibility, name string) error {
 	return nil
 }
 
+// removeParts — хуваагдсан видеоны (".<нэр>.parts") дараагийн хэсгүүд ба жагсаалтыг устгана.
+func removeParts(vdir, name string) {
+	b, err := os.ReadFile(partsFile(filepath.Join(vdir, name)))
+	if err != nil {
+		return
+	}
+	var names []string
+	if json.Unmarshal(b, &names) == nil {
+		for _, n := range names {
+			if n != name && fileNameRe.MatchString(n) {
+				_ = os.Remove(filepath.Join(vdir, n))
+			}
+		}
+	}
+	_ = os.Remove(partsFile(filepath.Join(vdir, name)))
+}
+
 func globEscape(s string) string {
 	r := strings.NewReplacer(`*`, `\*`, `?`, `\?`, `[`, `\[`, `\`, `\\`)
 	return r.Replace(s)
@@ -425,6 +463,7 @@ func (s *Store) sig(path string, exp int64) string {
 // Resolve нь дотоод /files/.../private/... замыг хугацаатай гарын үсэгтэй URL болгоно.
 // Бусад (public, гадаад https://...) URL-ыг хэвээр нь буцаана.
 func (s *Store) Resolve(path string, ttl time.Duration) string {
+	path = s.Canonical(path) // хуучин .webm → MP4 болгосон бол
 	if !strings.HasPrefix(path, "/files/") || !strings.Contains(path, "/"+Private+"/") {
 		return path
 	}

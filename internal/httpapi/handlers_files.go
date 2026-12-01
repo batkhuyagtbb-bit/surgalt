@@ -165,6 +165,7 @@ func (s *Server) handleServeFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	name = fi.Name() // бодит нэр: хуучин .webm холбоосоор MP4 олгоход Content-Type зөв байна
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Hour))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if !strings.HasPrefix(mimeOf(name), "video/") && !strings.HasPrefix(mimeOf(name), "audio/") &&

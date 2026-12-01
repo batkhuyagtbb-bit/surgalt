@@ -61,6 +61,7 @@ func (s *Server) viewerMedia(path, uid string) string {
 		}
 		return path
 	}
+	path = s.files.Canonical(path) // хуучин .webm холбоос → MP4 болгосон бол (тасалбарын өргөтгөл .mp4 — iPhone-ий AVPlayer)
 	if !strings.HasPrefix(path, "/files/") || !strings.Contains(path, "/"+files.Private+"/") || !(isStreamPath(path) || isDocPath(path)) {
 		return s.media(path)
 	}
@@ -116,7 +117,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Hour))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", "inline")
-	w.Header().Set("Content-Type", mimeOf(name))
+	w.Header().Set("Content-Type", mimeOf(fi.Name())) // бодит файлын нэр (хуучин .webm тасалбар → MP4 файл)
 	http.ServeContent(w, r, "", fi.ModTime(), f)
 }
 
