@@ -60,6 +60,9 @@ func newMaintGen() *maintGen {
 // inMaintenance — засварын горим идэвхтэй эсэх.
 func (s *Server) inMaintenance() bool { return s.maint.on.Load() }
 
+// InMaintenance — засварын горим (main.go: push илгээгчийг зогсооход).
+func (s *Server) InMaintenance() bool { return s.maint.on.Load() }
+
 // maintMW — засварын горимд чөлөөлөгдөөгүй хүсэлтийг 503-аар татгалзана.
 func (s *Server) maintMW(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

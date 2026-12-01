@@ -18,6 +18,9 @@ import (
 // restoreTimeout — эхлэх үеийн автомат сэргээлтийн дээд хугацаа (том сан ч багтана; ClickHouse гацвал үүрд хүлээхгүй).
 const restoreTimeout = time.Hour
 
+// replaceTimeout — тасарсан хянагчийн сэргээлтийг эхлэх үед засах (бүрэн солих) дээд хугацаа — самбарын ажилтай ижил.
+const replaceTimeout = 6 * time.Hour
+
 // restoreMarkerName — сэргээлт эхлэхэд <backups>/-д үлдээж, амжилттай дуусахад устгах тэмдэг. Процесс сэргээлтийн
 // дундуур унавал (тог тасрах, kill) эсвэл TRUNCATE rollback амжилтгүй болбол дараагийн асалтад хагас сэргээсэн
 // санг «хоосон биш» гэж чимээгүй ажиллуулахаас сэргийлнэ. Хянагчийн «бүрэн солих» сэргээлт (httpapi) ч ижил тэмдгийг
@@ -143,6 +146,10 @@ func autoRestore(ctx context.Context, log *slog.Logger, st store.Store, fstore *
 		log.Error("backup-аас сэргээж чадсангүй — service эхлэхгүй", "file", path, "err", err)
 		return fmt.Errorf("backup-аас сэргээх (%s): %w", path, err)
 	}
+	// Сан алдагдаж нөөцөөс сэргэсэн: нөөцөөс хойш шилжүүлсэн татах хүсэлт дахин «хүлээгдэж буй» болсон байж болзошгүй.
+	if fstore != nil {
+		holdAfterRestore(log, fstore, path, "", "Хоосон санг эхлэх үед нөөцөөс автоматаар сэргээв", nil)
+	}
 	clearMarker()
 	perTable := make(map[string]uint64, len(res.Tables))
 	for _, t := range res.Tables {
@@ -190,20 +197,36 @@ func resumeReplace(ctx context.Context, log *slog.Logger, st store.Store, fstore
 			"RESTORE_FROM=%s тохируулж service-ийг дахин эхлүүлнэ үү (бүх хүснэгтийг цэвэрлээд ачаална), эсвэл бүх хүснэгтийг "+
 			"гараар хоослоод %s-ийг устгана уу", targetPath, fstore.RestoreMarkerPath())
 	}
+	if !m.Truncated {
+		howto = fmt.Sprintf("TRUNCATE эхлээгүй байсан тул өгөгдлийн сан бүрэн хэвээр байх магадлалтай: сангаа шалгаад өөрчлөгдөөгүй бол "+
+			"%s-ийг устгаад service-ийг дахин эхлүүлнэ үү. Эсвэл: %s", fstore.RestoreMarkerPath(), howto)
+	}
 	replace := func(path, why string) error {
 		log.Warn(why, "file", path, "target", m.Target, "safety", m.Safety)
-		rctx, cancel := context.WithTimeout(ctx, restoreTimeout)
+		rctx, cancel := context.WithTimeout(ctx, replaceTimeout)
 		defer cancel()
 		res, err := rp.Replace(rctx, path, nil)
 		if err != nil {
 			log.Error("тасарсан хянагчийн сэргээлтийг засаж чадсангүй — service эхлэхгүй", "file", path, "err", err)
 			return fmt.Errorf("%s-аас сэргээж чадсангүй: %w. %s", path, err, howto)
 		}
+		// Сэргээлтийн өмнөх safety-ээс өөр файл ачаалсан бол төлөв хуучирсан: шилжүүлгийг зогсоож, нэвтрэлтийг хүчингүй болгоно.
+		if !sameFile(path, safetyPath) {
+			var diff *files.PaymentDiff
+			if safetyPath != "" {
+				if d, err := files.ComparePayments(ctx, safetyPath, path); err == nil {
+					diff = d
+				} else {
+					log.Warn("төлбөрийн зөрүүг тооцож чадсангүй", "err", err)
+				}
+			}
+			holdAfterRestore(log, fstore, path, m.Safety, "Сервер эхлэхдээ RESTORE_FROM-оор сэргээв", diff)
+		}
 		if err := fstore.ClearRestoreMarker(); err != nil {
 			log.Warn("сэргээлтийн тэмдгийг устгаж чадсангүй", "err", err)
 		}
 		state, msg := files.RestoreFailed, "Сервер эхлэхдээ "+filepath.Base(path)+"-аас сэргээлээ (өмнөх сэргээлт дундуур тасарсан байсан)."
-		if a, b := statOrNil(path), statOrNil(targetPath); a != nil && b != nil && os.SameFile(a, b) {
+		if sameFile(path, targetPath) {
 			state = files.RestoreDone
 		}
 		markRestoreStatus(log, fstore, state, msg)
@@ -269,11 +292,34 @@ func markRestoreStatus(log *slog.Logger, fstore *files.Store, state, msg string)
 }
 
 func statOrNil(p string) os.FileInfo {
+	if p == "" {
+		return nil
+	}
 	fi, err := os.Stat(p)
 	if err != nil {
 		return nil
 	}
 	return fi
+}
+
+// sameFile — хоёр зам нэг файлыг заах эсэх (аль нэг нь алга бол false).
+func sameFile(a, b string) bool {
+	fa, fb := statOrNil(a), statOrNil(b)
+	return fa != nil && fb != nil && os.SameFile(fa, fb)
+}
+
+// holdAfterRestore — нөөцөөс сэргээсний дараа (төлөв хуучирсан): банкны шилжүүлгийг зогсоож (payout-hold.json), өмнө
+// олгосон бүх нэвтрэлтийг хүчингүй болгоно (session-floor.json). httpapi эхлэхдээ хоёуланг нь уншина.
+func holdAfterRestore(log *slog.Logger, fstore *files.Store, backup, safety, reason string, diff *files.PaymentDiff) {
+	now := time.Now()
+	if err := fstore.SavePayoutHold(files.PayoutHold{Since: now, Backup: filepath.Base(backup), Safety: safety, Reason: reason, Payments: diff}); err != nil {
+		log.Error("!!! банкны шилжүүлгийн зогсолтыг бичиж чадсангүй — автомат татахыг гараар унтраана уу", "err", err)
+	}
+	if _, err := fstore.RaiseSessionFloor(now, reason+": "+filepath.Base(backup)); err != nil {
+		log.Error("нэвтрэлтийн доод хязгаарыг бичиж чадсангүй", "err", err)
+	}
+	log.Warn("нөөцөөс сэргээсэн тул банкны шилжүүлэг, автомат татах түр зогссон; бүх нэвтрэлт хүчингүй — хянагч төлбөрийг тулгаад самбараас сэргээнэ",
+		"backup", backup, "safety", safety)
 }
 
 // envOn — тохируулаагүй бол true; "0", "false", "off", "no" бол false.

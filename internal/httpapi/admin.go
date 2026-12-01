@@ -54,7 +54,8 @@ func (s *Server) adminPassOn() bool { return s.cfg.AdminLogin != "" && s.cfg.Adm
 
 type adminSess struct {
 	L string `json:"l"`
-	H string `json:"h"` // нууц үгийн hash-ийн MAC: нууц үг солигдвол хуучин нэвтрэлт хүчингүй болно
+	H string `json:"h"`           // нууц үгийн hash-ийн MAC: нууц үг солигдвол хуучин нэвтрэлт хүчингүй болно
+	I int64  `json:"i,omitempty"` // олгосон цаг (мс): өгөгдлийн сан сэргээсний дараа (tokenFloor) хуучин нэвтрэлт хүчингүй
 }
 
 func (s *Server) adminHashTag() string {
@@ -72,6 +73,9 @@ func (s *Server) adminCookieOK(r *http.Request) bool {
 	}
 	var v adminSess
 	if s.tokens.Open(c.Value, &v) != nil {
+		return false
+	}
+	if v.I < s.tokenFloor.Load() { // сэргээлтээс өмнө нэвтэрсэн — дахин нэвтэрнэ
 		return false
 	}
 	return constantEq(v.L, s.cfg.AdminLogin) && constantEq(v.H, s.adminHashTag())
@@ -157,7 +161,7 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "нэвтрэх нэр эсвэл нууц үг буруу")
 		return
 	}
-	tok, err := s.tokens.Seal(adminSess{L: s.cfg.AdminLogin, H: s.adminHashTag()}, adminTTL)
+	tok, err := s.tokens.Seal(adminSess{L: s.cfg.AdminLogin, H: s.adminHashTag(), I: time.Now().UnixMilli()}, adminTTL)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "системд алдаа гарлаа — түр хүлээгээд дахин оролдоно уу")
 		return

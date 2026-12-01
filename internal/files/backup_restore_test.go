@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -316,5 +317,110 @@ func TestRestoreStatusPersist(t *testing.T) {
 	}
 	if RestoreRunning(RestoreDone) || !RestoreRunning(RestoreRollback) {
 		t.Fatal("RestoreRunning")
+	}
+}
+
+func TestVerifyBackupDataLineLimits(t *testing.T) {
+	ctx := context.Background()
+	man := zEntry{name: "manifest.json", body: goodManifest}
+	orders := zEntry{name: "orders.jsonl"}
+	// json.Valid: '{'-ээр эхэлсэн ч эвдэрсэн мөр TRUNCATE-ээс өмнө илэрнэ.
+	if _, err := VerifyBackupData(ctx, writeTemp(t, buildBackupZip(t, zEntry{name: "users.jsonl", body: "{\"id\":1}\n{\"id\":\n"}, orders, man)), nil); !errors.Is(err, ErrBadBackup) {
+		t.Fatalf("эвдэрсэн JSON: %v", err)
+	}
+	old := backupMaxLine
+	backupMaxLine = 64
+	t.Cleanup(func() { backupMaxLine = old })
+	long := "{\"id\":\"" + strings.Repeat("x", 100) + "\"}\n{\"id\":2}\n"
+	if _, err := VerifyBackupData(ctx, writeTemp(t, buildBackupZip(t, zEntry{name: "users.jsonl", body: long}, orders, man)), nil); !errors.Is(err, ErrBadBackup) || !strings.Contains(err.Error(), "хэт урт") {
+		t.Fatalf("хэт урт мөр: %v", err)
+	}
+	if _, err := VerifyBackupData(ctx, writeTemp(t, goodZip(t)), nil); err != nil {
+		t.Fatalf("богино мөрүүд хэвээр: %v", err)
+	}
+}
+
+func TestComparePayments(t *testing.T) {
+	before := buildBackupZip(t,
+		zEntry{name: "payouts.jsonl", body: strings.Join([]string{
+			`{"id":"p1","teacher_id":"t1","amount":5000,"status":"pending","ver":1}`,
+			`{"id":"p1","teacher_id":"t1","amount":5000,"status":"paid","journal":"J1","ver":1764000000000000002}`,
+			`{"id":"p2","teacher_id":"t2","amount":700,"status":"sending","ver":3}`,
+			`{"id":"p3","teacher_id":"t3","amount":100,"status":"paid","ver":3}`,
+			`{"id":"p4","teacher_id":"t4","amount":50,"status":"pending","ver":3}`,
+		}, "\n")},
+		zEntry{name: "orders.jsonl", body: `{"id":"o1","kind":"lesson","user_id":"s1","teacher_id":"t1","amount":7000,"status":"paid","ver":2}` + "\n" +
+			`{"id":"o2","kind":"course","amount":100,"status":"paid","ver":2}` + "\n" + `{"id":"o3","status":"pending","amount":1,"ver":1}`},
+		zEntry{name: "manifest.json", body: `{"engine":"ClickHouse","tables":[{"name":"payouts","rows":5},{"name":"orders","rows":3}]}`})
+	after := buildBackupZip(t,
+		zEntry{name: "payouts.jsonl", body: `{"id":"p1","teacher_id":"t1","amount":5000,"status":"pending","ver":1}` + "\n" +
+			`{"id":"p3","teacher_id":"t3","amount":100,"status":"paid","ver":3}`},
+		zEntry{name: "orders.jsonl", body: `{"id":"o2","kind":"course","amount":100,"status":"paid","ver":2}`},
+		zEntry{name: "manifest.json", body: `{"engine":"ClickHouse","tables":[{"name":"payouts","rows":2},{"name":"orders","rows":1}]}`})
+	d, err := ComparePayments(context.Background(), writeTemp(t, before), writeTemp(t, after))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.LostPayouts != 2 || d.LostPayoutAmount != 5700 || d.LostOrders != 1 || d.LostOrderAmount != 7000 ||
+		d.PaidOrdersBefore != 2 || d.PaidOrdersAfter != 1 || d.PayoutsBefore["paid"] != 2 || d.PayoutsAfter["pending"] != 1 {
+		t.Fatalf("зөрүү: %+v", d)
+	}
+	if d.LostPayoutList[0] != (PayoutLoss{ID: "p1", TeacherID: "t1", Amount: 5000, Before: "paid", After: "pending", Journal: "J1"}) ||
+		d.LostPayoutList[1].ID != "p2" || d.LostPayoutList[1].After != "" || d.LostOrderList[0].ID != "o1" {
+		t.Fatalf("жагсаалт: %+v %+v", d.LostPayoutList, d.LostOrderList)
+	}
+	// payouts/orders хүснэгтгүй нөөц — хоосон зөрүү.
+	if d, err := ComparePayments(context.Background(), writeTemp(t, goodZip(t)), writeTemp(t, goodZip(t))); err != nil || d.LostPayouts != 0 || d.LostOrders != 0 {
+		t.Fatalf("хоосон: %+v %v", d, err)
+	}
+}
+
+func TestPayoutHoldSessionFloorPrune(t *testing.T) {
+	s := newStore(t)
+	if h, err := s.LoadPayoutHold(); h != nil || err != nil {
+		t.Fatalf("анхдагч: %+v %v", h, err)
+	}
+	if err := s.SavePayoutHold(PayoutHold{Since: time.Now(), Backup: "b.zip", Payments: &PaymentDiff{LostPayouts: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := s.LoadPayoutHold(); err != nil || h.Backup != "b.zip" || h.Payments.LostPayouts != 2 {
+		t.Fatalf("уншсан: %+v %v", h, err)
+	}
+	if err := os.WriteFile(filepath.Join(s.BackupsDir(), payoutHoldName), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := s.LoadPayoutHold(); h == nil || err == nil {
+		t.Fatal("эвдэрсэн файл — болгоомжтойгоор зогссон гэж үзэх ёстой")
+	}
+	if err := s.ClearPayoutHold(); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := s.LoadPayoutHold(); h != nil {
+		t.Fatal("арилах ёстой")
+	}
+	t1 := time.Now().UTC().Truncate(time.Millisecond)
+	if got, err := s.RaiseSessionFloor(t1, "x"); err != nil || !got.Equal(t1) {
+		t.Fatalf("өсгөх: %v %v", got, err)
+	}
+	if got, _ := s.RaiseSessionFloor(t1.Add(-time.Hour), "y"); !got.Equal(t1) { // бууруулахгүй
+		t.Fatalf("бууруулах ёсгүй: %v", got)
+	}
+	if got, _ := s.LoadSessionFloor(); !got.Equal(t1) {
+		t.Fatalf("уншсан: %v", got)
+	}
+	for i := 1; i <= 4; i++ {
+		makeBackup(t, s, NewBackupName(BackupKindUpload, time.Date(2026, 11, i, 0, 0, 0, 0, time.Local)), time.Time{})
+	}
+	keep := NewBackupName(BackupKindUpload, time.Date(2026, 11, 1, 0, 0, 0, 0, time.Local))
+	if err := s.PruneKind(BackupKindUpload, 2, func(n string) bool { return n == keep }); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.ListBackups()
+	var names []string
+	for _, b := range list {
+		names = append(names, b.Name)
+	}
+	if len(names) != 3 || !slices.Contains(names, keep) || slices.Contains(names, NewBackupName(BackupKindUpload, time.Date(2026, 11, 2, 0, 0, 0, 0, time.Local))) {
+		t.Fatalf("эргэлт: %v", names)
 	}
 }

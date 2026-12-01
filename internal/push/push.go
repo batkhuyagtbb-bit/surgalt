@@ -78,6 +78,9 @@ type Options struct {
 	Workers    int           // анхдагч 8
 	QueueSize  int           // анхдагч 10 000
 	Backoff    time.Duration // давталтын анхны хүлээлт (анхдагч 1 секунд, дараагийнх нь 2 дахин)
+	// Paused — true буцаавал (өгөгдлийн сан сэргээх засварын горим) сан руу хандахгүй: шинэ багцын төхөөрөмжийг
+	// уншихгүй (хаяна), FCM хүчингүй гэсэн токеныг устгахгүй. nil бол хэзээ ч зогсохгүй. main.go-оос тохируулна.
+	Paused func() bool
 }
 
 // Sender — FCM илгээгч. nil эсвэл идэвхгүй үед бүх дуудлага юу ч хийхгүй.
@@ -94,6 +97,7 @@ type Sender struct {
 	sends    chan delivery
 	started  atomic.Bool
 	wg       sync.WaitGroup
+	paused   func() bool // Options.Paused
 
 	dropped atomic.Int64 // дараалал дүүрснээс хаягдсан мэдэгдэл
 	stale   atomic.Int64 // maxAge-ээс хуучирсан тул илгээгээгүй (мэдэгдэл × төхөөрөмж эсвэл мэдэгдэл)
@@ -180,7 +184,7 @@ func New(credFile string, st Store, log *slog.Logger, o Options) *Sender {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	s := &Sender{log: log, st: st, warnAt: map[string]time.Time{}}
+	s := &Sender{log: log, st: st, warnAt: map[string]time.Time{}, paused: o.Paused}
 	if credFile == "" {
 		log.Info("FCM_CREDENTIALS_FILE тохируулаагүй — гар утасны push мэдэгдэл идэвхгүй")
 		return s
@@ -331,8 +335,15 @@ func (s *Sender) resolveLoop(ctx context.Context) {
 	}
 }
 
+// isPaused — засварын горим (Options.Paused).
+func (s *Sender) isPaused() bool { return s.paused != nil && s.paused() }
+
 // resolve — багцын бүх хүлээн авагчийн төхөөрөмжийг нэг query-ээр уншаад төхөөрөмж бүрийг илгээх дараалалд хийнэ.
 func (s *Sender) resolve(ctx context.Context, ns []store.Notification) {
+	if s.isPaused() { // сан солигдож байна — уншихгүй, хуучирсан тул хаяна
+		s.countStale(len(ns))
+		return
+	}
 	now := time.Now()
 	fresh := ns[:0]
 	for i := range ns {
@@ -494,6 +505,10 @@ func (s *Sender) post(ctx context.Context, body []byte) result {
 
 // dropToken — FCM хүчингүй гэсэн токеныг (эзэмшигчээс үл хамааран) устгана.
 func (s *Sender) dropToken(ctx context.Context, token string, r result) {
+	if s.isPaused() { // засварын горим: сан руу бичихгүй (дараагийн илгээлтээр дахин илэрнэ)
+		s.warn("paused-delete", "push: засварын горимд хүчингүй токеныг устгасангүй", "token", tokenHint(token))
+		return
+	}
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
 	defer cancel()
 	if err := s.st.DeletePushTokens(cctx, []string{token}); err != nil {

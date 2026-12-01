@@ -92,6 +92,9 @@ func (s *Server) bankHolder(ctx context.Context, bank, acct string) (*khanbank.H
 
 // bankSend — хүлээгдэж буй татах хүсэлтийг Хаан банкаар шилжүүлнэ. by — хэн илгээсэн (хянагч эсвэл автомат).
 func (s *Server) bankSend(ctx context.Context, id, by string) (*store.Payout, error) {
+	if s.payoutHeld() { // сан нөөцөөс сэргээгдсэн — давхар шилжүүлгээс хамгаална (restore_guard.go)
+		return nil, errPayoutHold
+	}
 	if s.Khan == nil {
 		return nil, errBankOff
 	}
@@ -183,6 +186,10 @@ func (s *Server) autoBank(p *store.Payout) {
 		return
 	}
 	if lim := s.cfg.Bank.AutoMax; lim > 0 && p.Amount > lim {
+		return
+	}
+	if s.payoutHeld() {
+		s.log.Warn("автомат банкны шилжүүлэг алгаслаа: өгөгдлийн санг сэргээсний дараах зогсолт", "payout", p.ID)
 		return
 	}
 	// bgTick: засварын горимд (сэргээлт) алгасна — хянагч дараа нь гараар илгээнэ; ажиллаж байх үед сэргээлт дуусахыг нь хүлээнэ.

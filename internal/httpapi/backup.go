@@ -55,8 +55,12 @@ func (s *Server) handleAdminBackups(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, canRestore := s.store.(store.DBReplacer)
+	allowed, why := s.restoreAllowed(r)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"backups": list,
+		"restore_allowed": allowed, // нууц үгээр нэвтэрсэн хянагч л сэргээнэ
+		"restore_denied":  why,
+		"payout_hold":     s.payoutHold(),
+		"backups":         list,
 		"schedule": map[string]any{
 			"interval_hours": sc.IntervalHours,
 			"keep":           sc.Keep,
@@ -202,8 +206,8 @@ func (s *Server) handleAdminBackupDelete(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	name := r.PathValue("name")
-	if s.backupInUse(name) {
-		writeErr(w, http.StatusConflict, "Энэ нөөцийг сэргээлт ашиглаж байна — дуусахыг хүлээнэ үү")
+	if s.backupProtected(name) {
+		writeErr(w, http.StatusConflict, "Энэ нөөцийг сэргээлт эсвэл төлбөрийн тулгалт (шилжүүлгийн зогсолт) ашиглаж байна — дуусахыг хүлээнэ үү")
 		return
 	}
 	if err := s.files.DeleteBackup(name); err != nil {

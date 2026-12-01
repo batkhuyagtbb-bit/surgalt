@@ -405,6 +405,54 @@ func TestResumeReplace(t *testing.T) {
 		}
 	})
 
+	t.Run("RESTORE_FROM=зорьсон — шилжүүлгийн зогсолт, нэвтрэлтийн доод хязгаар; safety бол үгүй", func(t *testing.T) {
+		fs, _, log, tp, _ := setup(t, safe)
+		t.Setenv("RESTORE_FROM", tp)
+		if err := autoRestore(ctx, log, newFake(false), fs); err != nil {
+			t.Fatal(err)
+		}
+		h, _ := fs.LoadPayoutHold()
+		if fl, _ := fs.LoadSessionFloor(); h == nil || h.Backup != tgt || h.Safety != safe || h.Payments == nil || fl.IsZero() {
+			t.Fatalf("зогсолт %+v, доод хязгаар %v", h, fl)
+		}
+		fs2, _, log2, _, sp := setup(t, safe)
+		t.Setenv("RESTORE_FROM", sp)
+		if err := autoRestore(ctx, log2, newFake(false), fs2); err != nil {
+			t.Fatal(err)
+		}
+		if h, _ := fs2.LoadPayoutHold(); h != nil {
+			t.Fatalf("safety руу буцаахад зогсолт хэрэггүй: %+v", h)
+		}
+	})
+
+	t.Run("TRUNCATE эхлээгүй — сан хэвээр байж болзошгүйг хэлнэ", func(t *testing.T) {
+		fs, _, log, _, _ := setup(t, safe)
+		m, _ := fs.ReadRestoreMarker()
+		if m.Truncated {
+			t.Fatal("setup: Truncated=false")
+		}
+		err := autoRestore(ctx, log, newFake(false), fs)
+		if err == nil || !strings.Contains(err.Error(), "бүрэн хэвээр байх магадлалтай") {
+			t.Fatalf("err=%v", err)
+		}
+		m.Truncated = true
+		_ = fs.WriteRestoreMarker(*m)
+		if err := autoRestore(ctx, log, newFake(false), fs); err == nil || strings.Contains(err.Error(), "бүрэн хэвээр") {
+			t.Fatalf("TRUNCATE эхэлсэн үед: %v", err)
+		}
+	})
+
+	t.Run("хоосон санг автоматаар сэргээсний дараа шилжүүлгийн зогсолт", func(t *testing.T) {
+		fs, _, log := newRestoreEnv(t)
+		addBackup(t, fs, "surgalt-backup-20261130-010000.zip")
+		if err := autoRestore(ctx, log, &fakeRestorer{Memory: store.NewMemory(), empty: true}, fs); err != nil {
+			t.Fatal(err)
+		}
+		if h, _ := fs.LoadPayoutHold(); h == nil || h.Backup != "surgalt-backup-20261130-010000.zip" {
+			t.Fatalf("зогсолт: %+v", h)
+		}
+	})
+
 	t.Run("автомат сэргээлтийн тэмдэг JSON хэлбэрээр бичигдэнэ", func(t *testing.T) {
 		fs, _, log := newRestoreEnv(t)
 		addBackup(t, fs, "surgalt-backup-20261130-010000.zip")

@@ -222,6 +222,9 @@ func (s *Server) autoPayout(ctx context.Context, a *store.PayoutAccount, now tim
 	if a.Schedule == store.PayoutManual || a.Schedule == "" {
 		return
 	}
+	if s.payoutHeld() { // сан нөөцөөс сэргээгдсэн — хянагч төлбөрийг тулгатал (restore_guard.go)
+		return
+	}
 	if a.Schedule != store.PayoutInstant {
 		start := periodStart(a.Schedule, now)
 		if a.ScheduleAt.After(start) {
@@ -282,6 +285,10 @@ func (s *Server) payoutLoop(ctx context.Context) {
 }
 
 func (s *Server) runAutoPayouts(ctx context.Context, now time.Time) {
+	if s.payoutHeld() {
+		s.log.Info("автомат татах түр зогссон: өгөгдлийн санг нөөцөөс сэргээсэн — хянагч төлбөрийг тулгатал")
+		return
+	}
 	as, err := s.store.PayoutAccounts(ctx)
 	if err != nil {
 		s.log.Warn("автомат татах: данс", "err", err)

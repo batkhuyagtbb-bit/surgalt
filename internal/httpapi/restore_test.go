@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,7 +46,21 @@ type fakeReplacer struct {
 	truncErr  error
 	gate      chan struct{} // nil биш бол Replace эхлээд үүнийг хаагдахыг хүлээнэ
 	entered   chan struct{}
-	lockBusy  bool // өөр хуулбар түгжээ эзэмшиж байна
+	lockBusy  bool   // өөр хуулбар түгжээ эзэмшиж байна
+	broken    string // Backup: "errors" — _errors.txt нэмнэ; "badjson" — эвдэрсэн мөр
+	accCalls  atomic.Int32
+	balCalls  atomic.Int32
+}
+
+// PayoutAccounts / TeacherBalance — автомат татах ажилласан эсэхийг тоолно.
+func (f *fakeReplacer) PayoutAccounts(ctx context.Context) ([]store.PayoutAccount, error) {
+	f.accCalls.Add(1)
+	return f.Memory.PayoutAccounts(ctx)
+}
+
+func (f *fakeReplacer) TeacherBalance(ctx context.Context, id string) (*store.Balance, error) {
+	f.balCalls.Add(1)
+	return f.Memory.TeacherBalance(ctx, id)
 }
 
 func newFake(tables map[string][]string) *fakeReplacer {
@@ -81,7 +96,30 @@ func (f *fakeReplacer) Backup(_ context.Context, w io.Writer) error {
 	if f.backupErr != nil {
 		return f.backupErr
 	}
-	return writeTablesZip(w, f.snapshot())
+	tables := f.snapshot()
+	switch f.broken {
+	case "errors": // ClickHouse Backup нэг хүснэгтэд алдаа гарвал _errors.txt бичдэг
+		var buf bytes.Buffer
+		if err := writeTablesZip(&buf, tables); err != nil {
+			return err
+		}
+		zr, _ := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+		zw := zip.NewWriter(w)
+		for _, file := range zr.File {
+			_ = zw.Copy(file)
+		}
+		ew, _ := zw.Create("_errors.txt")
+		_, _ = io.WriteString(ew, "orders: timeout\n")
+		return zw.Close()
+	case "badjson":
+		for k, v := range tables {
+			if len(v) > 0 {
+				tables[k] = append([]string{`{"id":`}, v[1:]...) // мөрийн тоо ижил, гэхдээ эвдэрсэн JSON
+				break
+			}
+		}
+	}
+	return writeTablesZip(w, tables)
 }
 
 func (f *fakeReplacer) DBEmpty(context.Context) (bool, error) { return len(f.snapshot()) == 0, nil }
@@ -114,6 +152,7 @@ func (f *fakeReplacer) Replace(_ context.Context, zipPath string, progress func(
 	if f.failFn != nil {
 		fail = f.failFn(base)
 	}
+	progress(store.RestoreProgress{Phase: "truncate", TablesTotal: len(order)})
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.tables = map[string][]string{}
@@ -233,11 +272,12 @@ func testAdminHash(t *testing.T) string {
 }
 
 type restoreEnv struct {
-	t   *testing.T
-	s   *Server
-	srv *httptest.Server
-	fs  *files.Store
-	cl  *http.Client
+	t        *testing.T
+	s        *Server
+	srv      *httptest.Server
+	fs       *files.Store
+	cl       *http.Client
+	relogins int
 }
 
 func newRestoreEnv(t *testing.T, st store.Store, mod func(*Config)) *restoreEnv {
@@ -276,7 +316,21 @@ func (e *restoreEnv) req(method, path string, body io.Reader, hdr map[string]str
 	return res
 }
 
+// do — хянагчийн cookie-гоор; амжилттай сэргээлтийн дараа (нэвтрэлтийн доод хязгаар) 401 авбал дахин нэвтэрч нэг удаа давтана.
 func (e *restoreEnv) do(method, path, body string, hdr map[string]string) (int, map[string]any) {
+	e.t.Helper()
+	code, out := e.do1(method, path, body, hdr)
+	if code == http.StatusUnauthorized && strings.HasPrefix(path, "/api/admin/") && path != "/api/admin/login" {
+		e.relogins++
+		if c, o := e.do1("POST", "/api/admin/login", `{"login":"boss","password":"admin-secret-pass"}`, nil); c != 200 {
+			e.t.Fatalf("дахин нэвтрэх: %d %v", c, o)
+		}
+		code, out = e.do1(method, path, body, hdr)
+	}
+	return code, out
+}
+
+func (e *restoreEnv) do1(method, path, body string, hdr map[string]string) (int, map[string]any) {
 	e.t.Helper()
 	res := e.req(method, path, strings.NewReader(body), hdr)
 	defer res.Body.Close()
@@ -578,8 +632,8 @@ func TestRestoreRollbackFailsKeepsMaintenance(t *testing.T) {
 		t.Fatalf("төлөв: %v", st)
 	}
 	m, err := e.fs.ReadRestoreMarker()
-	if err != nil || m.Kind != files.MarkerReplace || m.Safety != safety || m.Target != target {
-		t.Fatalf("тэмдэг үлдэх ёстой: %+v %v", m, err)
+	if err != nil || m.Kind != files.MarkerReplace || m.Safety != safety || m.Target != target || !m.Truncated {
+		t.Fatalf("тэмдэг (TRUNCATE эхэлсэн) үлдэх ёстой: %+v %v", m, err)
 	}
 	if code, out := call(t, e.srv, "GET", "/api/me", "", ""); code != http.StatusServiceUnavailable || out["error"] != maintMsg {
 		t.Fatalf("засварын горимд үлдэх ёстой: %d %v", code, out)
@@ -983,6 +1037,13 @@ func TestBackupUpload(t *testing.T) {
 	e.restore(name)
 	if st := e.waitDone(); st["state"] != files.RestoreDone {
 		t.Fatalf("хуулсан файлаар сэргээх: %v", st)
+	}
+	// Шилжүүлгийн зогсолт энэ нөөцийг ашиглаж байх хооронд устгахгүй; тулгасны дараа устгана.
+	if code, _ := e.do("DELETE", "/api/admin/backups/"+name, "", nil); code != http.StatusConflict {
+		t.Fatalf("зогсолтын үед устгах: %d", code)
+	}
+	if code, out := e.do("POST", "/api/admin/payout-hold/release", `{"confirm":true}`, nil); code != 200 || out["released"] != true {
+		t.Fatalf("зогсолт арилгах: %d %v", code, out)
 	}
 	if code, _ := e.do("DELETE", "/api/admin/backups/"+name, "", nil); code != http.StatusNoContent {
 		t.Fatalf("устгах: %d", code)

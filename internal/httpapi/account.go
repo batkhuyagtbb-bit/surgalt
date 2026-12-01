@@ -15,6 +15,9 @@ import (
 // liveUser — токены эзэн бүртгэлээ устгаагүй, токен нь нууц үг сэргээхээс өмнө олгогдоогүй эсэх (5 минут
 // кэшлэнэ; устгах, сэргээхэд шууд хасна). Түр зуурын алдаанд нэвтрэлтийг хаахгүй.
 func (s *Server) liveUser(ctx context.Context, uid string, iat int64) bool {
+	if iat < s.tokenFloor.Load() { // өгөгдлийн санг нөөцөөс сэргээхээс өмнө олгосон токен (restore_guard.go)
+		return false
+	}
 	after, err := s.alive.GetOrLoad(ctx, uid, func(ctx context.Context) (int64, error) {
 		u, err := s.store.UserByID(ctx, uid)
 		if err != nil {

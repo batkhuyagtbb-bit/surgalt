@@ -324,3 +324,11 @@ html.adm-noscroll{overflow:hidden}
   .bk-modal-body,.bk-modal-card>header,.bk-modal-card>footer{padding-left:16px;padding-right:16px}
   .bk-modal-card>footer .btn{flex:1}
 }
+/* Сэргээлтийн дараах шилжүүлгийн зогсолт, төлбөрийн зөрүү */
+.bk-hold{display:grid;gap:10px;border-color:#f5c2c0;background:#fff8f7}
+.bk-hold>header{margin-bottom:0}
+.bk-hold p{margin:0}
+.bk-diff{display:grid;gap:6px;padding:10px 12px;border:1px dashed var(--line-2);border-radius:12px;background:#fff}
+.bk-diff p{margin:0}
+.bk-diff summary{cursor:pointer;font-size:.84rem;font-weight:700}
+.bk-loss{margin:6px 0 0;padding-left:18px;display:grid;gap:4px;max-height:240px;overflow:auto;font-size:.82rem;overflow-wrap:anywhere}

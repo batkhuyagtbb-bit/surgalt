@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"surgalt/internal/auth"
@@ -77,6 +78,10 @@ type Server struct {
 	bgMu         sync.RWMutex  // ард ажиллах давталтын алхам (RLock) ↔ сэргээлт (Lock) (maintenance.go)
 	bgPauseWait  time.Duration // pauseBackground-ийн хүлээх дээд хугацаа
 	rjob         restoreJob    // хянагчийн сэргээлтийн ажил, сүүлийн төлөв (restore.go)
+	tokenFloor   atomic.Int64  // үүнээс өмнө (мс) олгосон нэвтрэлт хүчингүй — сэргээлтийн дараа (restore_guard.go)
+	holdMem      atomic.Bool   // шилжүүлгийн зогсолт (дискэнд бичиж чадаагүй ч энэ процесст) (restore_guard.go)
+	uploadMu     sync.Mutex    // нэг зэрэг нэг л нөөц хуулах (restore.go)
+	diskFree     func() (uint64, bool)
 	cfg          Config
 	store        store.Store
 	tokens       *auth.Signer
@@ -206,7 +211,11 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 	s.Publish, s.PublishNotif = hub.Deliver, hub.Notify
 	s.maint.cur.Store(newMaintGen())
 	s.maint.drainGrace, s.maint.drainHard, s.bgPauseWait = defDrainGrace, defDrainHard, defBgPauseWait
+	if fstore != nil {
+		s.diskFree = fstore.BackupsFree
+	}
 	s.initRestoreStatus()
+	s.loadSessionFloor()
 	return s
 }
 
@@ -525,6 +534,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/backups/restore-status", s.handleAdminRestoreStatus)
 	mux.HandleFunc("POST /api/admin/backups/upload", s.handleAdminBackupUpload)
 	mux.HandleFunc("POST /api/admin/backups/{name}/restore", s.handleAdminRestore)
+	mux.HandleFunc("POST /api/admin/payout-hold/release", s.handleAdminPayoutHoldRelease)
 	mux.HandleFunc("POST /api/admin/expenses", s.handleAdminAddExpense)
 	mux.HandleFunc("DELETE /api/admin/expenses/{id}", s.handleAdminDeleteExpense)
 	mux.HandleFunc("POST /api/hit", s.handleHit)

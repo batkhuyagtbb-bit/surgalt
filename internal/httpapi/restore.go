@@ -57,8 +57,9 @@ type restoreArgs struct {
 // restoreView — GET restore-status-ийн хариу.
 type restoreView struct {
 	files.RestoreStatus
-	Running     bool `json:"running"`
-	Maintenance bool `json:"maintenance"`
+	Running     bool              `json:"running"`
+	Maintenance bool              `json:"maintenance"`
+	PayoutHold  *files.PayoutHold `json:"payout_hold,omitempty"` // банкны шилжүүлгийн зогсолт (restore_guard.go)
 }
 
 func (s *Server) restoreView() restoreView {
@@ -68,7 +69,19 @@ func (s *Server) restoreView() restoreView {
 	if st.State == "" {
 		st.State = files.RestoreIdle
 	}
-	return restoreView{RestoreStatus: st, Running: running, Maintenance: s.inMaintenance()}
+	return restoreView{RestoreStatus: st, Running: running, Maintenance: s.inMaintenance(), PayoutHold: s.payoutHold()}
+}
+
+// restoreAllowed — сэргээлтийг зөвхөн нууц үгээр (тусдаа замаар) нэвтэрсэн хянагч хийнэ: OAuth-аар нэвтэрсэн хянагчийн
+// эрх өгөгдлийн сангаас хамаардаг (сан солигдох үед алдагдана). Хориглосон бол шалтгааныг буцаана.
+func (s *Server) restoreAllowed(r *http.Request) (bool, string) {
+	if !s.adminPassOn() {
+		return false, "Сэргээлтэд нууц үгээр нэвтрэх хянагчийн тохиргоо (ADMIN_LOGIN, ADMIN_PASSWORD_HASH) шаардлагатай — серверт тохируулна уу"
+	}
+	if !s.adminCookieOK(r) {
+		return false, "Сэргээлтийг зөвхөн нууц үгээр (хянагчийн тусдаа замаар) нэвтэрсэн хянагч хийнэ — Google/Microsoft бүртгэлээр биш"
+	}
+	return true, ""
 }
 
 // initRestoreStatus — эхлэхэд сүүлийн төлөвийг уншина; «явагдаж буй» төлөвтэй үлдсэн бол (процесс тасарсан) failed болгоно.
@@ -164,6 +177,10 @@ func (s *Server) handleAdminRestore(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if ok, why := s.restoreAllowed(r); !ok {
+		writeErr(w, http.StatusForbidden, why)
+		return
+	}
 	if s.files == nil {
 		writeErr(w, http.StatusInternalServerError, "файлын сан тохируулаагүй байна")
 		return
@@ -189,7 +206,8 @@ func (s *Server) handleAdminRestore(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "нөөц хувилбар олдсонгүй")
 		return
 	}
-	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() {
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() {
 		writeErr(w, http.StatusNotFound, "нөөц хувилбар олдсонгүй")
 		return
 	}
@@ -204,6 +222,10 @@ func (s *Server) handleAdminRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	if bm.Rows == 0 {
 		writeErr(w, http.StatusBadRequest, "Нөөцөд нэг ч мөр алга — сэргээвэл бүх өгөгдөл устах тул татгалзав")
+		return
+	}
+	if err := s.checkDisk(s.backupSizeEstimate(fi.Size())); err != nil { // safety backup-д зай хүрэх эсэх
+		writeErr(w, http.StatusInsufficientStorage, err.Error())
 		return
 	}
 	// Нэг зэрэг нэг л ажил: эхлээд процесс дотор захиална, дараа нь нөөшлөлтийн ба бүх хуулбарын түгжээ.
@@ -266,6 +288,7 @@ func (s *Server) runRestore(a restoreArgs) {
 	keepMaint := recov != nil // сан эвдэрсэн хэвээр бол горимоос гарахгүй
 	entered := false
 	resume := func() {}
+	jobID := s.restoreView().ID
 	defer func() {
 		if v := recover(); v != nil {
 			s.log.Error("сэргээлтийн ажил panic", "err", v, "stack", string(debug.Stack()))
@@ -277,7 +300,15 @@ func (s *Server) runRestore(a restoreArgs) {
 		resume()
 		if entered && !keepMaint {
 			s.exitMaintenance()
+			// Засварын үеэр QPay-ийн callback 503 авсан байж болзошгүй — хүлээгдэж буй захиалгыг дахин шалгана.
+			if s.QPay != nil {
+				s.setRestore(func(st *files.RestoreStatus) {
+					st.Recheck = "Засварын үеэр хийгдсэн байж болох төлбөрийг QPay-ээс дахин шалгаж байна…"
+				}, true)
+				go s.recheckPayments(context.Background(), jobID)
+			}
 		}
+		s.pruneKind(files.BackupKindPreRestore, keepPreRestore) // ажил «явагдаж буй» хэвээр — түүний нөөцүүд хамгаалагдана
 	}()
 	unchanged := "Өгөгдлийн сан өөрчлөгдөөгүй."
 	if recov != nil {
@@ -319,6 +350,10 @@ func (s *Server) runRestore(a restoreArgs) {
 		s.log.Warn("өмнөх сэргээлтийн буцаалт бүтэлгүйтсэн — шинэ safety backup авахгүй, анхныхыг ашиглана", "safety", safety)
 	} else {
 		s.restoreState(files.RestoreBackup, "Одоогийн сангийн safety backup авч байна…")
+		if err := s.checkDisk(s.backupSizeEstimate(0)); err != nil {
+			s.finishRestore(files.RestoreFailed, err.Error()+". Сэргээлтийг цуцаллаа. "+unchanged, "")
+			return
+		}
 		info, err := s.runBackupLocked(ctx, files.BackupKindPreRestore)
 		switch {
 		case errors.Is(err, errBackupEmptyDB):
@@ -328,15 +363,24 @@ func (s *Server) runRestore(a restoreArgs) {
 			s.finishRestore(files.RestoreFailed, "Одоогийн сангийн safety backup үүсгэж чадсангүй ("+errText(err)+") — сэргээлтийг цуцаллаа. "+unchanged, "")
 			return
 		default:
+			// Буцаалт найдвартай байхын тулд safety бүрэн (_errors.txt-гүй) бөгөөд бүх мөр нь уншигддаг байх ёстой.
+			if err := s.verifySafety(ctx, info.Name); err != nil {
+				_ = s.files.DeleteBackup(info.Name)
+				s.log.Error("сэргээлт цуцлагдлаа: safety backup бүрэн бус", "name", info.Name, "err", err)
+				s.finishRestore(files.RestoreFailed, "Одоогийн сангийн safety backup бүрэн бус эсвэл эвдэрсэн ("+errText(err)+
+					") — буцаах боломжгүй тул сэргээлтийг цуцаллаа. "+unchanged, "")
+				return
+			}
 			safety = info.Name
 			s.log.Info("сэргээлт: safety backup үүслээ", "name", info.Name, "size", info.Size)
 		}
 	}
 	s.setRestore(func(st *files.RestoreStatus) { st.Safety = safety }, true)
 
-	// 4. Тэмдэг (TRUNCATE-ээс өмнө дискэнд заавал байх ёстой).
-	if err := s.files.WriteRestoreMarker(files.RestoreMarker{Kind: files.MarkerReplace, Target: a.name, Safety: safety,
-		StartedAt: time.Now(), By: a.admin}); err != nil {
+	// 4. Тэмдэг (TRUNCATE-ээс өмнө дискэнд заавал байх ёстой). TRUNCATE эхлэхэд Truncated=true болгож дахин бичнэ.
+	marker := files.RestoreMarker{Kind: files.MarkerReplace, Target: a.name, Safety: safety, StartedAt: time.Now(), By: a.admin,
+		Truncated: recov != nil && recov.Truncated}
+	if err := s.files.WriteRestoreMarker(marker); err != nil {
 		s.log.Error("сэргээлт цуцлагдлаа: тэмдэг бичиж чадсангүй", "err", err)
 		s.finishRestore(files.RestoreFailed, "Сэргээлтийн тэмдэг бичиж чадсангүй — сэргээлтийг цуцаллаа. "+unchanged, "")
 		return
@@ -344,7 +388,15 @@ func (s *Server) runRestore(a restoreArgs) {
 
 	// 5. Солих.
 	s.restoreState(files.RestoreRestoring, "")
-	progress := s.restoreProgress()
+	progress := s.restoreProgress(func() {
+		if marker.Truncated {
+			return
+		}
+		marker.Truncated = true
+		if err := s.files.WriteRestoreMarker(marker); err != nil {
+			s.log.Error("сэргээлтийн тэмдгийг шинэчилж чадсангүй", "err", err)
+		}
+	})
 	res, err := a.rp.Replace(ctx, a.path, progress)
 	if err == nil {
 		err = mismatchErr(res)
@@ -362,7 +414,23 @@ func (s *Server) runRestore(a restoreArgs) {
 		return
 	}
 
-	// 6. Амжилт.
+	// 6. Амжилт. Сэргээлтийн өмнөх safety-г биш өөр нөөц сэргээсэн бол (төлөв хуучирсан) банкны шилжүүлгийг зогсоож,
+	// өмнө олгосон бүх нэвтрэлтийг хүчингүй болгоно — горимоос гарахаас өмнө.
+	now := time.Now()
+	reverted := a.name != safety
+	var diff *files.PaymentDiff
+	if reverted {
+		if safety != "" {
+			d, err := files.ComparePayments(ctx, filepath.Join(s.files.BackupsDir(), safety), a.path)
+			if err != nil {
+				s.log.Warn("сэргээлт: төлбөрийн зөрүүг тооцож чадсангүй", "err", err)
+			}
+			diff = d
+		}
+		s.setPayoutHold(files.PayoutHold{Since: now, Backup: a.name, Safety: safety, By: a.admin,
+			Reason: "Өгөгдлийн санг нөөцөөс сэргээв", Payments: diff})
+		s.raiseSessionFloor(now, "нөөцөөс сэргээв: "+a.name)
+	}
 	if err := s.files.ClearRestoreMarker(); err != nil {
 		s.log.Error("сэргээлт амжилттай ч тэмдгийг устгаж чадсангүй — дараагийн асалт эхлэхгүй; файлыг гараар устгана уу",
 			"file", s.files.RestoreMarkerPath(), "err", err)
@@ -375,7 +443,7 @@ func (s *Server) runRestore(a restoreArgs) {
 	}
 	s.log.Warn("АУДИТ: өгөгдлийн санг нөөцөөс бүрэн сэргээв", "admin", a.admin, "ip", a.ip, "backup", a.name,
 		"safety", safety, "rows", res.Rows, "tables", perTable, "skipped", res.Skipped, "missing", res.Missing,
-		"duration", res.Duration.Round(time.Millisecond).String())
+		"duration", res.Duration.Round(time.Millisecond).String(), "payout_hold", reverted, "payments", diff)
 	msg := fmt.Sprintf("%s-аас %d хүснэгт, %d мөр сэргээлээ.", a.name, len(res.Tables), res.Rows)
 	if safety != "" {
 		msg += " Сэргээлтийн өмнөх байдал: " + safety + "."
@@ -386,16 +454,43 @@ func (s *Server) runRestore(a restoreArgs) {
 	if len(res.Missing) > 0 {
 		msg += " Нөөцөд байхгүй тул хоосон үлдсэн хүснэгт: " + strings.Join(res.Missing, ", ") + "."
 	}
+	if reverted {
+		msg += " Бүх хэрэглэгчийн (хянагчийн ч) нэвтрэлт хүчингүй боллоо — дахин нэвтэрнэ. Нөөцийн огнооноос хойш устгасан " +
+			"бүртгэл, сольсон нууц үг нөөцийн үеийн байдал руу буцсан."
+		msg += " Автомат татах ба банкны шилжүүлэг түр зогссон — төлбөрийг банкны хуулгатай тулгаад «Төлбөрийг тулгасан — шилжүүлгийг сэргээх» товчийг дарна уу."
+		if diff != nil && (diff.LostPayouts > 0 || diff.LostOrders > 0) {
+			msg += fmt.Sprintf(" Сэргээлтээр %d татах хүсэлт (%s) шилжээгүй төлөвт буцаж, %d төлөгдсөн захиалга (%s) алга болсон.",
+				diff.LostPayouts, money(diff.LostPayoutAmount), diff.LostOrders, money(diff.LostOrderAmount))
+		}
+	}
+	msg += " Файлын сан (багш нарын хуулсан файл, зураг, видео) өгөгдлийн сангийн сэргээлтэд ордоггүй — өөрчлөгдөөгүй."
 	msg += " Шинэ нөөц хувилбар үүсгэхийг зөвлөж байна."
 	s.setRestore(func(st *files.RestoreStatus) {
-		st.Rows, st.TablesDone = res.Rows, len(res.Tables)
+		st.Rows, st.TablesDone, st.Payments = res.Rows, len(res.Tables), diff
 	}, false)
 	s.finishRestore(files.RestoreDone, "", msg)
 }
 
-// restoreProgress — store.Replace-ийн явцыг төлөвт буулгана (дискэнд бичихгүй).
-func (s *Server) restoreProgress() func(store.RestoreProgress) {
+// verifySafety — safety backup бүрэн (_errors.txt-гүй), бүх мөр нь хүчинтэй JSON, мөрийн тоо manifest-тай тэнцүү эсэх.
+func (s *Server) verifySafety(ctx context.Context, name string) error {
+	path := filepath.Join(s.files.BackupsDir(), name)
+	bm, err := files.InspectBackup(path)
+	if err != nil {
+		return err
+	}
+	if !bm.Complete {
+		return errors.New("зарим хүснэгт нөөцлөгдөөгүй (_errors.txt)")
+	}
+	_, err = files.VerifyBackupData(ctx, path, nil)
+	return err
+}
+
+// restoreProgress — store.Replace-ийн явцыг төлөвт буулгана (дискэнд бичихгүй). onTruncate — TRUNCATE эхлэхэд.
+func (s *Server) restoreProgress(onTruncate func()) func(store.RestoreProgress) {
 	return func(p store.RestoreProgress) {
+		if p.Phase == "truncate" && onTruncate != nil {
+			onTruncate()
+		}
 		s.setRestore(func(st *files.RestoreStatus) {
 			if p.Phase == "truncate" {
 				st.Table, st.TablesDone, st.Rows, st.Message = "", 0, 0, "Хүснэгтүүдийг цэвэрлэж байна…"
@@ -498,6 +593,19 @@ func (s *Server) handleAdminBackupUpload(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusRequestEntityTooLarge, tooBig)
 		return
 	}
+	if !s.uploadMu.TryLock() {
+		writeErr(w, http.StatusConflict, "Өөр нөөц файл хуулагдаж байна — дуусахыг хүлээгээд дахин оролдоно уу")
+		return
+	}
+	defer s.uploadMu.Unlock()
+	size := r.ContentLength
+	if size <= 0 {
+		size = limit
+	}
+	if err := s.checkDisk(size); err != nil {
+		writeErr(w, http.StatusInsufficientStorage, err.Error())
+		return
+	}
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Now().Add(2 * time.Hour))
 	_ = rc.SetWriteDeadline(time.Now().Add(2 * time.Hour))
@@ -562,6 +670,7 @@ func (s *Server) handleAdminBackupUpload(w http.ResponseWriter, r *http.Request)
 	}
 	s.log.Info("backup хуулав", "admin", u.Email, "ip", s.clientIP(r), "name", info.Name, "size", info.Size,
 		"tables", len(bm.Tables), "rows", bm.Rows, "created_at", bm.CreatedAt)
+	s.pruneKind(files.BackupKindUpload, keepUploads) // шинэ файл хамгийн шинэ тул үлдэнэ
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"name": info.Name, "kind": info.Kind, "size": info.Size, "created_at": info.CreatedAt,
 		"backup_created_at": bm.CreatedAt, "tables": len(bm.Tables), "rows": bm.Rows,

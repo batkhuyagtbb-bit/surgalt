@@ -133,9 +133,9 @@ const state = { days: 30, months: 12, tx: { status: "paid", kind: "", from: "", 
 const VIEWS = {};
 let viewSeq = 0;
 
-function showLogin(expired) {
+function showLogin(expired, msg) {
   $("#admShell").hidden = true; $("#admLogin").hidden = false;
-  if (expired) { const e = $("#admLoginErr"); e.textContent = "Нэвтрэх хугацаа дууссан эсвэл эрхгүй байна. Дахин нэвтэрнэ үү."; e.hidden = false; }
+  if (expired) { const e = $("#admLoginErr"); e.textContent = msg || "Нэвтрэх хугацаа дууссан эсвэл эрхгүй байна. Дахин нэвтэрнэ үү."; e.hidden = false; }
   setTimeout(() => $("#admLoginForm [name=login]")?.focus(), 50);
 }
 
@@ -705,11 +705,32 @@ const RS_RUNNING = new Set(["validating", "backup", "restoring", "rollback"]);
 const rsRunning = (st) => !!st && (st.running || RS_RUNNING.has(st.state));
 let rsTimer = 0;
 
-const bkRow = (f, canRestore, busy) => `<div class="bk-row">
+const PAYOUT_ST = { pending: "хүлээгдэж буй", sending: "шилжиж буй", review: "шалгах", paid: "шилжүүлсэн", rejected: "татгалзсан" };
+const payoutSt = (k) => (k ? PAYOUT_ST[k] || k : "алга");
+// Сэргээлтийн өмнөх (safety) ба сэргээсэн өгөгдлийн төлбөрийн зөрүү
+const payDiff = (d) => {
+  if (!d) return "";
+  const cnt = (m) => Object.entries(m || {}).map(([k, v]) => `${esc(payoutSt(k))}: ${num(v)}`).join(", ") || "—";
+  return `<div class="bk-diff">
+    <p class="small"><b>Шилжээгүй төлөвт буцсан татах хүсэлт:</b> ${num(d.lost_payouts)} (${tg(d.lost_payout_amount)}) · <b>алга болсон төлөгдсөн захиалга:</b> ${num(d.lost_orders)} (${tg(d.lost_order_amount)})</p>
+    <small class="muted">Татах хүсэлт — сэргээлтийн өмнө: ${cnt(d.payouts_before)}; одоо: ${cnt(d.payouts_after)}. Төлөгдсөн захиалга — өмнө ${num(d.paid_orders_before)}, одоо ${num(d.paid_orders_after)}.</small>
+    ${(d.lost_payout_list || []).length ? `<details><summary>Татах хүсэлтүүд (${num(d.lost_payout_list.length)})</summary><ul class="bk-loss">${d.lost_payout_list.map((p) => `<li><code>${esc(p.id)}</code> · ${tg(p.amount)} · ${esc(payoutSt(p.before))} → ${esc(payoutSt(p.after))}${p.journal ? ` · журнал ${esc(p.journal)}` : ""}</li>`).join("")}</ul></details>` : ""}
+    ${(d.lost_order_list || []).length ? `<details><summary>Захиалгууд (${num(d.lost_order_list.length)})</summary><ul class="bk-loss">${d.lost_order_list.map((o) => `<li><code>${esc(o.id)}</code> · ${esc(o.kind || "")} · ${tg(o.amount)} → ${esc(o.after || "алга")}</li>`).join("")}</ul></details>` : ""}
+  </div>`;
+};
+// Банкны шилжүүлгийн зогсолт (сэргээлтийн дараа) — хянагч тулгаад тодорхой товчоор сэргээнэ
+const holdBox = (h) => !h ? "" : `<section class="adm-card bk-hold" role="alert">
+  <header><h3>⚠️ Автомат татах, банкны шилжүүлэг түр зогссон</h3><span class="chip chip-coral">Төлбөр тулгах шаардлагатай</span></header>
+  <p class="small">${h.since ? dt(h.since) + "-д " : ""}өгөгдлийн санг <code>${esc(h.backup || "—")}</code> нөөцөөс сэргээсэн тул давхар төлбөрөөс сэргийлж шилжүүлэг зогссон. Нөөцөөс хойш шилжүүлсэн татах хүсэлт дахин «хүлээгдэж буй» болсон байж болзошгүй — банкны хуулгатай тулгаж, «Татах хүсэлт» хэсэгт гараар засаад доорх товчийг дарна уу.</p>
+  ${payDiff(h.payments)}
+  <div><button type="button" class="btn btn-danger btn-sm" data-hold-release>Төлбөрийг тулгасан — шилжүүлгийг сэргээх</button></div>
+</section>`;
+
+const bkRow = (f, canRestore, busy, allowed = true) => `<div class="bk-row">
   <div class="bk-info"><code>${esc(f.name)}</code>${BK_KIND[f.kind] ? `<span class="chip ${BK_KIND[f.kind][1]}">${BK_KIND[f.kind][0]}</span>` : ""}<small class="muted">${bytes(f.size)} · ${dt(f.created_at)}</small></div>
   <div class="bk-acts">
     <button type="button" class="btn btn-ghost btn-sm" data-bk-dl="${esc(f.name)}">${ic("down", 15)} Татах</button>
-    ${canRestore ? `<button type="button" class="btn btn-ghost btn-sm" data-bk-restore="${esc(f.name)}" data-size="${+f.size || 0}"${busy ? " disabled" : ""}>${ic("restore", 15)} Сэргээх</button>` : ""}
+    ${canRestore ? `<button type="button" class="btn btn-ghost btn-sm" data-bk-restore="${esc(f.name)}" data-size="${+f.size || 0}"${busy || !allowed ? " disabled" : ""}${allowed ? "" : ' title="Зөвхөн нууц үгээр нэвтэрсэн хянагч сэргээнэ"'}>${ic("restore", 15)} Сэргээх</button>` : ""}
     <button type="button" class="btn btn-ghost btn-sm" data-bk-del="${esc(f.name)}" aria-label="Устгах" title="Устгах"${busy ? " disabled" : ""}>${ic("trash", 15)}</button>
   </div>
 </div>`;
@@ -732,13 +753,15 @@ function drawRestore(st) {
     <small class="muted">${st.table ? `Хүснэгт: <code>${esc(st.table)}</code> · ` : ""}${num(st.tables_done)}/${num(st.tables_total)} хүснэгт${st.rows_total ? ` · ${num(st.rows)}/${num(st.rows_total)} мөр` : ""}</small>` : ""}
     ${st.message ? `<p class="small">${esc(st.message)}</p>` : ""}
     ${st.error ? `<p class="bk-err" role="alert">${esc(st.error)}</p>` : ""}
+    ${st.payments ? payDiff(st.payments) : ""}
+    ${st.recheck ? `<p class="small">${esc(st.recheck)}</p>` : ""}
     <small class="muted">${st.admin ? esc(st.admin) + " · " : ""}Эхэлсэн ${dt(st.started_at)}${st.finished_at ? ` · Дууссан ${dt(st.finished_at)}` : ""}</small>`;
 }
 
 // Төлөвийг шууд fetch-ээр (api() 401/403-т нэвтрэх цонх гаргадаг — сэргээлтийн үеийн түр алдаанд гаргахгүй)
 async function fetchRestore() {
   const r = await fetch("/api/admin/backups/restore-status", { headers: authHdr(), credentials: "same-origin", cache: "no-store" });
-  if (!r.ok) throw new Error("status " + r.status);
+  if (!r.ok) { const e = new Error("status " + r.status); e.status = r.status; throw e; }
   return r.json();
 }
 
@@ -748,7 +771,10 @@ function pollRestore(live) {
   const tick = async () => {
     if (!live()) return;
     let st = null;
-    try { st = await fetchRestore(); } catch {}
+    try { st = await fetchRestore(); } catch (x) {
+      // Амжилттай сэргээлт бүх нэвтрэлтийг (хянагчийнхыг ч) хүчингүй болгодог — дахин нэвтэрсний дараа төлөв харагдана.
+      if (x.status === 401) { showLogin(true, "Өгөгдлийн сан сэргээгдэж, бүх нэвтрэлт хүчингүй боллоо. Дахин нэвтэрч «Систем» хэсгээс сэргээлтийн дүнг харна уу."); return; }
+    }
     if (!live()) return;
     if (st) {
       drawRestore(st);
@@ -779,6 +805,9 @@ function restoreModal(name, size) {
           <li>Эхлээд нөөц файлыг бүрэн шалгана — энэ үед сайт хэвийн ажиллана.</li>
           <li>Дараа нь сайт <b>засварын горимд</b> шилжинэ: хэрэглэгчид «Систем засвартай байна» гэж харна. Ойролцоогоор <b>${mins} минут</b> (нөөц, одоогийн сангийн хэмжээнээс хамаарна).</li>
           <li>Солихын өмнө одоогийн сангийн <b>safety backup</b> (<code>surgalt-pre-restore-…</code>) автоматаар үүснэ. Алдаа гарвал систем түүгээр өөрөө буцаана.</li>
+          <li>Амжилттай бол бүх хэрэглэгч (та ч) <b>дахин нэвтэрнэ</b>; нөөцөөс хойш устгасан бүртгэл, сольсон нууц үг нөөцийн үеийн байдал руу буцна.</li>
+          <li>Давхар төлбөрөөс сэргийлж <b>автомат татах, банкны шилжүүлэг зогсоно</b> — та төлбөрийг банкны хуулгатай тулгаад самбараас сэргээнэ.</li>
+          <li><b>Файлын сан</b> (багш нарын хуулсан файл, зураг, видео) өгөгдлийн сангийн сэргээлтэд ордоггүй — өөрчлөгдөхгүй.</li>
           <li>Дууссаны дараа шинэ нөөц хувилбар үүсгэхийг зөвлөж байна.</li>
         </ul>
         <label>Үргэлжлүүлэх бол <b>СЭРГЭЭХ</b> гэж бичнэ үү<input data-bkm-input autocomplete="off" spellcheck="false" autocapitalize="characters" inputmode="text"></label>
@@ -890,12 +919,14 @@ VIEWS.system = {
         <button type="button" class="btn btn-gold btn-sm" data-bk-save>Хуваарь хадгалах</button>
       </div>` : `<p class="muted small">Хуваарийн мэдээлэл ачаалж чадсангүй. Хуудсаа сэргээнэ үү.</p>`}
     </section>
+    ${holdBox(bk?.payout_hold)}
     <section class="adm-card bk-status" id="bkStatus" aria-live="polite" hidden></section>
     <section class="adm-card">
       <header><h3>Нөөц файлууд</h3><div class="bk-head"><span class="muted small">${num((bk?.backups || []).length)} файл</span>${bk?.can_restore ? `<label class="btn btn-ghost btn-sm bk-up" title="Өөр серверээс татсан нөөц ZIP-ийг оруулах (дээд хэмжээ ${bytes(bk.upload_max)})">${ic("upload", 15)} ZIP оруулах<input type="file" accept=".zip,application/zip" data-bk-file hidden></label>` : ""}</div></header>
       ${bk?.can_restore ? `<p class="muted small bk-note">«Сэргээх» нь одоогийн өгөгдлийн санг тухайн нөөцөөр бүхэлд нь солино. Өмнө нь safety backup автоматаар үүсч, алдаа гарвал түүгээр буцаана.</p>` : ""}
+      ${bk?.can_restore && !bk.restore_allowed ? `<p class="bk-maint">${esc(bk.restore_denied || "Сэргээлтийг зөвхөн нууц үгээр нэвтэрсэн хянагч хийнэ")}</p>` : ""}
       <div class="bk-prog" id="bkUp" hidden><div class="bk-bar"><i></i></div><small class="muted"></small></div>
-      ${(bk?.backups || []).length ? `<div class="bk-list">${bk.backups.map((f) => bkRow(f, !!bk.can_restore, rsRunning(bk.restore))).join("")}</div>` : empty(bk ? "Одоохондоо нөөц хувилбар алга — «Одоо нөөцлөх» дарна уу" : "Нөөц хувилбарын мэдээлэл ачаалж чадсангүй")}
+      ${(bk?.backups || []).length ? `<div class="bk-list">${bk.backups.map((f) => bkRow(f, !!bk.can_restore, rsRunning(bk.restore), !!bk.restore_allowed)).join("")}</div>` : empty(bk ? "Одоохондоо нөөц хувилбар алга — «Одоо нөөцлөх» дарна уу" : "Нөөц хувилбарын мэдээлэл ачаалж чадсангүй")}
     </section>
 
     <h2 class="adm-h">Сервер</h2>
@@ -940,6 +971,14 @@ VIEWS.system = {
     el.onclick = async (e) => {
       const dl = e.target.closest("[data-bk-dl]");
       if (dl) { try { await download("/api/admin/backups/" + encodeURIComponent(dl.dataset.bkDl), dl.dataset.bkDl); } catch { toast("Татаж чадсангүй — дахин оролдоно уу", true); } return; }
+      const hr = e.target.closest("[data-hold-release]");
+      if (hr) {
+        if (hr.disabled || !confirm("Нөөцөөс хойших татах хүсэлт, төлбөрийг банкны хуулгатай тулгаж, шаардлагатай засварыг хийсэн үү? Баталгаажуулбал автомат татах ба банкны шилжүүлэг дахин ажиллана.")) return;
+        hr.disabled = true;
+        try { await api("/api/admin/payout-hold/release", { method: "POST", body: { confirm: true } }); toast("Шилжүүлэг сэргээгдлээ ✓"); route(); }
+        catch (x) { toast(x.message, true); hr.disabled = false; }
+        return;
+      }
       const rs = e.target.closest("[data-bk-restore]");
       if (rs) {
         if (rs.disabled) return;

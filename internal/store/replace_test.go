@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMemoryIsNotReplacer(t *testing.T) {
@@ -47,4 +48,33 @@ func TestSessionAndVisitBufferHoldClear(t *testing.T) {
 		t.Fatal("clear, release")
 	}
 	vb.fmu.Unlock()
+}
+
+func TestRestoreChunksLineLimit(t *testing.T) {
+	old := restoreMaxLine
+	restoreMaxLine = 32
+	t.Cleanup(func() { restoreMaxLine = old })
+	var got []int
+	_, err := restoreChunks(strings.NewReader("{\"a\":1}\n{\"b\":\""+strings.Repeat("x", 64)+"\"}\n"), 1<<20, func(_ []byte, n int) error {
+		got = append(got, n)
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "хэт урт") || len(got) != 0 {
+		t.Fatalf("хэт урт мөр хураагдах ёсгүй: err=%v got=%v", err, got)
+	}
+	if n, err := restoreChunks(strings.NewReader("{\"a\":1}\n{\"b\":2}\n"), 1<<20, func([]byte, int) error { return nil }); err != nil || n != 2 {
+		t.Fatalf("богино мөрүүд: %d %v", n, err)
+	}
+}
+
+func TestRaiseVer(t *testing.T) {
+	future := uint64(time.Now().Add(48 * time.Hour).UnixNano()) // цаг нь урагшилсан серверээс авсан нөөц
+	raiseVer(future)
+	if v := ver(); v <= future {
+		t.Fatalf("шинэ ver (%d) сэргээсэн мөрийнхөөс (%d) их байх ёстой", v, future)
+	}
+	raiseVer(1) // бууруулахгүй
+	if v := ver(); v <= future {
+		t.Fatalf("бууруулах ёсгүй: %d", v)
+	}
 }

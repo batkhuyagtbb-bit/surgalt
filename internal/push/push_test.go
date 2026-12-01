@@ -556,3 +556,30 @@ func TestStaleDropped(t *testing.T) {
 		t.Fatal("tooOld")
 	}
 }
+
+// Засварын горим (Options.Paused): сан руу хандахгүй — төхөөрөмж уншихгүй, хүчингүй токен устгахгүй.
+func TestPausedNoStoreWrites(t *testing.T) {
+	const dead = "dead-token-000000000000099"
+	f := newFakeGoogle(t, func(string, int) (int, string, http.Header) {
+		return 404, `{"error":{"code":404,"status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}`, nil
+	})
+	mem := store.NewMemory()
+	addDevice(t, mem, "u1", dead, "android")
+	var paused atomic.Bool
+	paused.Store(true)
+	s := f.sender(t, mem, nil, Options{Paused: paused.Load})
+	startSender(t, s)
+	s.Enqueue([]store.Notification{{ID: "n1", UserID: "u1", Type: "message", Title: "T", CreatedAt: time.Now()}})
+	waitFor(t, "хаягдсан тоологдох", func() bool { return s.Stale() == 1 })
+	if f.total() != 0 || len(deviceTokens(t, mem, "u1")) != 1 {
+		t.Fatalf("засварын горимд илгээх/устгах ёсгүй: hits=%d tokens=%v", f.total(), deviceTokens(t, mem, "u1"))
+	}
+	// Илгээлтийн дунд горим эхэлсэн ч хүчингүй токен устгахгүй.
+	s.dropToken(context.Background(), dead, result{status: 404, code: "UNREGISTERED"})
+	if len(deviceTokens(t, mem, "u1")) != 1 {
+		t.Fatal("засварын горимд токен устгах ёсгүй")
+	}
+	paused.Store(false)
+	s.Enqueue([]store.Notification{{ID: "n2", UserID: "u1", Type: "message", Title: "T", CreatedAt: time.Now()}})
+	waitFor(t, "горимоос гарсны дараа устах", func() bool { return len(deviceTokens(t, mem, "u1")) == 0 })
+}

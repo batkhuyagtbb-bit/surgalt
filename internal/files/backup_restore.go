@@ -234,37 +234,58 @@ func VerifyBackupData(ctx context.Context, path string, progress func(table stri
 	return bm, nil
 }
 
+// backupMaxLine — NDJSON-ийн нэг мөрийн дээд урт (store-ийн restoreMaxLine-тай ижил). Үүнээс урт мөртэй нөөцийг
+// TRUNCATE-ээс өмнө татгалзана (тестэд богиносгоно).
+var backupMaxLine = 64 << 20
+
 // countJSONLRows — хоосон биш мөрийн тоо (store-ийн restoreChunks-тай ижил дүрэм: зөвхөн хоосон зай/CR-тай мөрийг
-// алгасна). Хоосон биш мөр бүр '{'-ээр эхлэх ёстой. Хэт урт мөрийг ч санах ойд бүтнээр нь хураахгүй.
+// алгасна). Хоосон биш мөр бүр хүчинтэй JSON обьект ('{', json.Valid) байх ёстой; backupMaxLine-аас урт мөрийг
+// хураахгүй, алдаа буцаана.
 func countJSONLRows(ctx context.Context, r io.Reader) (uint64, error) {
+	var n uint64
+	err := scanJSONL(ctx, r, func(line []byte) error {
+		if line[0] != '{' || !json.Valid(line) {
+			return fmt.Errorf("%d-р мөр JSON обьект биш (эсвэл эвдэрсэн)", n+1)
+		}
+		n++
+		return nil
+	})
+	return n, err
+}
+
+// scanJSONL — хоосон биш мөр бүрийг (хоосон зайг хассан) fn-д дамжуулна; line-ийг fn буцсаны дараа дахин ашиглана.
+func scanJSONL(ctx context.Context, r io.Reader, fn func(line []byte) error) error {
 	br := bufio.NewReaderSize(r, 1<<20)
-	var n, chunks uint64
-	started := false // одоогийн мөрөнд хоосон биш тэмдэгт гарсан
+	var line []byte
+	var count uint64
 	for {
-		chunk, err := br.ReadSlice('\n')
-		if !started {
-			if t := bytes.TrimLeft(chunk, " \t\r\n"); len(t) > 0 {
-				if t[0] != '{' {
-					return n, fmt.Errorf("%d-р мөр JSON обьект биш", n+1)
-				}
-				started = true
+		line = line[:0]
+		var err error
+		for {
+			var part []byte
+			part, err = br.ReadSlice('\n')
+			if len(line)+len(part) > backupMaxLine {
+				return fmt.Errorf("%d-р мөр хэт урт (%d MB-аас их)", count+1, backupMaxLine>>20)
+			}
+			line = append(line, part...)
+			if err != bufio.ErrBufferFull {
+				break
 			}
 		}
-		if err == bufio.ErrBufferFull {
-			continue
+		if err != nil && err != io.EOF {
+			return err
 		}
-		if started {
-			n++
+		if t := bytes.TrimSpace(line); len(t) > 0 {
+			count++
+			if ferr := fn(t); ferr != nil {
+				return ferr
+			}
 		}
-		started = false
 		if err == io.EOF {
-			return n, nil
+			return nil
 		}
-		if err != nil {
-			return n, err
-		}
-		if chunks++; chunks%4096 == 0 && ctx.Err() != nil {
-			return n, ctx.Err()
+		if count%4096 == 0 && ctx.Err() != nil {
+			return ctx.Err()
 		}
 	}
 }
@@ -360,6 +381,8 @@ type RestoreMarker struct {
 	Safety    string    `json:"safety,omitempty"` // replace: сэргээлтийн өмнөх safety backup-ийн нэр (хоосон — сан хоосон байсан)
 	StartedAt time.Time `json:"started_at"`
 	By        string    `json:"by,omitempty"` // хянагч (лог)
+	// Truncated — replace: TRUNCATE эхэлсэн (false бол сан бүрэн хэвээр байх магадлалтай — операторын зааварт).
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // RestoreMarkerPath — тэмдгийн файлын зам.
@@ -437,6 +460,10 @@ type RestoreStatus struct {
 	Error       string     `json:"error,omitempty"`   // алдаа (монголоор)
 	Message     string     `json:"message,omitempty"` // мэдээлэл (монголоор)
 	Admin       string     `json:"admin,omitempty"`
+	// Payments — сэргээлтийн өмнөх (safety) ба сэргээсэн өгөгдлийн төлбөрийн зөрүү (ComparePayments).
+	Payments *PaymentDiff `json:"payments,omitempty"`
+	// Recheck — засварын горимоос гарсны дараа хүлээгдэж буй захиалгыг QPay-ээс дахин шалгасан дүн (монголоор).
+	Recheck string `json:"recheck,omitempty"`
 }
 
 const restoreStatusName = "restore-status.json"

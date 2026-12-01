@@ -33,6 +33,10 @@ var (
 // өөрөө нэг багц болно; max_query_size-ийг query бүрийн бодит урттай нь тааруулж өгнө.
 const restoreChunkBytes = 4 << 20
 
+// restoreMaxLine — нэг NDJSON мөрийн дээд урт (files.backupMaxLine-тай ижил): үүнээс урт мөрийг санах ойд хураахгүй,
+// алдаа буцаана (тестэд богиносгоно).
+var restoreMaxLine = 64 << 20
+
 // restoreLockKey — олон app хуулбар зэрэг эхлэхэд зөвхөн нэг нь сэргээнэ (Keeper түгжээ); нөгөө нь хүлээгээд
 // сан хоосон биш болсныг хараад ErrRestoreNotEmpty авна. Replace, TruncateAll ч энэ түгжээг авна: хянагч санг
 // солиж байх үед (TRUNCATE-ийн дараа сан түр хоосон) өөр хуулбарын автомат сэргээлт давхар ачаалахгүй.
@@ -443,6 +447,16 @@ func (c *ClickHouse) loadBackup(ctx context.Context, bz *backupZip, tables []res
 		}
 	}
 	progress(RestoreProgress{Phase: "load", TablesDone: total, TablesTotal: total, Rows: res.Rows})
+	// Сэргээсэн мөрүүдийн ver (цаг нь урагшилсан серверээс авсан нөөц ч) шинэ бичилтийг дарахгүй байх (best-effort).
+	var withVer []string
+	for _, rt := range res.Tables {
+		for _, col := range dbCols[rt.Name] {
+			if col.Name == "ver" && col.Type == "UInt64" && rt.Rows > 0 {
+				withVer = append(withVer, rt.Name)
+			}
+		}
+	}
+	_ = c.raiseVersions(ctx, withVer)
 	for _, t := range tables {
 		if isViewEngine(t.engine) {
 			continue
@@ -451,6 +465,33 @@ func (c *ClickHouse) loadBackup(ctx context.Context, bz *backupZip, tables []res
 			res.Missing = append(res.Missing, t.name)
 		}
 	}
+	return nil
+}
+
+// raiseVer — процесс доторх хувилбарын тоолуурыг (ver()) хамгийн багадаа v болгоно: шинэ бичилт ReplacingMergeTree-д
+// сэргээсэн мөрөөс үргэлж их ver-тэй байна.
+func raiseVer(v uint64) {
+	verMu.Lock()
+	if v > lastVer {
+		lastVer = v
+	}
+	verMu.Unlock()
+}
+
+// raiseVersions — tables-ийн max(ver)-ээр тоолуурыг өсгөнө (нэг query).
+func (c *ClickHouse) raiseVersions(ctx context.Context, tables []string) error {
+	if len(tables) == 0 {
+		return nil
+	}
+	parts := make([]string, len(tables))
+	for i, t := range tables {
+		parts[i] = "SELECT max(ver) AS v FROM " + quoteIdent(t)
+	}
+	var v uint64
+	if err := c.conn.QueryRow(ctx, "SELECT max(v) FROM ("+strings.Join(parts, " UNION ALL ")+")").Scan(&v); err != nil {
+		return err
+	}
+	raiseVer(v)
 	return nil
 }
 
@@ -608,6 +649,9 @@ func restoreChunks(r io.Reader, limit int, fn func(chunk []byte, lines int) erro
 		for {
 			var part []byte
 			part, err = br.ReadSlice('\n')
+			if len(line)+len(part) > restoreMaxLine { // санах ойд хязгааргүй хураахгүй
+				return total, fmt.Errorf("%d-р мөр хэт урт (%d MB-аас их)", total+uint64(n)+1, restoreMaxLine>>20)
+			}
 			line = append(line, part...)
 			if err != bufio.ErrBufferFull {
 				break

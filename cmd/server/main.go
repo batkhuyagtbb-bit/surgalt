@@ -337,7 +337,8 @@ func run(log *slog.Logger) error {
 		log.Info("Verify.MN идэвхтэй — утас баталгаажуулах, утсаар нууц үг сэргээх", "url", srv.Verify.Base)
 	}
 	// Гар утасны push мэдэгдэл (FCM HTTP v1): Firebase service account-ын JSON файлын зам. Хоосон/буруу бол идэвхгүй.
-	if pusher := push.New(strings.TrimSpace(os.Getenv("FCM_CREDENTIALS_FILE")), st, log, push.Options{}); pusher.Enabled() {
+	// Paused: өгөгдлийн санг сэргээх засварын горимд push сан руу хандахгүй (хүчингүй токен устгахгүй).
+	if pusher := push.New(strings.TrimSpace(os.Getenv("FCM_CREDENTIALS_FILE")), st, log, push.Options{Paused: srv.InMaintenance}); pusher.Enabled() {
 		pusher.Start(ctx)
 		srv.Push = pusher
 	}
