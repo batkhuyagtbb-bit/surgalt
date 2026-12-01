@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Push мэдэгдлийн дүрсний өнгө (брэндийн navy, lib/theme.dart Brand.navy). -->
+    <color name="notification_accent">#1F3C8F</color>
+</resources>

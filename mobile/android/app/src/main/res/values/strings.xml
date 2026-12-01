@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Push (FCM) мэдэгдлийн суваг — серверийн android.notification.channel_id-тай ижил байх ёстой. -->
+    <string name="default_notification_channel_id" translatable="false">surgalt_default</string>
+    <string name="default_notification_channel_name">Мэдэгдэл</string>
+    <string name="default_notification_channel_description">Мессеж, хичээл, даалгавар, сургалтын мэдэгдэл</string>
+</resources>
