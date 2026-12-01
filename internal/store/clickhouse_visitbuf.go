@@ -84,6 +84,20 @@ func (b *visitBuffer) overlay(list []PageVisit) []PageVisit {
 	return list
 }
 
+// hold — flush-ийг (fmu) зогсооно: буцаасан функцийг дуустал санах ойн үзэлтүүд сан руу бичигдэхгүй (сан солих үед).
+func (b *visitBuffer) hold() (release func()) {
+	b.fmu.Lock()
+	var once sync.Once
+	return func() { once.Do(b.fmu.Unlock) }
+}
+
+// clear — бүх бичлэгийг (бичигдээгүй өөрчлөлтийн хамт) хаяна; дараагийн хандалт сангаас ачаална.
+func (b *visitBuffer) clear() {
+	b.mu.Lock()
+	clear(b.m)
+	b.mu.Unlock()
+}
+
 func (b *visitBuffer) flush(ctx context.Context) {
 	b.fmu.Lock()
 	defer b.fmu.Unlock()

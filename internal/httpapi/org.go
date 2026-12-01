@@ -767,6 +767,9 @@ func (s *Server) handleAdminOrgManager(w http.ResponseWriter, r *http.Request) {
 	}
 	s.alive.Delete(u.ID)
 	s.managed.Delete(uid)
+	if !add { // байгууллагын бүх нэвтрэлт хүчингүй — хассан удирдагчийн утсанд байгууллагын мэдэгдэл очихгүй
+		s.dropPushDevices(ctx, u.ID)
+	}
 	if add {
 		s.notifyManager(ctx, uid, u)
 	} else {

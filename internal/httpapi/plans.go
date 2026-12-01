@@ -247,9 +247,9 @@ func (s *Server) planLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-first.C:
-			s.planNotices(ctx, time.Now())
+			s.bgTick(func() { s.planNotices(ctx, time.Now()) })
 		case <-t.C:
-			s.planNotices(ctx, time.Now())
+			s.bgTick(func() { s.planNotices(ctx, time.Now()) })
 		}
 	}
 }

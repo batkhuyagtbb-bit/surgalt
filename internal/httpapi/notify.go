@@ -94,7 +94,7 @@ func (s *Server) notifyLoop(ctx context.Context) {
 			s.flushViews(context.Background()) // зогсохдоо алдахгүй
 			return
 		case <-t.C:
-			s.flushViews(ctx)
+			s.bgTick(func() { s.flushViews(ctx) })
 		}
 	}
 }
@@ -171,6 +171,8 @@ func (s *Server) deliverNotifs(ctx context.Context, ns ...*store.Notification) e
 			s.PublishNotif(*n)
 		}
 	}
+	// Гар утас: зөвхөн мэдэгдлийг үүсгэсэн хуулбар илгээнэ (PublishNotif олон хуулбарт nil, ClickHouse-оор түгдэг).
+	s.pushNotifs(ns)
 	return nil
 }
 

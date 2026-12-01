@@ -150,6 +150,37 @@ type DBRestorer interface {
 	Restore(ctx context.Context, zipPath string) (*RestoreResult, error)
 }
 
+// ErrReplaceUnchanged — Replace өгөгдлийн санд хүрэхээс өмнө татгалзсан (түгжээ, нөөц нээгдээгүй, аюултай engine):
+// сан өөрчлөгдөөгүй тул буцаах (rollback) шаардлагагүй.
+var ErrReplaceUnchanged = errors.New("сэргээлт эхлээгүй — өгөгдлийн сан өөрчлөгдөөгүй")
+
+// RestoreProgress — DBReplacer.Replace-ийн явц (хүснэгт бүрийн өмнө ба оруулсан багц бүрийн дараа дуудагдана).
+type RestoreProgress struct {
+	Phase       string `json:"phase"` // "truncate" | "load"
+	Table       string `json:"table,omitempty"`
+	TablesDone  int    `json:"tables_done"`
+	TablesTotal int    `json:"tables_total"`
+	Rows        uint64 `json:"rows"` // энэ дуудлагаар одоог хүртэл оруулсан мөр
+}
+
+// DBReplacer — хянагчийн «бүрэн солих» сэргээлт: өгөгдөлтэй санг бүхэлд нь backup-ийн агуулгаар солино. Зөвхөн
+// ClickHouse хэрэгжүүлнэ (санах ойн store хэрэгжүүлэхгүй — httpapi 501 буцаана). Дуудагч (httpapi) нь засварын горим,
+// safety backup, буцаалт (rollback), тэмдгийг хариуцна; энэ интерфейс зөвхөн сантай ажиллана.
+type DBReplacer interface {
+	DBBackuper
+	// LockReplace — бүх app хуулбарт нэг л «бүрэн солих» ажил (Locker; ctx-ийн хугацаа дуусвал алдаа). Replace,
+	// TruncateAll өөрсдөө Restore-той ижил түгжээг (db-restore) авдаг тул энэ түлхүүр тэднээс өөр.
+	LockReplace(ctx context.Context) (unlock func(), err error)
+	// FlushBuffers — санах ойн бичилтийн буферийг (идэвхтэй сесс, хуудас үзэлт) сан руу бичнэ: safety backup-ийн өмнө.
+	FlushBuffers(ctx context.Context)
+	// Replace — өгөгдөлтэй бүх хүснэгтийг TRUNCATE хийж zipPath-аас ачаална (backup-д байхгүй хүснэгт хоосон үлдэнэ —
+	// Missing). Санд хүрэхээс өмнө татгалзвал ErrReplaceUnchanged-ийг wrap хийнэ; түүнээс хойшхи алдаанд сан хагас
+	// (эсвэл хоосон) үлдэх тул дуудагч буцаана. Дууссаны дараа (алдаатай ч) уншилтын кэш, бичилтийн буфер цэвэрлэгдэнэ.
+	Replace(ctx context.Context, zipPath string, progress func(RestoreProgress)) (*RestoreResult, error)
+	// TruncateAll — өгөгдөлтэй бүх хүснэгтийг хоосолно (хоосон сан руу сэргээж бүтэлгүйтсэн үеийн буцаалт).
+	TruncateAll(ctx context.Context) error
+}
+
 // RestoreResult — сэргээлтийн дүн (лог, тайланд).
 type RestoreResult struct {
 	File       string            `json:"file"`

@@ -29,6 +29,7 @@ func (m *Memory) DeleteUserData(_ context.Context, uid string) error {
 			delete(m.chatHides, k)
 		}
 	}
+	m.deleteUserPushLocked(uid)
 	for k := range m.reviews {
 		if strings.HasPrefix(k, uid+"|") {
 			delete(m.reviews, k)

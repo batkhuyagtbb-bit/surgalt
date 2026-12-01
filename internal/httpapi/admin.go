@@ -237,7 +237,7 @@ func (s *Server) handleHit(w http.ResponseWriter, r *http.Request) {
 	n := len(s.hits.hs)
 	s.hits.mu.Unlock()
 	if n >= 500 {
-		go s.flushHits(context.Background())
+		go s.bgTick(func() { s.flushHits(context.Background()) })
 	}
 }
 
@@ -271,7 +271,7 @@ func (s *Server) hitLoop(ctx context.Context) {
 			s.flushHits(context.Background())
 			return
 		case <-t.C:
-			s.flushHits(ctx)
+			s.bgTick(func() { s.flushHits(ctx) })
 		}
 	}
 }

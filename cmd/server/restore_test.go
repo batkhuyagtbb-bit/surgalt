@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"surgalt/internal/files"
 	"surgalt/internal/store"
@@ -268,6 +269,150 @@ func TestAutoRestore(t *testing.T) {
 		f := &fakeRestorer{Memory: store.NewMemory(), empty: true}
 		if err := autoRestore(ctx, log, f, fs); err == nil || len(f.restored) != 0 {
 			t.Fatalf("err=%v restored=%v", err, f.restored)
+		}
+	})
+}
+
+// fakeReplacer — fakeRestorer + DBReplacer (хянагчийн тасарсан «бүрэн солих» сэргээлтийг эхлэх үед засах).
+type fakeReplacer struct {
+	fakeRestorer
+	replaced   []string
+	replaceErr error
+}
+
+func (f *fakeReplacer) Backup(context.Context, io.Writer) error     { return nil }
+func (f *fakeReplacer) LockReplace(context.Context) (func(), error) { return func() {}, nil }
+func (f *fakeReplacer) FlushBuffers(context.Context)                {}
+func (f *fakeReplacer) TruncateAll(context.Context) error           { return nil }
+func (f *fakeReplacer) Replace(_ context.Context, p string, _ func(store.RestoreProgress)) (*store.RestoreResult, error) {
+	f.replaced = append(f.replaced, p)
+	if f.replaceErr != nil {
+		return nil, f.replaceErr
+	}
+	return &store.RestoreResult{File: p, Rows: 1, Complete: true}, nil
+}
+
+func TestResumeReplace(t *testing.T) {
+	ctx := context.Background()
+	const tgt, safe = "surgalt-upload-20261201-090000.zip", "surgalt-pre-restore-20261201-090100.zip"
+	setup := func(t *testing.T, safety string) (*files.Store, *bytes.Buffer, *slog.Logger, string, string) {
+		fs, buf, log := newRestoreEnv(t)
+		tp := addBackup(t, fs, tgt)
+		sp := ""
+		if safety != "" {
+			sp = addBackup(t, fs, safety)
+		}
+		if err := fs.WriteRestoreMarker(files.RestoreMarker{Kind: files.MarkerReplace, Target: tgt, Safety: safety, StartedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		if err := fs.SaveRestoreStatus(files.RestoreStatus{State: files.RestoreFailed, Backup: tgt, Safety: safety, Error: "буцаалт бүтэлгүйтэв"}); err != nil {
+			t.Fatal(err)
+		}
+		return fs, buf, log, tp, sp
+	}
+	markerLeft := func(fs *files.Store) bool { _, err := fs.ReadRestoreMarker(); return err == nil }
+	newFake := func(empty bool) *fakeReplacer {
+		return &fakeReplacer{fakeRestorer: fakeRestorer{Memory: store.NewMemory(), empty: empty}}
+	}
+
+	t.Run("сан хоосон биш, RESTORE_FROM алга — эхлэхгүй, юу хийхийг хэлнэ", func(t *testing.T) {
+		fs, buf, log, _, sp := setup(t, safe)
+		f := newFake(false)
+		err := autoRestore(ctx, log, f, fs)
+		if err == nil || !strings.Contains(err.Error(), "RESTORE_FROM="+sp) || len(f.replaced) != 0 || len(f.restored) != 0 {
+			t.Fatalf("err=%v replaced=%v", err, f.replaced)
+		}
+		if !markerLeft(fs) || !strings.Contains(buf.String(), "ДУНДУУР ТАСАРСАН") {
+			t.Fatalf("тэмдэг үлдэж, лог тодорхой байх ёстой: %s", buf.String())
+		}
+	})
+
+	t.Run("BACKUP_AUTO_RESTORE=0 ч эхлэхгүй", func(t *testing.T) {
+		fs, _, log, _, _ := setup(t, safe)
+		t.Setenv("BACKUP_AUTO_RESTORE", "0")
+		f := newFake(true)
+		if err := autoRestore(ctx, log, f, fs); err == nil || len(f.replaced) != 0 || f.emptyCalls != 0 {
+			t.Fatalf("err=%v replaced=%v empty=%d", err, f.replaced, f.emptyCalls)
+		}
+	})
+
+	t.Run("RESTORE_FROM=safety — бүх хүснэгтийг цэвэрлэж ачаална", func(t *testing.T) {
+		fs, _, log, _, sp := setup(t, safe)
+		t.Setenv("RESTORE_FROM", sp)
+		f := newFake(false)
+		if err := autoRestore(ctx, log, f, fs); err != nil || !slices.Equal(f.replaced, []string{sp}) {
+			t.Fatalf("err=%v replaced=%v", err, f.replaced)
+		}
+		if markerLeft(fs) {
+			t.Fatal("тэмдэг устах ёстой")
+		}
+		if st, _ := fs.LoadRestoreStatus(); st.State != files.RestoreFailed || !strings.Contains(st.Message, safe) {
+			t.Fatalf("safety руу буцсан — failed хэвээр, мессежтэй: %+v", st)
+		}
+	})
+
+	t.Run("RESTORE_FROM=зорьсон нөөц — done", func(t *testing.T) {
+		fs, _, log, tp, _ := setup(t, safe)
+		t.Setenv("RESTORE_FROM", tp)
+		f := newFake(false)
+		if err := autoRestore(ctx, log, f, fs); err != nil || !slices.Equal(f.replaced, []string{tp}) {
+			t.Fatalf("err=%v replaced=%v", err, f.replaced)
+		}
+		if st, _ := fs.LoadRestoreStatus(); st.State != files.RestoreDone || st.Error != "" {
+			t.Fatalf("төлөв: %+v", st)
+		}
+	})
+
+	t.Run("RESTORE_FROM ачаалж чадсангүй — эхлэхгүй, тэмдэг үлдэнэ", func(t *testing.T) {
+		fs, _, log, _, sp := setup(t, safe)
+		t.Setenv("RESTORE_FROM", sp)
+		f := newFake(false)
+		f.replaceErr = errors.New("сан унав")
+		if err := autoRestore(ctx, log, f, fs); err == nil || !markerLeft(fs) {
+			t.Fatalf("err=%v marker=%v", err, markerLeft(fs))
+		}
+	})
+
+	t.Run("RESTORE_FROM буруу файл", func(t *testing.T) {
+		fs, _, log, _, _ := setup(t, safe)
+		t.Setenv("RESTORE_FROM", filepath.Join(t.TempDir(), "missing.zip"))
+		f := newFake(false)
+		if err := autoRestore(ctx, log, f, fs); err == nil || len(f.replaced) != 0 {
+			t.Fatalf("err=%v replaced=%v", err, f.replaced)
+		}
+	})
+
+	t.Run("сан хоосон — safety backup-аас буцаана", func(t *testing.T) {
+		fs, _, log, _, sp := setup(t, safe)
+		f := newFake(true)
+		if err := autoRestore(ctx, log, f, fs); err != nil || !slices.Equal(f.replaced, []string{sp}) || markerLeft(fs) {
+			t.Fatalf("err=%v replaced=%v marker=%v", err, f.replaced, markerLeft(fs))
+		}
+	})
+
+	t.Run("сан хоосон, safety алга (өмнө нь ч хоосон) — хоосноор эхэлнэ", func(t *testing.T) {
+		fs, _, log, _, _ := setup(t, "")
+		f := newFake(true)
+		if err := autoRestore(ctx, log, f, fs); err != nil || len(f.replaced) != 0 || markerLeft(fs) {
+			t.Fatalf("err=%v replaced=%v marker=%v", err, f.replaced, markerLeft(fs))
+		}
+	})
+
+	t.Run("санах ойн store — тэмдгийг устгаад үргэлжилнэ", func(t *testing.T) {
+		fs, _, log, _, _ := setup(t, safe)
+		if err := autoRestore(ctx, log, store.NewMemory(), fs); err != nil || markerLeft(fs) {
+			t.Fatalf("err=%v marker=%v", err, markerLeft(fs))
+		}
+	})
+
+	t.Run("автомат сэргээлтийн тэмдэг JSON хэлбэрээр бичигдэнэ", func(t *testing.T) {
+		fs, _, log := newRestoreEnv(t)
+		addBackup(t, fs, "surgalt-backup-20261130-010000.zip")
+		f := &fakeRestorer{Memory: store.NewMemory(), empty: true, restoreErr: errors.New("тасарлаа")}
+		_ = autoRestore(ctx, log, f, fs)
+		m, err := fs.ReadRestoreMarker()
+		if err != nil || m.Kind != files.MarkerAuto || !strings.HasSuffix(m.Target, "surgalt-backup-20261130-010000.zip") {
+			t.Fatalf("тэмдэг: %+v %v", m, err)
 		}
 	})
 }

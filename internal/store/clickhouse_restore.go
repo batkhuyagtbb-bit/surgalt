@@ -24,15 +24,22 @@ import (
 // Аюулгүй байдлын зарчим: хоосон биш санд хэзээ ч бичихгүй, юуг ч DROP хийхгүй; алдаа гарвал зөвхөн энэ удаа
 // оруулсан (өмнө нь хоосон байсан) хүснэгтүүдийг TRUNCATE хийнэ.
 
-var _ DBRestorer = (*ClickHouse)(nil)
+var (
+	_ DBRestorer = (*ClickHouse)(nil)
+	_ DBReplacer = (*ClickHouse)(nil)
+)
 
 // restoreChunkBytes — нэг INSERT-д оруулах NDJSON-ийн дээд хэмжээ (escape хийхээс өмнө). Үүнээс том ганц мөр
 // өөрөө нэг багц болно; max_query_size-ийг query бүрийн бодит урттай нь тааруулж өгнө.
 const restoreChunkBytes = 4 << 20
 
 // restoreLockKey — олон app хуулбар зэрэг эхлэхэд зөвхөн нэг нь сэргээнэ (Keeper түгжээ); нөгөө нь хүлээгээд
-// сан хоосон биш болсныг хараад ErrRestoreNotEmpty авна.
+// сан хоосон биш болсныг хараад ErrRestoreNotEmpty авна. Replace, TruncateAll ч энэ түгжээг авна: хянагч санг
+// солиж байх үед (TRUNCATE-ийн дараа сан түр хоосон) өөр хуулбарын автомат сэргээлт давхар ачаалахгүй.
 const restoreLockKey = "db-restore"
+
+// replaceJobLockKey — хянагчийн «бүрэн солих» ажил бүхэлдээ (safety backup + солих + буцаалт) — LockReplace.
+const replaceJobLockKey = "db-replace-job"
 
 // restoreTableInfo — system.tables-ийн нэг мөр.
 type restoreTableInfo struct {
@@ -125,6 +132,81 @@ type restoreManifest struct {
 	Tables    []backupTableInfo `json:"tables"`
 }
 
+// backupZip — нээсэн backup ZIP (Restore, Replace хоёулаа ашиглана).
+type backupZip struct {
+	zr       *zip.ReadCloser
+	man      *restoreManifest
+	jsonl    map[string]*zip.File // хүснэгт → <table>.jsonl
+	complete bool                 // _errors.txt алга
+	errors   []string             // _errors.txt-ийн эхний мөрүүд
+}
+
+// openBackupZip — ZIP-ийг нээж manifest.json-ийг уншина (ClickHouse-ийн backup эсэхийг шалгана).
+func openBackupZip(zipPath string) (*backupZip, error) {
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return nil, fmt.Errorf("backup нээх: %w", err)
+	}
+	bz := &backupZip{zr: zr, jsonl: map[string]*zip.File{}, complete: true}
+	var manifestFile *zip.File
+	for _, f := range zr.File {
+		switch {
+		case f.Name == "manifest.json":
+			manifestFile = f
+		case f.Name == "_errors.txt":
+			bz.complete = false
+			bz.errors = readZipLines(f, 20)
+		case strings.HasSuffix(f.Name, ".jsonl") && !strings.ContainsAny(f.Name, "/\\"):
+			bz.jsonl[strings.TrimSuffix(f.Name, ".jsonl")] = f
+		}
+	}
+	if manifestFile == nil {
+		zr.Close()
+		return nil, errors.New("backup-д manifest.json алга — бүрэн бус файл")
+	}
+	man, err := readRestoreManifest(manifestFile)
+	if err != nil {
+		zr.Close()
+		return nil, err
+	}
+	if man.Engine != "" && man.Engine != "ClickHouse" {
+		zr.Close()
+		return nil, fmt.Errorf("backup-ийн engine %q — зөвхөн ClickHouse-ийн backup сэргээнэ", man.Engine)
+	}
+	bz.man = man
+	return bz, nil
+}
+
+func (b *backupZip) Close() error { return b.zr.Close() }
+
+// result — сэргээлтийн дүнгийн толгой (manifest-ээс).
+func (b *backupZip) result(zipPath string) *RestoreResult {
+	return &RestoreResult{File: zipPath, Complete: b.complete, Errors: b.errors, Tables: []RestoreTable{},
+		CreatedAt: b.man.CreatedAt, Source: b.man.Database, Version: b.man.Version}
+}
+
+// order — оруулах дараалал: manifest-ийн хүснэгтүүд, дараа нь manifest-д байхгүй jsonl-ууд (нэрээр).
+// expected — manifest-ийн мөрийн тоо.
+func (b *backupZip) order() ([]string, map[string]int64) {
+	expected := map[string]int64{}
+	var order []string
+	for _, t := range b.man.Tables {
+		if _, dup := expected[t.Name]; dup {
+			continue
+		}
+		expected[t.Name] = int64(t.Rows)
+		order = append(order, t.Name)
+	}
+	var extra []string
+	for name := range b.jsonl {
+		if _, ok := expected[name]; !ok {
+			extra = append(extra, name)
+		}
+	}
+	slices.Sort(extra)
+	return append(order, extra...), expected
+}
+
 // Restore — zipPath-ийн <table>.jsonl бүрийг одоогийн сангийн ижил нэртэй хүснэгт рүү оруулна.
 // Санд байхгүй хүснэгтийг алгасаж (Skipped), backup-д байхгүй хүснэгтийг хоосон үлдээнэ (Missing).
 // Сан хоосон биш бол ErrRestoreNotEmpty (түгжээ дотор дахин шалгана). Алдаа гарвал энэ удаа оруулсан хүснэгтүүдийг
@@ -143,51 +225,176 @@ func (c *ClickHouse) Restore(ctx context.Context, zipPath string) (*RestoreResul
 	if !empty {
 		return nil, ErrRestoreNotEmpty
 	}
-
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return nil, fmt.Errorf("backup нээх: %w", err)
-	}
-	defer zr.Close()
-
-	res := &RestoreResult{File: zipPath, Complete: true, Tables: []RestoreTable{}}
-	jsonl := map[string]*zip.File{}
-	var manifestFile *zip.File
-	for _, f := range zr.File {
-		switch {
-		case f.Name == "manifest.json":
-			manifestFile = f
-		case f.Name == "_errors.txt":
-			res.Complete = false
-			res.Errors = readZipLines(f, 20)
-		case strings.HasSuffix(f.Name, ".jsonl") && !strings.ContainsAny(f.Name, "/\\"):
-			jsonl[strings.TrimSuffix(f.Name, ".jsonl")] = f
-		}
-	}
-	if manifestFile == nil {
-		return nil, errors.New("backup-д manifest.json алга — бүрэн бус файл")
-	}
-	man, err := readRestoreManifest(manifestFile)
+	bz, err := openBackupZip(zipPath)
 	if err != nil {
 		return nil, err
 	}
-	if man.Engine != "" && man.Engine != "ClickHouse" {
-		return nil, fmt.Errorf("backup-ийн engine %q — зөвхөн ClickHouse-ийн backup сэргээнэ", man.Engine)
-	}
-	res.CreatedAt, res.Source, res.Version = man.CreatedAt, man.Database, man.Version
-
-	// Одоогийн сангийн хүснэгт, баганууд (view-гүй).
+	defer bz.Close()
+	res := bz.result(zipPath)
+	// Одоогийн сангийн хүснэгтүүд (view-гүй).
 	tables, err := c.restoreTables(ctx)
 	if err != nil {
 		return nil, err
 	}
+	var touched []string // INSERT оролдсон хүснэгтүүд — алдаа гарвал TRUNCATE
+	if err := c.loadBackup(ctx, bz, tables, res, &touched, nil); err != nil {
+		if terr := c.truncateTables(ctx, touched); terr != nil {
+			err = fmt.Errorf("%w; буцаах (TRUNCATE) үед: %v", err, terr)
+		}
+		c.forgetAll()
+		return nil, err
+	}
+	c.forgetAll()
+	res.Duration = time.Since(start)
+	return res, nil
+}
+
+// Replace — хянагчийн «бүрэн солих» сэргээлт (DBReplacer): өгөгдөлтэй бүх хүснэгтийг TRUNCATE хийж zipPath-аас
+// ачаална. Restore-оос ялгаа: сан хоосон байх шаардлагагүй, алдаа гарвал юуг ч цэвэрлэхгүй (дуудагч safety backup-аас
+// буцаана). Санд хүрэхээс өмнөх алдаа ErrReplaceUnchanged-ийг wrap хийнэ. Ажлын турш сесс/үзэлтийн буферийн flush
+// зогсож, дуусахад буфер ба уншилтын кэш хаягдана (хуучин сангийн мөр шинэ сан руу бичигдэхгүй).
+func (c *ClickHouse) Replace(ctx context.Context, zipPath string, progress func(RestoreProgress)) (*RestoreResult, error) {
+	start := time.Now()
+	if progress == nil {
+		progress = func(RestoreProgress) {}
+	}
+	unlock, err := c.lock(ctx, restoreLockKey)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrReplaceUnchanged, err)
+	}
+	defer unlock()
+	bz, err := openBackupZip(zipPath)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrReplaceUnchanged, err)
+	}
+	defer bz.Close()
+	tables, err := c.restoreTables(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrReplaceUnchanged, err)
+	}
+	trunc, err := replaceTargets(tables)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrReplaceUnchanged, err)
+	}
+	release := c.holdBuffers()
+	defer func() {
+		c.dropBuffers()
+		release()
+		c.forgetAll()
+	}()
+	res := bz.result(zipPath)
+	progress(RestoreProgress{Phase: "truncate", TablesTotal: len(trunc)})
+	if err := c.truncateTables(ctx, trunc); err != nil {
+		return nil, fmt.Errorf("хүснэгтүүдийг цэвэрлэхэд (TRUNCATE): %w", err)
+	}
+	var touched []string
+	if err := c.loadBackup(ctx, bz, tables, res, &touched, progress); err != nil {
+		return nil, err
+	}
+	res.Duration = time.Since(start)
+	return res, nil
+}
+
+// TruncateAll — өгөгдөлтэй бүх хүснэгтийг хоосолно (DBReplacer: хоосон сан руу сэргээж бүтэлгүйтвэл буцаах).
+func (c *ClickHouse) TruncateAll(ctx context.Context) error {
+	unlock, err := c.lock(ctx, restoreLockKey)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	tables, err := c.restoreTables(ctx)
+	if err != nil {
+		return err
+	}
+	trunc, err := replaceTargets(tables)
+	if err != nil {
+		return err
+	}
+	release := c.holdBuffers()
+	defer func() {
+		c.dropBuffers()
+		release()
+		c.forgetAll()
+	}()
+	return c.truncateTables(ctx, trunc)
+}
+
+// LockReplace — DBReplacer: бүх хуулбарт нэг л «бүрэн солих» ажил.
+func (c *ClickHouse) LockReplace(ctx context.Context) (func(), error) {
+	return c.lock(ctx, replaceJobLockKey)
+}
+
+// FlushBuffers — DBReplacer: санах ойн сесс, хуудас үзэлтийн буферийг одоо сан руу бичнэ (safety backup-д орно).
+func (c *ClickHouse) FlushBuffers(ctx context.Context) {
+	if c.sess != nil {
+		c.sess.flush(ctx)
+	}
+	if c.visits != nil {
+		c.visits.flush(ctx)
+	}
+}
+
+// holdBuffers — бичилтийн буферийн flush-ийг зогсооно (буцаасан функцийг дуудтал).
+func (c *ClickHouse) holdBuffers() (release func()) {
+	var rs []func()
+	if c.sess != nil {
+		rs = append(rs, c.sess.hold())
+	}
+	if c.visits != nil {
+		rs = append(rs, c.visits.hold())
+	}
+	return func() {
+		for _, r := range rs {
+			r()
+		}
+	}
+}
+
+// dropBuffers — бичилтийн буферийн бүх бичлэгийг (бичигдээгүй өөрчлөлтийн хамт) хаяна: сан солигдсон тул хуучин сангийн
+// сесс/үзэлт шинэ сан руу бичигдэх ёсгүй; дараагийн хандалт сангаас дахин ачаална.
+func (c *ClickHouse) dropBuffers() {
+	if c.sess != nil {
+		c.sess.drop(func(*StudySession) bool { return true })
+	}
+	if c.visits != nil {
+		c.visits.clear()
+	}
+}
+
+// replaceTargets — бүрэн солих үед TRUNCATE хийх хүснэгтүүд: орон нутгийн өгөгдөлтэй engine (MergeTree бүлэг —
+// Replicated/Shared ч, Log бүлэг, Memory). View, Null-ийг алгасна. Бусад engine (Buffer, Distributed, Kafka, URL, S3,
+// MySQL, Dictionary г.м.) гадаад эх сурвалж эсвэл өөр хүснэгт рүү дамжуулдаг тул TRUNCATE хийх нь аюултай/утгагүй —
+// ийм хүснэгт байвал санд хүрэлгүй татгалзана.
+func replaceTargets(tables []restoreTableInfo) ([]string, error) {
+	var out []string
+	for _, t := range tables {
+		switch {
+		case isViewEngine(t.engine), t.engine == "Null":
+			continue
+		case strings.HasSuffix(t.engine, "MergeTree"), t.engine == "Log", t.engine == "TinyLog", t.engine == "StripeLog", t.engine == "Memory":
+			out = append(out, t.name)
+		default:
+			return nil, fmt.Errorf("%s хүснэгтийн engine %q — бүрэн солих сэргээлтэд TRUNCATE хийх нь аюултай тул татгалзав", t.name, t.engine)
+		}
+	}
+	return out, nil
+}
+
+// loadBackup — bz-ийн хүснэгт бүрийг одоогийн сангийн ижил нэртэй хүснэгт рүү оруулна (Restore, Replace). Санд байхгүй
+// хүснэгтийг алгасаж (Skipped), manifest-д байгаа ч файлгүйг зөрүүд (Mismatches), backup-д байхгүй хүснэгтийг Missing-д
+// тэмдэглэнэ. touched — INSERT эхэлсэн хүснэгтүүд (алдаа гарвал дуудагч цэвэрлэнэ). progress nil байж болно.
+func (c *ClickHouse) loadBackup(ctx context.Context, bz *backupZip, tables []restoreTableInfo, res *RestoreResult, touched *[]string, progress func(RestoreProgress)) error {
+	if progress == nil {
+		progress = func(RestoreProgress) {}
+	}
+	// Одоогийн сангийн хүснэгт, баганууд (view-гүй).
 	dbCols := map[string][]restoreColumn{}
 	for _, t := range tables {
 		if !isViewEngine(t.engine) {
 			dbCols[t.name] = nil
 		}
 	}
-	err = c.query(ctx, `SELECT table, name, type, default_kind FROM system.columns
+	err := c.query(ctx, `SELECT table, name, type, default_kind FROM system.columns
 		WHERE database = currentDatabase() ORDER BY table, position`, nil, func(r driver.Rows) error {
 		var table string
 		var col restoreColumn
@@ -200,42 +407,16 @@ func (c *ClickHouse) Restore(ctx context.Context, zipPath string) (*RestoreResul
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-
-	// Дараалал: manifest-ийн хүснэгтүүд, дараа нь manifest-д байхгүй jsonl-ууд (нэрээр).
-	expected := map[string]int64{}
-	var order []string
-	for _, t := range man.Tables {
-		if _, dup := expected[t.Name]; dup {
-			continue
-		}
-		expected[t.Name] = int64(t.Rows)
-		order = append(order, t.Name)
-	}
-	var extra []string
-	for name := range jsonl {
-		if _, ok := expected[name]; !ok {
-			extra = append(extra, name)
-		}
-	}
-	slices.Sort(extra)
-	order = append(order, extra...)
-
-	var touched []string // INSERT оролдсон хүснэгтүүд — алдаа гарвал TRUNCATE
-	fail := func(err error) (*RestoreResult, error) {
-		if terr := c.truncateTables(ctx, touched); terr != nil {
-			err = fmt.Errorf("%w; буцаах (TRUNCATE) үед: %v", err, terr)
-		}
-		c.forgetAll()
-		return nil, err
-	}
-	for _, name := range order {
+	order, expected := bz.order()
+	total := len(order)
+	for i, name := range order {
 		exp, inManifest := expected[name]
 		if !inManifest {
 			exp = -1
 		}
-		f, ok := jsonl[name]
+		f, ok := bz.jsonl[name]
 		if !ok {
 			// manifest-д байгаа ч файл нь алга — эвдэрсэн backup; зөрүүг тэмдэглээд үргэлжилнэ.
 			res.Mismatches = append(res.Mismatches, RestoreMismatch{Table: name, Expected: exp})
@@ -246,9 +427,13 @@ func (c *ClickHouse) Restore(ctx context.Context, zipPath string) (*RestoreResul
 			res.Skipped = append(res.Skipped, name)
 			continue
 		}
-		rt, err := c.restoreTable(ctx, f, name, cols, func() { touched = append(touched, name) })
+		base := res.Rows
+		progress(RestoreProgress{Phase: "load", Table: name, TablesDone: i, TablesTotal: total, Rows: base})
+		rt, err := c.restoreTable(ctx, f, name, cols, func() { *touched = append(*touched, name) }, func(done uint64) {
+			progress(RestoreProgress{Phase: "load", Table: name, TablesDone: i, TablesTotal: total, Rows: base + done})
+		})
 		if err != nil {
-			return fail(err)
+			return err
 		}
 		rt.Expected = exp
 		res.Tables = append(res.Tables, rt)
@@ -257,23 +442,23 @@ func (c *ClickHouse) Restore(ctx context.Context, zipPath string) (*RestoreResul
 			res.Mismatches = append(res.Mismatches, RestoreMismatch{Table: name, Expected: exp, Restored: rt.Rows})
 		}
 	}
+	progress(RestoreProgress{Phase: "load", TablesDone: total, TablesTotal: total, Rows: res.Rows})
 	for _, t := range tables {
 		if isViewEngine(t.engine) {
 			continue
 		}
-		if _, ok := jsonl[t.name]; !ok {
+		if _, ok := bz.jsonl[t.name]; !ok {
 			res.Missing = append(res.Missing, t.name)
 		}
 	}
-	c.forgetAll()
-	res.Duration = time.Since(start)
-	return res, nil
+	return nil
 }
 
 // restoreTable — нэг <table>.jsonl-ийг багцаар оруулна. Багана: хүснэгтийн (MATERIALIZED/ALIAS/EPHEMERAL-гүй)
 // баганууд ∩ эхний мөрийн түлхүүрүүд — хуучин backup-д байхгүй баганад DEFAULT илэрхийлэл ажиллана.
-// touch — эхний INSERT-ээс өмнө дуудагдана (алдаа гарвал TRUNCATE хийх жагсаалтад).
-func (c *ClickHouse) restoreTable(ctx context.Context, f *zip.File, table string, cols []restoreColumn, touch func()) (RestoreTable, error) {
+// touch — эхний INSERT-ээс өмнө дуудагдана (алдаа гарвал TRUNCATE хийх жагсаалтад). onChunk — багц бүрийн дараа
+// энэ хүснэгтээс одоог хүртэл оруулсан мөрийн тоогоор (nil байж болно).
+func (c *ClickHouse) restoreTable(ctx context.Context, f *zip.File, table string, cols []restoreColumn, touch func(), onChunk func(done uint64)) (RestoreTable, error) {
 	rt := RestoreTable{Name: table}
 	rc, err := f.Open()
 	if err != nil {
@@ -302,6 +487,9 @@ func (c *ClickHouse) restoreTable(ctx context.Context, f *zip.File, table string
 			return fmt.Errorf("%s: %d–%d-р мөрийг оруулахад: %w", table, done+1, done+uint64(lines), shortErr{err})
 		}
 		done += uint64(lines)
+		if onChunk != nil {
+			onChunk(done)
+		}
 		return nil
 	})
 	rt.Rows = rows

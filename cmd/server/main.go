@@ -27,6 +27,7 @@ import (
 	"surgalt/internal/mail"
 	"surgalt/internal/meet"
 	"surgalt/internal/oauth"
+	"surgalt/internal/push"
 	"surgalt/internal/qpay"
 	"surgalt/internal/store"
 	"surgalt/internal/verifymn"
@@ -334,6 +335,11 @@ func run(log *slog.Logger) error {
 	if k := strings.TrimSpace(os.Getenv("VERIFY_MN_API_KEY")); k != "" {
 		srv.Verify = verifymn.New(env("VERIFY_MN_URL", verifymn.DefaultURL), k)
 		log.Info("Verify.MN идэвхтэй — утас баталгаажуулах, утсаар нууц үг сэргээх", "url", srv.Verify.Base)
+	}
+	// Гар утасны push мэдэгдэл (FCM HTTP v1): Firebase service account-ын JSON файлын зам. Хоосон/буруу бол идэвхгүй.
+	if pusher := push.New(strings.TrimSpace(os.Getenv("FCM_CREDENTIALS_FILE")), st, log, push.Options{}); pusher.Enabled() {
+		pusher.Start(ctx)
+		srv.Push = pusher
 	}
 	active := map[string]bool{}
 	for _, p := range srv.OAuth.List() {

@@ -20,8 +20,9 @@ const restoreTimeout = time.Hour
 
 // restoreMarkerName — сэргээлт эхлэхэд <backups>/-д үлдээж, амжилттай дуусахад устгах тэмдэг. Процесс сэргээлтийн
 // дундуур унавал (тог тасрах, kill) эсвэл TRUNCATE rollback амжилтгүй болбол дараагийн асалтад хагас сэргээсэн
-// санг «хоосон биш» гэж чимээгүй ажиллуулахаас сэргийлнэ.
-const restoreMarkerName = "restore.inprogress"
+// санг «хоосон биш» гэж чимээгүй ажиллуулахаас сэргийлнэ. Хянагчийн «бүрэн солих» сэргээлт (httpapi) ч ижил тэмдгийг
+// kind=replace-аар бичнэ — resumeReplace.
+const restoreMarkerName = files.RestoreMarkerName
 
 // autoRestore — «сан алга бол backup-аас сэргээгээд ажиллах»: ClickHouse сан бүрэн хоосон бол хамгийн сүүлийн бүрэн
 // нөөц хувилбарыг (<STORAGE_DIR>/backups) эсвэл RESTORE_FROM-д заасан ZIP-ийг сэргээгээд хэвийн эхэлнэ.
@@ -32,22 +33,28 @@ const restoreMarkerName = "restore.inprogress"
 //   - Автоматаар зөвхөн бүрэн (_errors.txt-гүй) backup-ийг сэргээнэ; бүрэн бусыг зөвхөн RESTORE_FROM-оор.
 //   - Сэргээлт амжилтгүй — алдаа буцааж service-ийг эхлүүлэхгүй: хоосон сан чимээгүй ажиллаж эхлэх ёсгүй.
 //   - Өмнөх сэргээлт тасарсан (restore.inprogress үлдсэн): сан хоосон бол дахин сэргээнэ, хоосон биш бол эхлэхгүй.
+//   - Хянагчийн «бүрэн солих» сэргээлт тасарсан (kind=replace) — BACKUP_AUTO_RESTORE-оос үл хамааран resumeReplace.
 func autoRestore(ctx context.Context, log *slog.Logger, st store.Store, fstore *files.Store) error {
+	if fstore != nil {
+		if m, err := fstore.ReadRestoreMarker(); err == nil && m.Kind == files.MarkerReplace {
+			return resumeReplace(ctx, log, st, fstore, m)
+		}
+	}
 	r, ok := st.(store.DBRestorer)
 	if !ok || !envOn("BACKUP_AUTO_RESTORE") {
 		return nil
 	}
 	marker, interrupted := "", false
 	if fstore != nil {
-		marker = filepath.Join(fstore.BackupsDir(), restoreMarkerName)
+		marker = fstore.RestoreMarkerPath()
 		_, err := os.Stat(marker)
 		interrupted = err == nil
 	}
 	clearMarker := func() {
-		if marker == "" {
+		if fstore == nil {
 			return
 		}
-		if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
+		if err := fstore.ClearRestoreMarker(); err != nil {
 			log.Warn("сэргээлтийн тэмдгийг устгаж чадсангүй", "file", marker, "err", err)
 		}
 	}
@@ -116,12 +123,8 @@ func autoRestore(ctx context.Context, log *slog.Logger, st store.Store, fstore *
 	if !complete {
 		log.Warn("сонгосон backup бүрэн бус (_errors.txt-тэй) — зарим хүснэгт дутуу сэргэж магадгүй", "file", path)
 	}
-	if marker != "" {
-		err := os.MkdirAll(filepath.Dir(marker), 0o750)
-		if err == nil {
-			err = os.WriteFile(marker, []byte(path+"\n"+time.Now().Format(time.RFC3339)+"\n"), 0o600)
-		}
-		if err != nil {
+	if fstore != nil {
+		if err := fstore.WriteRestoreMarker(files.RestoreMarker{Kind: files.MarkerAuto, Target: path, StartedAt: time.Now()}); err != nil {
 			return fmt.Errorf("сэргээлтийн тэмдэг бичиж чадсангүй (%s): %w", marker, err)
 		}
 	}
@@ -155,6 +158,122 @@ func autoRestore(ctx context.Context, log *slog.Logger, st store.Store, fstore *
 		log.Warn("backup үүсгэх үед алдаатай байсан хүснэгтүүд", "errors", res.Errors)
 	}
 	return nil
+}
+
+// resumeReplace — хянагчийн «бүрэн солих» сэргээлт (httpapi/restore.go) дундуур тасарсан: процесс унасан эсвэл буцаалт
+// (rollback) ч амжилтгүй болсон. Сан хагас сэргээгдсэн байж болзошгүй тул хэзээ ч чимээгүй ажиллахгүй:
+//   - RESTORE_FROM тохируулсан — оператор файлаа сонгосон: бүх хүснэгтийг цэвэрлэж тэр файлаас ачаална (Replace),
+//     амжилттай бол тэмдгийг устгаад хэвийн эхэлнэ.
+//   - Сан хоосон (TRUNCATE-ийн дараа юу ч ороогүй) ба BACKUP_AUTO_RESTORE асаалттай — safety backup-аас (сэргээлтийн
+//     өмнөх байдал) буцаана; safety алга (сэргээлтийн өмнө сан хоосон байсан) бол хоосноор эхэлнэ.
+//   - Бусад тохиолдолд эхлэхгүй — логт оператор юу хийхийг (RESTORE_FROM=<safety backup>) тодорхой бичнэ.
+//   - Санах ойн store (DBReplacer биш) үргэлж хоосон эхэлдэг — тэмдгийг устгаад үргэлжилнэ.
+func resumeReplace(ctx context.Context, log *slog.Logger, st store.Store, fstore *files.Store, m *files.RestoreMarker) error {
+	rp, ok := st.(store.DBReplacer)
+	if !ok {
+		log.Warn("хянагчийн сэргээлтийн тэмдэг үлдсэн ч санах ойн store — тэмдгийг устгаад үргэлжилнэ", "file", fstore.RestoreMarkerPath())
+		if err := fstore.ClearRestoreMarker(); err != nil {
+			log.Warn("сэргээлтийн тэмдгийг устгаж чадсангүй", "err", err)
+		}
+		return nil
+	}
+	dir := fstore.BackupsDir()
+	targetPath, safetyPath := filepath.Join(dir, m.Target), ""
+	if m.Safety != "" {
+		safetyPath = filepath.Join(dir, m.Safety)
+	}
+	howto := fmt.Sprintf("Сэргээлтийн өмнөх байдал руу буцаах бол RESTORE_FROM=%s тохируулж service-ийг дахин эхлүүлнэ үү "+
+		"(бүх хүснэгтийг цэвэрлээд тэр файлаас ачаална); зорьсон нөөцийг дахин ачаалах бол RESTORE_FROM=%s. "+
+		"Амжилттай эхэлсний дараа RESTORE_FROM-ийг арилгана уу", safetyPath, targetPath)
+	if safetyPath == "" {
+		howto = fmt.Sprintf("Сэргээлтийн өмнө сан хоосон байсан (safety backup алга): зорьсон нөөцийг дахин ачаалах бол "+
+			"RESTORE_FROM=%s тохируулж service-ийг дахин эхлүүлнэ үү (бүх хүснэгтийг цэвэрлээд ачаална), эсвэл бүх хүснэгтийг "+
+			"гараар хоослоод %s-ийг устгана уу", targetPath, fstore.RestoreMarkerPath())
+	}
+	replace := func(path, why string) error {
+		log.Warn(why, "file", path, "target", m.Target, "safety", m.Safety)
+		rctx, cancel := context.WithTimeout(ctx, restoreTimeout)
+		defer cancel()
+		res, err := rp.Replace(rctx, path, nil)
+		if err != nil {
+			log.Error("тасарсан хянагчийн сэргээлтийг засаж чадсангүй — service эхлэхгүй", "file", path, "err", err)
+			return fmt.Errorf("%s-аас сэргээж чадсангүй: %w. %s", path, err, howto)
+		}
+		if err := fstore.ClearRestoreMarker(); err != nil {
+			log.Warn("сэргээлтийн тэмдгийг устгаж чадсангүй", "err", err)
+		}
+		state, msg := files.RestoreFailed, "Сервер эхлэхдээ "+filepath.Base(path)+"-аас сэргээлээ (өмнөх сэргээлт дундуур тасарсан байсан)."
+		if a, b := statOrNil(path), statOrNil(targetPath); a != nil && b != nil && os.SameFile(a, b) {
+			state = files.RestoreDone
+		}
+		markRestoreStatus(log, fstore, state, msg)
+		log.Info("тасарсан хянагчийн сэргээлтийг заслаа", "file", path, "rows", res.Rows, "skipped", res.Skipped, "missing", res.Missing)
+		if len(res.Mismatches) > 0 {
+			log.Warn("сэргээсэн мөрийн тоо manifest-тай зөрлөө", "mismatches", res.Mismatches)
+		}
+		return nil
+	}
+	if from := strings.TrimSpace(os.Getenv("RESTORE_FROM")); from != "" {
+		fi, err := os.Stat(from)
+		if err != nil {
+			return fmt.Errorf("RESTORE_FROM: %w", err)
+		}
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("RESTORE_FROM: %s нь файл биш", from)
+		}
+		if _, err := files.CheckBackupFile(from); err != nil {
+			return fmt.Errorf("RESTORE_FROM: %s: %w", from, err)
+		}
+		return replace(from, "тасарсан хянагчийн сэргээлт: RESTORE_FROM-оос бүх хүснэгтийг цэвэрлэж ачаалж байна")
+	}
+	if r, ok := st.(store.DBRestorer); ok && envOn("BACKUP_AUTO_RESTORE") {
+		ectx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		empty, err := r.DBEmpty(ectx)
+		cancel()
+		if err == nil && empty {
+			if safetyPath == "" {
+				log.Warn("тасарсан хянагчийн сэргээлт: сан хоосон, сэргээлтийн өмнө ч хоосон байсан — хоосноор эхэлнэ")
+				if err := fstore.ClearRestoreMarker(); err != nil {
+					log.Warn("сэргээлтийн тэмдгийг устгаж чадсангүй", "err", err)
+				}
+				markRestoreStatus(log, fstore, files.RestoreFailed, "Сэргээлт дундуур тасарсан; сан хоосон хэвээр (сэргээлтийн өмнө ч хоосон байсан).")
+				return nil
+			}
+			if _, err := files.CheckBackupFile(safetyPath); err != nil {
+				return fmt.Errorf("тасарсан хянагчийн сэргээлт: safety backup (%s) уншигдсангүй: %w. %s", safetyPath, err, howto)
+			}
+			return replace(safetyPath, "тасарсан хянагчийн сэргээлт: сан хоосон — safety backup-аас (сэргээлтийн өмнөх байдал) буцааж байна")
+		}
+	}
+	started := m.StartedAt.Format(time.RFC3339)
+	log.Error("ХЯНАГЧИЙН СЭРГЭЭЛТ ДУНДУУР ТАСАРСАН — өгөгдлийн сан хагас сэргээгдсэн байж болзошгүй тул service эхлэхгүй",
+		"target", targetPath, "safety", safetyPath, "started_at", started, "marker", fstore.RestoreMarkerPath(), "howto", howto)
+	return fmt.Errorf("хянагчийн сэргээлт (%s, %s-д эхэлсэн) дундуур тасарсан — өгөгдлийн сан хагас сэргээгдсэн байж болзошгүй тул эхлэхгүй. %s",
+		m.Target, started, howto)
+}
+
+// markRestoreStatus — хянагчийн самбарт харагдах сүүлийн сэргээлтийн төлөвийг шинэчилнэ (сервер эхлэх үеийн засвар).
+func markRestoreStatus(log *slog.Logger, fstore *files.Store, state, msg string) {
+	st, err := fstore.LoadRestoreStatus()
+	if err != nil {
+		log.Warn("сэргээлтийн төлөв унших", "err", err)
+	}
+	now := time.Now()
+	st.State, st.Message, st.FinishedAt, st.Table = state, msg, &now, ""
+	if state == files.RestoreDone {
+		st.Error = ""
+	}
+	if err := fstore.SaveRestoreStatus(st); err != nil {
+		log.Warn("сэргээлтийн төлөв хадгалах", "err", err)
+	}
+}
+
+func statOrNil(p string) os.FileInfo {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return nil
+	}
+	return fi
 }
 
 // envOn — тохируулаагүй бол true; "0", "false", "off", "no" бол false.

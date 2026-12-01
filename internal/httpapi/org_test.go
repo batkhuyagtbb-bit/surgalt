@@ -349,6 +349,9 @@ func TestOrganizationManagers(t *testing.T) {
 		t.Fatalf("шилжих: %d %v", code, sw)
 	}
 	orgTok := sw["token"].(string)
+	if code, _ := call(t, srv, "POST", "/api/me/push-devices", orgTok, `{"token":"org-phone-1","platform":"android"}`); code != http.StatusNoContent {
+		t.Fatalf("байгууллагын нэрийн өмнөөс утас бүртгэх: %d", code)
+	}
 	_, om := call(t, srv, "GET", "/api/me", orgTok, "")
 	if om["username"] != "school1" || om["org"] == nil || om["consent_needed"] != false || om["phone_required"] != false {
 		t.Fatalf("байгууллагын нэрийн өмнөөс: %v", om)
@@ -380,6 +383,9 @@ func TestOrganizationManagers(t *testing.T) {
 	}
 	if code, _ := call(t, srv, "GET", "/api/me", orgTok, ""); code != http.StatusUnauthorized {
 		t.Fatalf("хассан удирдагчийн байгууллагын токен хүчинтэй хэвээр: %d", code)
+	}
+	if got := pushDevs(t, testStore, orgID); len(got) != 0 {
+		t.Fatalf("хассан удирдагчийн утсанд байгууллагын мэдэгдэл очсоор: %v", got)
 	}
 	if _, me := call(t, srv, "GET", "/api/me", mgr, ""); me["orgs"] != nil {
 		t.Fatalf("хассан удирдагчид байгууллага харагдсаар: %v", me["orgs"])

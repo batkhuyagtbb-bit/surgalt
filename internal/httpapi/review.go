@@ -33,9 +33,9 @@ func (s *Server) reviewLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-first.C:
-			s.reviewTick(ctx, time.Now())
+			s.bgTick(func() { s.reviewTick(ctx, time.Now()) })
 		case <-t.C:
-			s.reviewTick(ctx, time.Now())
+			s.bgTick(func() { s.reviewTick(ctx, time.Now()) })
 		}
 	}
 }

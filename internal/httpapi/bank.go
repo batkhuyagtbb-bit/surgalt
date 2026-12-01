@@ -185,7 +185,8 @@ func (s *Server) autoBank(p *store.Payout) {
 	if lim := s.cfg.Bank.AutoMax; lim > 0 && p.Amount > lim {
 		return
 	}
-	go func() {
+	// bgTick: засварын горимд (сэргээлт) алгасна — хянагч дараа нь гараар илгээнэ; ажиллаж байх үед сэргээлт дуусахыг нь хүлээнэ.
+	go s.bgTick(func() {
 		ctx := context.Background()
 		if a, err := s.store.PayoutAccount(ctx, p.TeacherID); err != nil || time.Since(a.UpdatedAt) < 24*time.Hour {
 			return
@@ -193,7 +194,7 @@ func (s *Server) autoBank(p *store.Payout) {
 		if _, err := s.bankSend(ctx, p.ID, "Хаан банк (автомат)"); err != nil {
 			s.log.Warn("автомат банкны шилжүүлэг", "payout", p.ID, "err", err)
 		}
-	}()
+	})
 }
 
 // handleAdminBank: GET /api/admin/bank — Хаан банкны холболт, шилжүүлэх дансны үлдэгдэл (зөвхөн хянагч).

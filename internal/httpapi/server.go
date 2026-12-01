@@ -64,13 +64,19 @@ type Config struct {
 	// Өгөгдлийн сангийн автомат нөөшлөлтийн анхдагч хуваарь (backup.go; schedule.json байхгүй үед). 0 бол унтраана.
 	BackupIntervalHours int // анхдагч 168 (7 хоног)
 	BackupKeep          int // сүүлийн хэдийг үлдээх (анхдагч 7; 0 бол бүгдийг)
+	// BackupUploadMax — хянагчийн хуулах нөөц ZIP-ийн дээд хэмжээ (байт; 0 бол files.BackupUploadMax = 2 GB).
+	BackupUploadMax int64
 }
 
 type Server struct {
 	// Давтах сануулга (review.go): сүүлд илгээсэн өдөр (процесс дотор; давхардлыг store.ClaimReviews хамгаална).
 	reviewMu     sync.Mutex
 	reviewDay    string
-	backupMu     sync.Mutex // нэг зэрэг нэг л нөөшлөлт (backup.go)
+	backupMu     sync.Mutex    // нэг зэрэг нэг л нөөшлөлт (backup.go); сэргээлт ажлынхаа турш эзэмшинэ (restore.go)
+	maint        maintenance   // засварын горим — сэргээлтийн үед (maintenance.go)
+	bgMu         sync.RWMutex  // ард ажиллах давталтын алхам (RLock) ↔ сэргээлт (Lock) (maintenance.go)
+	bgPauseWait  time.Duration // pauseBackground-ийн хүлээх дээд хугацаа
+	rjob         restoreJob    // хянагчийн сэргээлтийн ажил, сүүлийн төлөв (restore.go)
 	cfg          Config
 	store        store.Store
 	tokens       *auth.Signer
@@ -99,6 +105,7 @@ type Server struct {
 	searchLim    *ratelimit.Limiter // самбарын зураг хайлт (хэрэглэгч тус бүрт)
 	peerLim      *ratelimit.Limiter // бүлэг чатын харилцан үнэлгээ (үнэлэгч тус бүрт; peer_ratings.go)
 	doneLim      *ratelimit.Limiter // «давтлаа» тэмдэг (хэрэглэгч тус бүрт; хэтэрвэл чимээгүй 204 — review_due.go)
+	pushLim      *ratelimit.Limiter // гар утасны төхөөрөмж бүртгэх (хэрэглэгч тус бүрт; push_devices.go)
 	peerAl       peerAlertDedup     // харилцан үнэлгээний анхааруулга: (сургалт, хүүхэд) бүрт өдөрт нэг (peer_ratings.go)
 	imgs         imgSearch          // зураг хайлтын кэш, орчуулга (board_images.go)
 	hits         hitBuf             // сайтын хандалтын түр сан (admin.go)
@@ -147,6 +154,8 @@ type Server struct {
 	Publish func(store.Message)
 	// PublishNotif нь мэдэгдлийг түгээнэ (change stream идэвхтэй бол nil).
 	PublishNotif func(store.Notification)
+	// Push нь мэдэгдлийг гар утсанд (FCM) илгээнэ (nil бол идэвхгүй; push_devices.go).
+	Push Pusher
 }
 
 func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore *files.Store, log *slog.Logger) *Server {
@@ -173,6 +182,7 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 		searchLim:    ratelimit.New(0.5, 12),
 		peerLim:      ratelimit.New(0.1, 30),
 		doneLim:      ratelimit.New(0.2, 10),
+		pushLim:      ratelimit.New(pushRate, pushBurst),
 		peers:        cache.New[*peerData](peerCacheTTL, 0, nil),
 		reviewDue:    cache.New[[]ReviewDue](reviewDueTTL, 0, nil),
 		profiles:     cache.New[*Rendered[PublicProfile]](30*time.Second, 5*time.Second, isNF),
@@ -194,6 +204,9 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 	s.started = time.Now()
 	s.search = &searchIndex{}
 	s.Publish, s.PublishNotif = hub.Deliver, hub.Notify
+	s.maint.cur.Store(newMaintGen())
+	s.maint.drainGrace, s.maint.drainHard, s.bgPauseWait = defDrainGrace, defDrainHard, defBgPauseWait
+	s.initRestoreStatus()
 	return s
 }
 
@@ -228,6 +241,7 @@ func (s *Server) Background(ctx context.Context) {
 	go s.searchLim.Janitor(ctx)
 	go s.peerLim.Janitor(ctx)
 	go s.doneLim.Janitor(ctx)
+	go s.pushLim.Janitor(ctx)
 	go s.peers.Janitor(ctx, time.Minute)
 	go s.reviewDue.Janitor(ctx, time.Minute)
 	go s.boardLoop(ctx)
@@ -293,6 +307,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/me/conversations", s.handleMyConversations)
 	mux.HandleFunc("GET /api/me/notifications", s.handleNotifications)
 	mux.HandleFunc("POST /api/me/notifications/read", s.handleNotificationsRead)
+	// Гар утасны апп-ын FCM токен (push_devices.go): мэдэгдэл апп хаалттай үед ч утсанд очно.
+	mux.HandleFunc("POST /api/me/push-devices", s.handlePushDeviceAdd)
+	mux.HandleFunc("DELETE /api/me/push-devices", s.handlePushDeviceDelete)
 
 	// Сургалт
 	mux.HandleFunc("POST /api/courses", s.handleCreateCourse)
@@ -504,6 +521,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/admin/backups/schedule", s.handleAdminBackupSchedule)
 	mux.HandleFunc("GET /api/admin/backups/{name}", s.handleAdminBackupDownload)
 	mux.HandleFunc("DELETE /api/admin/backups/{name}", s.handleAdminBackupDelete)
+	// Нөөцөөс бүрэн сэргээх, ZIP хуулах (restore.go; засварын горим — maintenance.go)
+	mux.HandleFunc("GET /api/admin/backups/restore-status", s.handleAdminRestoreStatus)
+	mux.HandleFunc("POST /api/admin/backups/upload", s.handleAdminBackupUpload)
+	mux.HandleFunc("POST /api/admin/backups/{name}/restore", s.handleAdminRestore)
 	mux.HandleFunc("POST /api/admin/expenses", s.handleAdminAddExpense)
 	mux.HandleFunc("DELETE /api/admin/expenses/{id}", s.handleAdminDeleteExpense)
 	mux.HandleFunc("POST /api/hit", s.handleHit)
@@ -538,7 +559,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /embed-frame", s.pageEmbedFrame)
 	mux.HandleFunc("POST /api/csp-report", s.handleCSPReport)
 
-	return s.recoverMW(s.logMW(s.limitMW(s.cspMW(compressMW(s.notFoundMW(mux))))))
+	return s.recoverMW(s.logMW(s.limitMW(s.maintMW(s.cspMW(compressMW(s.notFoundMW(mux)))))))
 }
 
 // ---- middleware ----

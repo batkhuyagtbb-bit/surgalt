@@ -20,8 +20,37 @@ import (
 // BackupInfo — дискэн дээрх нэг нөөц хувилбарын файл.
 type BackupInfo struct {
 	Name      string    `json:"name"`
+	Kind      string    `json:"kind"` // BackupKindRegular | BackupKindPreRestore | BackupKindUpload (нэрнээс)
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// Нөөц файлын төрөл (нэрийн угтвараар): surgalt-<kind>-YYYYMMDD-HHMMSS.zip.
+const (
+	BackupKindRegular    = "backup"      // гараар эсвэл хуваарьаар үүсгэсэн — эргэлтэд (PruneBackups) орно
+	BackupKindPreRestore = "pre-restore" // сэргээлтийн өмнө авсан safety backup — эргэлтэд орохгүй, хянагч устгана
+	BackupKindUpload     = "upload"      // хянагчийн хуулсан ZIP — эргэлтэд орохгүй, автомат сэргээлтэд сонгогдохгүй
+)
+
+// BackupKind — нэрнээс төрлийг буцаана; хүлээн зөвшөөрөгдөөгүй нэр бол "".
+func BackupKind(name string) string {
+	if m := backupNameRe.FindStringSubmatch(name); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// backupStamp — нэрэн дэх үүсгэсэн цаг ("YYYYMMDD-HHMMSS"); буруу нэр бол "".
+func backupStamp(name string) string {
+	if m := backupNameRe.FindStringSubmatch(name); m != nil {
+		return m[2]
+	}
+	return ""
+}
+
+// NewBackupName — kind төрлийн, t цагаар нэрлэсэн нөөц файлын нэр.
+func NewBackupName(kind string, t time.Time) string {
+	return "surgalt-" + kind + "-" + t.Format("20060102-150405") + ".zip"
 }
 
 // BackupSchedule — автомат нөөшлөлтийн хуваарь (<root>/backups/schedule.json).
@@ -30,9 +59,9 @@ type BackupSchedule struct {
 	Keep          int `json:"keep"`
 }
 
-// backupNameRe — нөөц файлын нэрийн хатуу хэлбэр: surgalt-backup-YYYYMMDD-HHMMSS.zip.
+// backupNameRe — нөөц файлын нэрийн хатуу хэлбэр: surgalt-{backup|pre-restore|upload}-YYYYMMDD-HHMMSS.zip.
 // Path separator, "..", нуусан зам бүгд энд таслагдана (аюулгүй байдалд чухал).
-var backupNameRe = regexp.MustCompile(`^surgalt-backup-[0-9]{8}-[0-9]{6}\.zip$`)
+var backupNameRe = regexp.MustCompile(`^surgalt-(backup|pre-restore|upload)-([0-9]{8}-[0-9]{6})\.zip$`)
 
 // validateBackupName — нэр нь зөвхөн файлын нэр (замгүй) бөгөөд хүлээн зөвшөөрөгдсөн хэлбэртэй эсэхийг шалгана.
 func validateBackupName(name string) error {
@@ -63,10 +92,18 @@ func (s *Store) ListBackups() ([]BackupInfo, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, BackupInfo{Name: e.Name(), Size: fi.Size(), CreatedAt: fi.ModTime()})
+		out = append(out, BackupInfo{Name: e.Name(), Kind: BackupKind(e.Name()), Size: fi.Size(), CreatedAt: fi.ModTime()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
 	return out, nil
+}
+
+// BackupPath — нэрийг шалгаж (замгүй, хүлээн зөвшөөрөгдсөн хэлбэр) бүтэн замыг буцаана.
+func (s *Store) BackupPath(name string) (string, error) {
+	if err := validateBackupName(name); err != nil {
+		return "", err
+	}
+	return filepath.Join(s.BackupsDir(), name), nil
 }
 
 // CreateBackup — write(f)-ийг <name>.tmp руу дуудаж, амжилттай бол атомик байдлаар <name> болгон нэрлэнэ
@@ -103,7 +140,7 @@ func (s *Store) CreateBackup(name string, write func(io.Writer) error) (BackupIn
 	if err != nil {
 		return BackupInfo{}, err
 	}
-	return BackupInfo{Name: name, Size: fi.Size(), CreatedAt: fi.ModTime()}, nil
+	return BackupInfo{Name: name, Kind: BackupKind(name), Size: fi.Size(), CreatedAt: fi.ModTime()}, nil
 }
 
 // VerifyBackup — ZIP бүрэн нээгдэж, manifest.json агуулж байгааг шалгана (тасарсан/эвдэрсэн нөөшлөлтийг илрүүлнэ).
@@ -186,14 +223,22 @@ func CheckBackupFile(path string) (BackupCheck, error) {
 // «Шинэ» — файлын нэрэн дэх үүссэн цагаар (surgalt-backup-YYYYMMDD-HHMMSS): файлуудыг өөр сервер рүү хуулахад
 // ModTime өөрчлөгддөг ч нэр хэвээр үлдэнэ. 0 мөртэй (хоосон сангаас авсан) backup-ийг алгасна — түүнийг
 // «сэргээх» нь утгагүй бөгөөд өмнөх жинхэнэ хувилбарыг халхлах ёсгүй.
+// Сэргээлтийн өмнөх safety backup (pre-restore) энэ сервер дээрх сангийн жинхэнэ агшин тул нэр дэх цагаараа
+// оролцоно; хянагчийн хуулсан (upload) файл гадны, үүссэн цаг нь тодорхойгүй тул автоматаар сонгогдохгүй.
 func (s *Store) RestoreCandidate() (path string, info BackupInfo, complete bool, err error) {
-	list, err := s.ListBackups()
+	all, err := s.ListBackups()
 	if err != nil {
 		return "", BackupInfo{}, false, err
 	}
+	list := all[:0]
+	for _, b := range all {
+		if b.Kind != BackupKindUpload {
+			list = append(list, b)
+		}
+	}
 	sort.SliceStable(list, func(i, j int) bool {
-		if list[i].Name != list[j].Name {
-			return list[i].Name > list[j].Name
+		if a, b := backupStamp(list[i].Name), backupStamp(list[j].Name); a != b {
+			return a > b
 		}
 		return list[i].CreatedAt.After(list[j].CreatedAt)
 	})
@@ -242,7 +287,7 @@ func (s *Store) OpenBackup(name string) (*os.File, BackupInfo, error) {
 		f.Close()
 		return nil, BackupInfo{}, err
 	}
-	return f, BackupInfo{Name: name, Size: fi.Size(), CreatedAt: fi.ModTime()}, nil
+	return f, BackupInfo{Name: name, Kind: BackupKind(name), Size: fi.Size(), CreatedAt: fi.ModTime()}, nil
 }
 
 // DeleteBackup — нэрээр нь устгана. Байхгүй бол os.ErrNotExist-ийг дамжуулна.
@@ -253,14 +298,22 @@ func (s *Store) DeleteBackup(name string) error {
 	return os.Remove(filepath.Join(s.BackupsDir(), name))
 }
 
-// PruneBackups — хамгийн шинэ keep-ийг үлдээж бусдыг устгана. keep<=0 бол юу ч хийхгүй (бүгдийг үлдээх).
+// PruneBackups — энгийн (BackupKindRegular) нөөцөөс хамгийн шинэ keep-ийг үлдээж бусдыг устгана. keep<=0 бол юу ч
+// хийхгүй (бүгдийг үлдээх). Сэргээлтийн өмнөх safety backup ба хуулсан файлыг эргэлтээр хэзээ ч устгахгүй — тэдгээрийг
+// хянагч өөрөө устгана (safety backup дараагийн хуваарьт нөөшлөлтөөр алга болвол буцаах боломж алдагдана).
 func (s *Store) PruneBackups(keep int) error {
 	if keep <= 0 {
 		return nil
 	}
-	list, err := s.ListBackups()
+	all, err := s.ListBackups()
 	if err != nil {
 		return err
+	}
+	list := all[:0]
+	for _, b := range all {
+		if b.Kind == BackupKindRegular {
+			list = append(list, b)
+		}
 	}
 	var firstErr error
 	for _, b := range list[min(keep, len(list)):] {

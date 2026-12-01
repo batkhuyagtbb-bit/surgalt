@@ -30,14 +30,15 @@ type Server struct {
 
 // Handler нь (зам, handler) буцаана; HTTP mux-д `mux.Handle(path, h)` гэж байрлуулна.
 // Урсгалтай RPC (Beat) серверийн Read/WriteTimeout-оос урт байж болох тул deadline-ийг цэвэрлэнэ.
+// Өгөгдлийн сан сэргээх үеийн засварын горимд (httpapi/maintenance.go) 503 буцааж, урсгалыг цуцална.
 func Handler(api *httpapi.Server) (string, http.Handler) {
 	path, h := pbconnect.NewSurgaltHandler(&Server{api: api}, connect.WithCompressMinBytes(1024))
-	return path, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return path, api.GuardMaintenance(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rc := http.NewResponseController(w)
 		_ = rc.SetReadDeadline(time.Time{})
 		_ = rc.SetWriteDeadline(time.Time{})
 		h.ServeHTTP(w, r)
-	})
+	}))
 }
 
 // ---- алдаа ----

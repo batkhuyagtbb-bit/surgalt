@@ -14,3 +14,6 @@ surgalt.bad.exe
 
 # Гадны програм (ffmpeg г.м.) — серверт тусад нь суулгана
 /tools/
+
+# Нууц түлхүүрүүд (Firebase service account: FCM_CREDENTIALS_FILE г.м.) — хэзээ ч commit хийхгүй
+/secrets/

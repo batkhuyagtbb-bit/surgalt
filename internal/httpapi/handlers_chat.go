@@ -515,6 +515,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-r.Context().Done():
+			// Засварын горим эхэлсэн (maintenance.go: урт холболтын контекст цуцлагдана) — клиент дараа дахин холбогдоно.
+			conn.Close(websocket.StatusTryAgainLater, "засвар")
+			return
 		case <-client.Done:
 			conn.Close(websocket.StatusPolicyViolation, "slow consumer")
 			return

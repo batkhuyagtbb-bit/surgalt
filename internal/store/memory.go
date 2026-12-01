@@ -28,6 +28,7 @@ type Memory struct {
 	pending     map[[2]string]string // (user,course) -> order id
 	enrollments map[[2]string]time.Time
 	chatHides   map[[2]string]time.Time // (user, conversation) -> «устгасан» мөч (chat_hides.go)
+	push        map[string]PushDevice   // FCM токен -> гар утасны төхөөрөмж (push_devices.go)
 	reviews     map[string]ReviewItem   // user|lesson|stage → илгээсэн давтах сануулга (SentAt-тай; reviews.go)
 	peers       map[peerKey]PeerRating  // (сургалт, үнэлэгдэгч, үнэлэгч) → бүлэг чатын харилцан үнэлгээ (peer_ratings.go)
 	convs       map[string]*Conversation

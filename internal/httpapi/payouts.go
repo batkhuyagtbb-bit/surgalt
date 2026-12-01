@@ -276,7 +276,7 @@ func (s *Server) payoutLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			s.runAutoPayouts(ctx, time.Now())
+			s.bgTick(func() { s.runAutoPayouts(ctx, time.Now()) })
 		}
 	}
 }

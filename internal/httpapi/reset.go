@@ -172,6 +172,7 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.alive.Delete(u.ID)
+	s.dropPushDevices(ctx, u.ID) // өмнөх төхөөрөмжүүд (алдсан утас ч) мэдэгдэл авахгүй; апп дахин нэвтэрч бүртгэнэ
 	s.notify(ctx, &store.Notification{UserID: u.ID, Type: NotifAccount, Link: "/privacy#my-data",
 		Title: "🔒 Нууц үг тань солигдлоо", Body: "Бусад төхөөрөмж дээрх нэвтрэлтийг хаалаа. Хэрэв үүнийг та хийгээгүй бол бидэнтэй яаралтай холбогдоно уу."})
 	s.issue(w, http.StatusOK, s.asTeacher(r, u))

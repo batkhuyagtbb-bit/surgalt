@@ -461,7 +461,7 @@ func (s *Server) boardLoop(ctx context.Context) {
 			cancel()
 			return
 		case <-t.C:
-			s.flushBoards(ctx, false)
+			s.bgTick(func() { s.flushBoards(ctx, false) })
 		}
 	}
 }

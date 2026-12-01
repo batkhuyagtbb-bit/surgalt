@@ -34,6 +34,8 @@ const ICONS = {
   db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   school: '<path d="M3 21h18"/><path d="M5 21V10l7-5 7 5v11"/><path d="M9 21v-5h6v5"/><path d="M12 5V2.5h3"/>',
+  upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
+  restore: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/>',
 };
 const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 
@@ -59,6 +61,9 @@ async function api(path, { method = "GET", body, raw } = {}) {
   }
   return data;
 }
+
+// Bearer токен (ADMIN_EMAILS-ийн бүртгэлээр нэвтэрсэн бол) — XHR, шууд fetch-д
+const authHdr = () => { let tok = null; try { tok = JSON.parse(localStorage.getItem("sg_token")); } catch {} return tok ? { Authorization: "Bearer " + tok } : {}; };
 
 // Файл татах (cookie ба Bearer аль алинд ажиллана)
 async function download(path, name) {
@@ -689,6 +694,139 @@ VIEWS.reports = {
   },
 };
 
+/* ---------- Нөөцөөс сэргээх, ZIP хуулах ---------- */
+const BK_KIND = { "pre-restore": ["Сэргээлтийн өмнөх", "chip-amber"], upload: ["Хуулсан", "chip-teal"] };
+const RST = {
+  validating: ["Нөөцийг шалгаж байна", "chip-amber"], backup: ["Safety backup авч байна", "chip-amber"],
+  restoring: ["Сэргээж байна", "chip-amber"], rollback: ["Буцааж байна", "chip-coral"],
+  done: ["Амжилттай", "chip-teal"], failed: ["Амжилтгүй", "chip-coral"],
+};
+const RS_RUNNING = new Set(["validating", "backup", "restoring", "rollback"]);
+const rsRunning = (st) => !!st && (st.running || RS_RUNNING.has(st.state));
+let rsTimer = 0;
+
+const bkRow = (f, canRestore, busy) => `<div class="bk-row">
+  <div class="bk-info"><code>${esc(f.name)}</code>${BK_KIND[f.kind] ? `<span class="chip ${BK_KIND[f.kind][1]}">${BK_KIND[f.kind][0]}</span>` : ""}<small class="muted">${bytes(f.size)} · ${dt(f.created_at)}</small></div>
+  <div class="bk-acts">
+    <button type="button" class="btn btn-ghost btn-sm" data-bk-dl="${esc(f.name)}">${ic("down", 15)} Татах</button>
+    ${canRestore ? `<button type="button" class="btn btn-ghost btn-sm" data-bk-restore="${esc(f.name)}" data-size="${+f.size || 0}"${busy ? " disabled" : ""}>${ic("restore", 15)} Сэргээх</button>` : ""}
+    <button type="button" class="btn btn-ghost btn-sm" data-bk-del="${esc(f.name)}" aria-label="Устгах" title="Устгах"${busy ? " disabled" : ""}>${ic("trash", 15)}</button>
+  </div>
+</div>`;
+
+// Сэргээлтийн төлөвийн самбар (#bkStatus)
+function drawRestore(st) {
+  const box = $("#bkStatus"); if (!box) return;
+  if (!st || !st.state || st.state === "idle") { box.hidden = true; return; }
+  const run = rsRunning(st);
+  const [lbl, tone] = RST[st.state] || [st.state, ""];
+  let p = st.state === "done" ? 100 : 0;
+  if (st.state === "restoring" && st.rows_total) p = Math.min(100, pct(st.rows, st.rows_total));
+  else if (run && st.tables_total) p = Math.min(100, pct(st.tables_done, st.tables_total));
+  box.hidden = false;
+  box.className = "adm-card bk-status" + (st.state === "failed" ? " bad" : st.state === "done" ? " good" : "");
+  box.innerHTML = `<header><h3>${run ? "Сэргээлт явагдаж байна" : "Сүүлийн сэргээлт"}</h3><span class="chip ${tone}">${esc(lbl)}</span></header>
+    ${st.maintenance ? `<p class="bk-maint">⚠️ Сайт засварын горимд байна — хэрэглэгчид «Систем засвартай байна» хуудас харж байна.</p>` : ""}
+    <p class="small">Нөөц: <code>${esc(st.backup || "—")}</code>${st.safety ? ` · Сэргээлтийн өмнөх байдал: <code>${esc(st.safety)}</code>` : ""}</p>
+    ${run ? `<div class="bk-bar" role="progressbar" aria-label="Сэргээлтийн явц" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i style="width:${p}%"></i></div>
+    <small class="muted">${st.table ? `Хүснэгт: <code>${esc(st.table)}</code> · ` : ""}${num(st.tables_done)}/${num(st.tables_total)} хүснэгт${st.rows_total ? ` · ${num(st.rows)}/${num(st.rows_total)} мөр` : ""}</small>` : ""}
+    ${st.message ? `<p class="small">${esc(st.message)}</p>` : ""}
+    ${st.error ? `<p class="bk-err" role="alert">${esc(st.error)}</p>` : ""}
+    <small class="muted">${st.admin ? esc(st.admin) + " · " : ""}Эхэлсэн ${dt(st.started_at)}${st.finished_at ? ` · Дууссан ${dt(st.finished_at)}` : ""}</small>`;
+}
+
+// Төлөвийг шууд fetch-ээр (api() 401/403-т нэвтрэх цонх гаргадаг — сэргээлтийн үеийн түр алдаанд гаргахгүй)
+async function fetchRestore() {
+  const r = await fetch("/api/admin/backups/restore-status", { headers: authHdr(), credentials: "same-origin", cache: "no-store" });
+  if (!r.ok) throw new Error("status " + r.status);
+  return r.json();
+}
+
+// Ажил дуустал 2 секунд тутам асууна; дуусвал мэдэгдээд жагсаалтыг шинэчилнэ. Өөр хэсэг рүү шилжвэл зогсоно.
+function pollRestore(live) {
+  clearTimeout(rsTimer);
+  const tick = async () => {
+    if (!live()) return;
+    let st = null;
+    try { st = await fetchRestore(); } catch {}
+    if (!live()) return;
+    if (st) {
+      drawRestore(st);
+      if (!rsRunning(st)) {
+        if (st.state === "done") toast("Өгөгдлийн сан амжилттай сэргээгдлээ ✓");
+        else if (st.state === "failed") toast("Сэргээлт амжилтгүй — дэлгэрэнгүйг «Сүүлийн сэргээлт» хэсгээс харна уу", true);
+        route(); return;
+      }
+    }
+    rsTimer = setTimeout(tick, 2000);
+  };
+  rsTimer = setTimeout(tick, 2000);
+}
+
+// Сэргээх баталгаажуулалт: юу болохыг тайлбарлаж, «СЭРГЭЭХ» гэж бичсэн үед л товч идэвхжинэ. Эхэлсэн бол true.
+function restoreModal(name, size) {
+  return new Promise((resolve) => {
+    const prev = document.activeElement;
+    const mins = Math.max(2, Math.ceil((+size || 0) / (15 * 1048576)) + 1);
+    const m = document.createElement("div");
+    m.className = "bk-modal";
+    m.innerHTML = `<div class="bk-modal-scrim" data-bkm-close></div>
+    <section class="bk-modal-card" role="dialog" aria-modal="true" aria-labelledby="bkmTitle">
+      <header><h2 id="bkmTitle">Өгөгдлийн санг нөөцөөс сэргээх</h2><button type="button" class="adm-x" data-bkm-close aria-label="Хаах">✕</button></header>
+      <div class="bk-modal-body">
+        <p class="bk-warn">Одоогийн өгөгдлийн сан бүхэлдээ <code>${esc(name)}</code> (${bytes(size)}) нөөцийн агуулгаар солигдоно. Энэ нөөцөөс хойш бүртгэгдсэн бүх өгөгдөл (шинэ хэрэглэгч, төлбөр, мессеж, явц г.м.) алга болно.</p>
+        <ul>
+          <li>Эхлээд нөөц файлыг бүрэн шалгана — энэ үед сайт хэвийн ажиллана.</li>
+          <li>Дараа нь сайт <b>засварын горимд</b> шилжинэ: хэрэглэгчид «Систем засвартай байна» гэж харна. Ойролцоогоор <b>${mins} минут</b> (нөөц, одоогийн сангийн хэмжээнээс хамаарна).</li>
+          <li>Солихын өмнө одоогийн сангийн <b>safety backup</b> (<code>surgalt-pre-restore-…</code>) автоматаар үүснэ. Алдаа гарвал систем түүгээр өөрөө буцаана.</li>
+          <li>Дууссаны дараа шинэ нөөц хувилбар үүсгэхийг зөвлөж байна.</li>
+        </ul>
+        <label>Үргэлжлүүлэх бол <b>СЭРГЭЭХ</b> гэж бичнэ үү<input data-bkm-input autocomplete="off" spellcheck="false" autocapitalize="characters" inputmode="text"></label>
+        <p class="bk-err" role="alert" hidden></p>
+      </div>
+      <footer><button type="button" class="btn btn-ghost" data-bkm-close>Болих</button><button type="button" class="btn btn-danger" data-bkm-go disabled>${ic("restore", 16)} Сэргээх</button></footer>
+    </section>`;
+    document.body.append(m); document.documentElement.classList.add("adm-noscroll");
+    const inp = $("[data-bkm-input]", m), go = $("[data-bkm-go]", m), err = $(".bk-err", m);
+    const ok = () => inp.value.trim() === "СЭРГЭЭХ";
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(false); } };
+    const close = (v) => {
+      document.removeEventListener("keydown", onKey, true);
+      m.remove(); document.documentElement.classList.remove("adm-noscroll"); prev?.focus?.(); resolve(v);
+    };
+    document.addEventListener("keydown", onKey, true);
+    inp.addEventListener("input", () => { go.disabled = !ok(); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && ok() && !go.disabled) go.click(); });
+    m.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-bkm-close]")) { close(false); return; }
+      if (!e.target.closest("[data-bkm-go]") || go.disabled || !ok()) return;
+      go.disabled = true; err.hidden = true;
+      try { await api(`/api/admin/backups/${encodeURIComponent(name)}/restore`, { method: "POST", body: { confirm: inp.value.trim() } }); close(true); }
+      catch (x) { err.textContent = x.message; err.hidden = false; go.disabled = !ok(); }
+    });
+    setTimeout(() => inp.focus(), 30);
+  });
+}
+
+// ZIP хуулах (XHR — явцыг харуулна)
+function uploadBackup(file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/admin/backups/upload");
+    for (const [k, v] of Object.entries(authHdr())) x.setRequestHeader(k, v);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.onload = () => {
+      let d = null; try { d = JSON.parse(x.responseText); } catch {}
+      if (x.status >= 200 && x.status < 300) { resolve(d); return; }
+      if (x.status === 401) showLogin(true);
+      reject(new Error(d?.error || "Алдаа гарлаа (" + x.status + ")"));
+    };
+    x.onerror = () => reject(new Error("Сүлжээний алдаа — дахин оролдоно уу"));
+    x.onabort = () => reject(new Error("Хуулалт цуцлагдлаа"));
+    const fd = new FormData(); fd.append("file", file, file.name); x.send(fd);
+  });
+}
+
 /* ---------- Систем ---------- */
 const uptime = (sec) => { sec = +sec || 0; const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60); return d ? `${d} өдөр ${h} цаг` : h ? `${h} цаг ${m} мин` : `${m} мин`; };
 const useBar = (used, total) => total ? `<span class="use" title="${pct(used, total)}% ашиглагдсан"><i style="width:${Math.min(100, pct(used, total))}%"></i></span>` : "";
@@ -752,12 +890,12 @@ VIEWS.system = {
         <button type="button" class="btn btn-gold btn-sm" data-bk-save>Хуваарь хадгалах</button>
       </div>` : `<p class="muted small">Хуваарийн мэдээлэл ачаалж чадсангүй. Хуудсаа сэргээнэ үү.</p>`}
     </section>
+    <section class="adm-card bk-status" id="bkStatus" aria-live="polite" hidden></section>
     <section class="adm-card">
-      <header><h3>Нөөц файлууд</h3><span class="muted small">${num((bk?.backups || []).length)} файл</span></header>
-      ${(bk?.backups || []).length ? `<div class="bk-list">${bk.backups.map((f) => `<div class="bk-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line,#eee)">
-        <div style="min-width:0"><code>${esc(f.name)}</code><br><small class="muted">${bytes(f.size)} · ${dt(f.created_at)}</small></div>
-        <div style="display:flex;gap:6px;flex-shrink:0"><button type="button" class="btn btn-ghost btn-sm" data-bk-dl="${esc(f.name)}">${ic("down", 15)} Татах</button><button type="button" class="btn btn-ghost btn-sm" data-bk-del="${esc(f.name)}">${ic("trash", 15)}</button></div>
-      </div>`).join("")}</div>` : empty(bk ? "Одоохондоо нөөц хувилбар алга — «Одоо нөөцлөх» дарна уу" : "Нөөц хувилбарын мэдээлэл ачаалж чадсангүй")}
+      <header><h3>Нөөц файлууд</h3><div class="bk-head"><span class="muted small">${num((bk?.backups || []).length)} файл</span>${bk?.can_restore ? `<label class="btn btn-ghost btn-sm bk-up" title="Өөр серверээс татсан нөөц ZIP-ийг оруулах (дээд хэмжээ ${bytes(bk.upload_max)})">${ic("upload", 15)} ZIP оруулах<input type="file" accept=".zip,application/zip" data-bk-file hidden></label>` : ""}</div></header>
+      ${bk?.can_restore ? `<p class="muted small bk-note">«Сэргээх» нь одоогийн өгөгдлийн санг тухайн нөөцөөр бүхэлд нь солино. Өмнө нь safety backup автоматаар үүсч, алдаа гарвал түүгээр буцаана.</p>` : ""}
+      <div class="bk-prog" id="bkUp" hidden><div class="bk-bar"><i></i></div><small class="muted"></small></div>
+      ${(bk?.backups || []).length ? `<div class="bk-list">${bk.backups.map((f) => bkRow(f, !!bk.can_restore, rsRunning(bk.restore))).join("")}</div>` : empty(bk ? "Одоохондоо нөөц хувилбар алга — «Одоо нөөцлөх» дарна уу" : "Нөөц хувилбарын мэдээлэл ачаалж чадсангүй")}
     </section>
 
     <h2 class="adm-h">Сервер</h2>
@@ -776,11 +914,46 @@ VIEWS.system = {
     }
     const nx = $("#bkNext");
     if (nx) nx.textContent = !sc ? "" : !sc.interval_hours ? "Автомат унтраалттай" : bk?.next_at ? `Дараагийнх: ${dt(bk.next_at)}` : "Эхний нөөшлөлт удахгүй";
+    // Сэргээлтийн төлөв: явагдаж байвал 2 секунд тутам шинэчилнэ.
+    clearTimeout(rsTimer);
+    drawRestore(bk?.restore);
+    if (rsRunning(bk?.restore)) pollRestore(live);
+    // ZIP хуулах
+    const fi = $("[data-bk-file]", el);
+    if (fi) fi.addEventListener("change", async () => {
+      const file = fi.files?.[0]; fi.value = "";
+      if (!file) return;
+      if (!/\.zip$/i.test(file.name)) { toast("Зөвхөн .zip файл оруулна", true); return; }
+      if (bk.upload_max && file.size > bk.upload_max) { toast(`Файл хэт том — дээд хэмжээ ${bytes(bk.upload_max)}`, true); return; }
+      const box = $("#bkUp"), bar = $(".bk-bar i", box), lbl = $("small", box), lab = fi.closest(".bk-up");
+      const show = (p) => { bar.style.width = Math.round(p * 100) + "%"; lbl.textContent = p < 1 ? `Хуулж байна… ${Math.round(p * 100)}% · ${bytes(file.size * p)} / ${bytes(file.size)}` : "Сервер шалгаж байна…"; };
+      box.hidden = false; lab.classList.add("busy"); fi.disabled = true; show(0);
+      try {
+        const r = await uploadBackup(file, show);
+        toast(`Хууллаа ✓ ${r?.name || ""} · ${num(r?.tables)} хүснэгт, ${num(r?.rows)} мөр`);
+        if (live()) route();
+      } catch (x) {
+        toast(x.message, true);
+        if (live()) { box.hidden = true; lab.classList.remove("busy"); fi.disabled = false; }
+      }
+    });
     el.onclick = async (e) => {
       const dl = e.target.closest("[data-bk-dl]");
       if (dl) { try { await download("/api/admin/backups/" + encodeURIComponent(dl.dataset.bkDl), dl.dataset.bkDl); } catch { toast("Татаж чадсангүй — дахин оролдоно уу", true); } return; }
+      const rs = e.target.closest("[data-bk-restore]");
+      if (rs) {
+        if (rs.disabled) return;
+        if (!(await restoreModal(rs.dataset.bkRestore, rs.dataset.size))) return;
+        toast("Сэргээлт эхэллээ — явцыг доор харна уу");
+        $$("[data-bk-restore], [data-bk-del]", el).forEach((b) => (b.disabled = true));
+        try { drawRestore(await fetchRestore()); } catch {}
+        $("#bkStatus")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        pollRestore(live);
+        return;
+      }
       const del = e.target.closest("[data-bk-del]");
       if (del) {
+        if (del.disabled) return;
         if (!confirm(`${del.dataset.bkDel}-ийг бүр мөсөн устгах уу?`)) return;
         try { await api("/api/admin/backups/" + encodeURIComponent(del.dataset.bkDel), { method: "DELETE" }); toast("Устгалаа"); route(); }
         catch (x) { toast(x.message, true); }

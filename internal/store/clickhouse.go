@@ -351,6 +351,12 @@ var chTables = []chTable{
 	ENGINE = ReplacingMergeTree(ver) ORDER BY (user_id, course_id)`},
 	{"chat_hides", `(user_id String, conversation_id String, at ` + tsType + `, ver UInt64)
 	ENGINE = ReplacingMergeTree(ver) ORDER BY (user_id, conversation_id)`},
+	// Гар утасны апп-ын FCM токен (push_devices.go). Токен нэг л хэрэглэгчийнх (UpsertPushDevice түгжээгээр);
+	// 270 хоног дахин бүртгэгдээгүй төхөөрөмж (FCM ч тийм токеныг хүчингүй болгодог) ба устгасан мөр TTL-ээр арилна.
+	{"push_devices", `(user_id String, token String, platform String, updated_at ` + tsType + `,
+		ver UInt64, deleted Bool DEFAULT false,
+		INDEX ix_token token TYPE bloom_filter GRANULARITY 1)
+	ENGINE = ReplacingMergeTree(ver) ORDER BY (user_id, token) TTL toDateTime(updated_at) + INTERVAL 270 DAY`},
 	// Давтах сануулга (reviews.go): (суралцагч, хичээл, үе шат) нэг л удаа.
 	{"review_reminders", `(user_id String, lesson_id String, stage Int32, course_id String, sent_at ` + tsType + `, ver UInt64)
 	ENGINE = ReplacingMergeTree(ver) ORDER BY (user_id, lesson_id, stage) TTL toDateTime(sent_at) + INTERVAL 120 DAY`},

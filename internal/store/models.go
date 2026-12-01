@@ -678,6 +678,7 @@ type Store interface {
 	NotificationProof
 	JournalMetaStore
 	ChatHideStore
+	PushDeviceStore
 	CloudStore
 	ReviewStore
 	PeerRatingStore

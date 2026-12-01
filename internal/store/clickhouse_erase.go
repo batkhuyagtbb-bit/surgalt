@@ -22,6 +22,7 @@ var eraseByUser = []struct{ table, col string }{
 	{"peer_ratings", "rater_id"},       // бүлэг чатад ангийн найздаа өгсөн үнэлгээ
 	{"peer_ratings", "ratee_id"},       // ангийн найзуудаас авсан үнэлгээ
 	{"payout_accounts", "teacher_id"},  // дансны мэдээлэл (татах хүсэлтүүд санхүүгийн баримт тул үлдэнэ)
+	{"push_devices", "user_id"},        // гар утасны push токенууд
 }
 
 func (c *ClickHouse) DeleteUserData(ctx context.Context, uid string) error {
