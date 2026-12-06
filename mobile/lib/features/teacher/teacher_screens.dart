@@ -264,9 +264,31 @@ class _JournalTable extends StatelessWidget {
       headCell('Идэвх', statW),
       for (var i = 0; i < lessons.length; i++) headCell('${i + 1}', cellW, tip: lessons[i].title),
     ]);
-    final rows = <Widget>[
-      for (final s in j.students)
-        Row(children: [
+    // Бүлэг: «Дээд / Бүлэг» нэртэй бол эхний хэсэг нь дээд бүлэг (вэбийн журналтай адил). Бүлэггүй нь хамгийн сүүлд.
+    // Бүлэг үүсгэх, суралцагч зөөх нь вэбийн журналд (дээрх «Вэбээр нээх» товч).
+    final grouped = j.students.any((s) => s.group.isNotEmpty);
+    final order = [for (var i = 0; i < j.students.length; i++) i];
+    if (grouped) {
+      int rank(JournalStudent s) => s.group.isEmpty ? 2 : (s.group.contains(' / ') ? 0 : 1);
+      order.sort((a, b) {
+        final x = j.students[a], y = j.students[b];
+        final r = rank(x).compareTo(rank(y));
+        if (r != 0) return r;
+        final g = x.group.toLowerCase().compareTo(y.group.toLowerCase());
+        return g != 0 ? g : a.compareTo(b);
+      });
+    }
+    final tableW = nameW + statW * 3 + cellW * lessons.length;
+    Widget band(String text, {bool parent = false}) => Container(
+          width: tableW,
+          height: 30,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          color: parent ? cs.primary : cs.primary.withValues(alpha: .12),
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: parent ? cs.onPrimary : cs.primary)),
+        );
+    Widget studentRow(JournalStudent s) => Row(children: [
           cell(
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -282,8 +304,25 @@ class _JournalTable extends StatelessWidget {
           cell(Text(s.avg.toStringAsFixed(s.avg % 1 == 0 ? 0 : 1)), statW),
           cell(Text(fmtDuration(s.active), style: const TextStyle(fontSize: 11)), statW),
           for (final l in lessons) cell(_cellView(context, j.cells[s.userId]?[l.id]), cellW),
-        ]),
-    ];
+        ]);
+    final rows = <Widget>[];
+    String? prevG, prevP;
+    for (final i in order) {
+      final s = j.students[i];
+      final key = s.group.toLowerCase();
+      if (grouped && key != prevG) {
+        prevG = key;
+        final at = s.group.indexOf(' / ');
+        final parent = at > 0 ? s.group.substring(0, at) : '';
+        if (parent.toLowerCase() != prevP) {
+          prevP = parent.toLowerCase();
+          if (parent.isNotEmpty) rows.add(band(parent, parent: true));
+        }
+        final n = j.students.where((x) => x.group.toLowerCase() == key).length;
+        rows.add(band('${s.group.isEmpty ? 'Бүлэггүй' : (at > 0 ? s.group.substring(at + 3) : s.group)} · $n'));
+      }
+      rows.add(studentRow(s));
+    }
     return Scrollbar(
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),

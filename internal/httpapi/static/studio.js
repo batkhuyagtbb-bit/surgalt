@@ -2296,7 +2296,7 @@ async function courseEditor(id) {
     const isOn = (name) => !v.archived && !!v.group && jrLow(v.group) === jrLow(name);
     const acts = (name) => `<button type="button" class="jr-chip-act" data-jr-grename title="Нэр солих" aria-label="«${esc(name)}» бүлгийн нэр солих">${ico("edit", 14)}<span>Нэр солих</span></button><button type="button" class="jr-chip-act" data-jr-gparent title="Дээд бүлэгт оруулах / гаргах" aria-label="«${esc(name)}» бүлгийг дээд бүлэгт оруулах">${ico("users", 14)}<span>Дээд бүлэг</span></button><button type="button" class="jr-chip-act" data-jr-gdel title="Бүлгийг тараах" aria-label="«${esc(name)}» бүлгийг тараах">${ico("x", 14)}<span>Бүлгийг тараах</span></button>`;
     const list = gs.filter((g) => !curP || jrInParent(g.name, curP)).map((g) => isOn(g.name) ? `<span class="jr-chip-on">${chip("g", esc(short(g.name)), g.count, true, g.name)}${acts(g.name)}</span>` : chip("g", esc(short(g.name)), g.count, false, g.name));
-    const prow = gs.length ? `<div class="jr-parents"><span class="muted small">Дээд бүлэг:</span>${ps.map((p) => { const on = !!curP && jrLow(curP) === jrLow(p.name), b = `<button type="button" class="jr-chip jr-chip-p${on ? " has" : ""}" data-jr-chip="p" data-jr-p="${esc(p.name)}" aria-pressed="${on && !v.group}" title="Бүлгийг энд чирж оруулна">${esc(p.name)} <span>(${p.count})</span></button>`; return on ? `<span class="jr-chip-on">${b}<button type="button" class="jr-chip-act" data-jr-prename title="Дээд бүлгийн нэр солих / тараах" aria-label="«${esc(p.name)}» дээд бүлгийн нэр солих">${ico("edit", 14)}<span>Нэр солих</span></button></span>` : b; }).join("")}<button type="button" class="jr-chip jr-chip-new" data-jr-padd title="Бүлгийн товчийг энд чирж шинэ дээд бүлэг үүсгэнэ">+ Дээд бүлэг</button><span class="muted small">Суралцагчийг нэрээр нь бүлэг рүү, бүлгийг дээд бүлэг рүү чирж зөөнө.</span></div>` : "";
+    const prow = gs.length ? `<div class="jr-parents"><span class="muted small">Дээд бүлэг:</span>${ps.map((p) => { const on = !!curP && jrLow(curP) === jrLow(p.name), b = `<button type="button" class="jr-chip jr-chip-p${on ? " has" : ""}" data-jr-chip="p" data-jr-p="${esc(p.name)}" aria-pressed="${on && !v.group}" title="Бүлгийг энд чирж оруулна">${esc(p.name)} <span>(${p.count})</span></button>`; return on ? `<span class="jr-chip-on">${b}<button type="button" class="jr-chip-act" data-jr-prename title="Дээд бүлгийн нэр солих / тараах" aria-label="«${esc(p.name)}» дээд бүлгийн нэр солих">${ico("edit", 14)}<span>Нэр солих</span></button></span>` : b; }).join("")}<button type="button" class="jr-chip jr-chip-new" data-jr-padd title="Бүлгийн товчийг энд чирж шинэ дээд бүлэг үүсгэнэ">+ Дээд бүлэг</button><span class="muted small">Суралцагчийг нэрээр нь бүлэг рүү, бүлгийг дээд бүлэг рүү чирж зөөнө (утсан дээр удаан дарж байгаад чирнэ).</span></div>` : "";
     if (v.group && !v.archived && !gs.some((g) => isOn(g.name))) list.push(`<span class="jr-chip-on">${chip("g", esc(v.group), 0, true, v.group)}</span>`); // сүүлчийн суралцагч нь гарсан бүлэг
     return `<div class="jr-chips" role="group" aria-label="Бүлгээр шүүх">${prow}${chip("all", "Бүгд", gs.reduce((n, g) => n + g.count, 0) + jrCnt.ungrouped, !v.archived && !v.group && !v.none)}${list.join("")}${gs.length ? chip("none", "Бүлэггүй", jrCnt.ungrouped, !v.archived && v.none) : ""}${jrCnt.archived || v.archived ? chip("arc", `${ico("files", 14)}Архив`, jrCnt.archived, v.archived) : ""}${gs.length ? "" : hint}</div>`;
   };
@@ -2568,6 +2568,29 @@ async function courseEditor(id) {
   const onDragEnd = () => { if (!jrDrag) return; jrDragClear(); $("#journal")?.classList.remove("jr-drag-s", "jr-drag-g"); jrDrag = null; };
   const onDrop = (e) => {
     const d = jrDropAt(e.target), drag = jrDrag; onDragEnd(); if (!d || !drag) return; e.preventDefault();
+    jrDropDo(drag, d);
+  };
+  // Хуруугаар (утас, таблет): нэр эсвэл бүлэг дээр удаан дарж байгаад чирнэ (богино хөдөлгөөн бол гүйлгэлт хэвээр).
+  let jrTouch = null;
+  const jrTouchEnd = () => { clearTimeout(jrTouch?.t); if (jrTouch?.on) onDragEnd(); jrTouch = null; };
+  const onTouchStart = (e) => {
+    jrTouchEnd(); const t = e.target; if (e.touches.length !== 1 || !t.closest?.("#journal") || jrEd) return;
+    const th = t.closest("th[data-jr-student]"), g = t.closest("[data-jr-dragg], .jr-chip[data-jr-g]"); if (!th && !g) return;
+    const drag = th ? { uid: th.closest("tr").dataset.uid } : { group: g.dataset.jrDragg || g.dataset.jrG }, p = e.touches[0];
+    jrTouch = { x: p.clientX, y: p.clientY, on: false, t: setTimeout(() => { if (!jrTouch) return; jrTouch.on = true; jrDrag = drag; $("#journal")?.classList.add(drag.uid ? "jr-drag-s" : "jr-drag-g"); navigator.vibrate?.(15); toast(drag.uid ? "Бүлгийн мөр эсвэл товч руу чирнэ үү" : "Дээд бүлгийн товч руу чирнэ үү"); }, 380) };
+  };
+  const onTouchMove = (e) => {
+    if (!jrTouch) return; const p = e.touches[0];
+    if (!jrTouch.on) { if (Math.hypot(p.clientX - jrTouch.x, p.clientY - jrTouch.y) > 10) jrTouchEnd(); return; }
+    e.preventDefault(); jrTouch.x = p.clientX; jrTouch.y = p.clientY;
+    const d = jrDropAt(document.elementFromPoint(p.clientX, p.clientY)); jrDragClear(); d?.el.classList.add("jr-over");
+  };
+  const onTouchUp = (e) => {
+    if (!jrTouch?.on) return jrTouchEnd();
+    const d = jrDropAt(document.elementFromPoint(jrTouch.x, jrTouch.y)), drag = jrDrag; jrTouchEnd(); e.preventDefault();
+    if (d && drag) jrDropDo(drag, d);
+  };
+  const jrDropDo = (drag, d) => {
     if (!drag.uid) return jrGroupParent(drag.group, d.parent);
     const s = jrFind(drag.uid); if (!s || jrLow(s.group) === jrLow(d.group)) return;
     jrSave(drag.uid, { group: d.group }).then(() => toast(d.group ? `${s.name} → «${jrSplit(d.group)[1]}» бүлэг ✓` : `${s.name} бүлгээс гарлаа`)).catch((x) => toast(x.message, true));
@@ -3105,8 +3128,8 @@ async function courseEditor(id) {
     } catch (err) { if (errBox) errBox.textContent = err.message; toast(err.message, true); }
   };
   const onEdInput = (e) => { const pe = e.target.closest?.(".post-editor"); if (pe) pe.dataset.dirty = "1"; }; // хадгалаагүй өөрчлөлт
-  const evs = [["click", onClick], ["dblclick", onJrDblClick], ["change", onChange], ["submit", onSubmit], ["pointerdown", onPointerDown], ["keydown", onKeyDown], ["focusout", onFocusOut], ["input", onEdInput], ["dragstart", onDragStart], ["dragover", onDragOver], ["drop", onDrop], ["dragend", onDragEnd]];
-  evs.forEach(([n, f]) => main.addEventListener(n, f));
+  const evs = [["click", onClick], ["dblclick", onJrDblClick], ["change", onChange], ["submit", onSubmit], ["pointerdown", onPointerDown], ["keydown", onKeyDown], ["focusout", onFocusOut], ["input", onEdInput], ["dragstart", onDragStart], ["dragover", onDragOver], ["drop", onDrop], ["dragend", onDragEnd], ["touchstart", onTouchStart], ["touchmove", onTouchMove], ["touchend", onTouchUp], ["touchcancel", jrTouchEnd]];
+  evs.forEach(([n, f]) => main.addEventListener(n, f, n === "touchmove" ? { passive: false } : n === "touchstart" ? { passive: true } : undefined));
   cleanup = () => { evs.forEach(([n, f]) => main.removeEventListener(n, f)); onPointerUp(); };
   render();
 }
