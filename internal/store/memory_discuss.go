@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -39,7 +40,12 @@ func (m *Memory) Comments(_ context.Context, lessonID string, limit int) ([]Comm
 			out = append(out, *c)
 		}
 	}
-	slices.SortFunc(out, func(a, b Comment) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	slices.SortStableFunc(out, func(a, b Comment) int { // ижил мөчид бичигдсэн бол ID-гаар (үүссэн дарааллаар)
+		if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}

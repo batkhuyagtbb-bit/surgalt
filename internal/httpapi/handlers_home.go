@@ -630,10 +630,17 @@ func (s *Server) handleMyStudents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Ярианы жагсаалтыг суралцагчдын жагсаалттай зэрэг уншина (withConvs-д дахин асуухгүй).
+	convCh := make(chan []store.Conversation, 1)
+	go func() {
+		convs, _ := s.store.TeacherConversations(r.Context(), c.UID, 500)
+		convCh <- convs
+	}()
 	ro, err := s.teacherRoster(r.Context(), c.UID)
 	if s.storeErr(w, r, err) {
 		return
 	}
+	convs := <-convCh
 	p := parseListPage(r, studentsLimit)
 	rows := make([]StudentRow, 0, len(ro.rows))
 	for _, row := range ro.rows {
@@ -642,7 +649,7 @@ func (s *Server) handleMyStudents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.URL.Query().Get("sort") == "rail" {
-		rows = s.withConvs(r.Context(), c.UID, rows)
+		rows = joinConvs(rows, convs)
 		has := map[string]bool{}
 		for _, row := range rows {
 			if row.ConvID != "" {
@@ -652,7 +659,7 @@ func (s *Server) handleMyStudents(w http.ResponseWriter, r *http.Request) {
 		s.sortForRail(rows, has)
 		rows = cut(w, p, rows)
 	} else {
-		rows = s.withConvs(r.Context(), c.UID, cut(w, p, rows))
+		rows = joinConvs(cut(w, p, rows), convs)
 	}
 	for _, row := range rows {
 		s.seen.book.addStudents(c.UID, row.User.ID)

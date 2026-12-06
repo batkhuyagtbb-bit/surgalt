@@ -9,6 +9,8 @@ import (
 
 	"surgalt/internal/chat"
 	"surgalt/internal/store"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // ---- Багшийн суралцагчдын жагсаалт (roster) ----
@@ -42,20 +44,36 @@ func (s *Server) buildRoster(ctx context.Context, teacherID string, courses []st
 	rows := map[string]*StudentRow{}
 	var order []string
 	byCourse := map[string][]string{}
-	for _, c := range courses {
-		students, err := s.store.CourseStudents(ctx, c.ID)
-		if err != nil {
-			return nil, err
-		}
-		if len(students) == 0 {
-			continue
-		}
-		titles := map[string]string{}
-		if ls, err := s.store.LessonsByCourse(ctx, c.ID); err == nil {
-			for _, l := range ls {
-				titles[l.ID] = l.Title
+	// Сургалт бүрийн суралцагч, хичээлийн нэрийг зэрэг уншина (өмнө нь дараалан — сургалт бүрт 2 асуулга хүлээдэг байв);
+	// нэгтгэхдээ сургалтын дарааллыг хэвээр хадгална.
+	type courseData struct {
+		students []store.CourseStudent
+		titles   map[string]string
+	}
+	loaded := make([]courseData, len(courses))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(8)
+	for i := range courses {
+		g.Go(func() error {
+			students, err := s.store.CourseStudents(gctx, courses[i].ID)
+			if err != nil || len(students) == 0 {
+				return err
 			}
-		}
+			titles := map[string]string{}
+			if ls, err := s.store.LessonsByCourse(gctx, courses[i].ID); err == nil {
+				for _, l := range ls {
+					titles[l.ID] = l.Title
+				}
+			}
+			loaded[i] = courseData{students, titles}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	for i, c := range courses {
+		students, titles := loaded[i].students, loaded[i].titles
 		for _, st := range students {
 			if st.UserID == teacherID {
 				continue
@@ -158,7 +176,15 @@ func (s *Server) online(uid string) bool { return s.hub.Online(chat.TeacherKey(u
 // withConvs — багшийн өмнөх яриаг мөр бүрт холбоно ("Чат" дарахад шууд тэр яриа нээгдэнэ).
 func (s *Server) withConvs(ctx context.Context, teacherID string, rows []StudentRow) []StudentRow {
 	convs, err := s.store.TeacherConversations(ctx, teacherID, 500)
-	if err != nil || len(convs) == 0 {
+	if err != nil {
+		return rows
+	}
+	return joinConvs(rows, convs)
+}
+
+// joinConvs — мөрүүдэд тухайн суралцагчтай хувийн ярианы ID-г онооно (convs: багшийн ярианууд, шинээс хуучин).
+func joinConvs(rows []StudentRow, convs []store.Conversation) []StudentRow {
+	if len(convs) == 0 {
 		return rows
 	}
 	conv := map[string]string{}

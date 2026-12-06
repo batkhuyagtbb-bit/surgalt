@@ -34,6 +34,7 @@ type Config struct {
 	DevPayments   bool // true бол /api/orders/{id}/dev-pay-ээр төлбөрийг дуурайна (демо)
 	TrustProxy    bool // X-Real-IP / X-Forwarded-Proto-г итгэх эсэх (nginx ард)
 	LogRequests   bool
+	LoadFile      string // ачааллын хяналтын бүртгэлийг хадгалах файл (хоосон бол зөвхөн санах ойд; loadmon.go)
 	RateLimitRPS  float64 // IP тус бүрт; 0 бол хязгааргүй
 	RateBurst     float64
 	StorageFreeMB int64         // багш бүрт үнэгүй багтаамж
@@ -115,6 +116,7 @@ type Server struct {
 	imgs         imgSearch          // зураг хайлтын кэш, орчуулга (board_images.go)
 	hits         hitBuf             // сайтын хандалтын түр сан (admin.go)
 	adm          adminCache         // хянагчийн самбарын агшин зураг
+	load         *loadMon           // ачааллын хяналт (loadmon.go)
 	sys          sysCache           // хянагчийн «Систем»: файлын сангийн хэмжээ (60 сек кэш)
 	started      time.Time          // сервер асаасан мөч
 	profiles     *cache.Cache[*Rendered[PublicProfile]]
@@ -209,6 +211,7 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 	}
 	s.notif = newNotifier()
 	s.started = time.Now()
+	s.load = newLoadMon(cfg.LoadFile)
 	s.search = &searchIndex{}
 	s.Publish, s.PublishNotif = hub.Deliver, hub.Notify
 	s.maint.cur.Store(newMaintGen())
@@ -262,6 +265,8 @@ func (s *Server) Background(ctx context.Context) {
 	go s.payoutLoop(ctx)
 	go s.planLoop(ctx)
 	go s.reviewLoop(ctx)
+	go s.loadLoop(ctx)
+	go s.warmUp(ctx)
 }
 
 func (s *Server) Handler() http.Handler {
@@ -527,6 +532,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/transactions", s.handleAdminTransactions)
 	mux.HandleFunc("GET /api/admin/finance", s.handleAdminFinance)
 	mux.HandleFunc("GET /api/admin/system", s.handleAdminSystem)
+	mux.HandleFunc("GET /api/admin/load", s.handleAdminLoad)
+	mux.HandleFunc("POST /api/admin/load/reset", s.handleAdminLoadReset)
 	// Өгөгдлийн сангийн нөөц хувилбар (backup.go)
 	mux.HandleFunc("GET /api/admin/backups", s.handleAdminBackups)
 	mux.HandleFunc("POST /api/admin/backups", s.handleAdminCreateBackup)
@@ -574,7 +581,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /embed-frame", s.pageEmbedFrame)
 	mux.HandleFunc("POST /api/csp-report", s.handleCSPReport)
 
-	return s.learnMW(s.recoverMW(s.logMW(s.limitMW(s.maintMW(s.cspMW(compressMW(s.notFoundMW(mux))))))))
+	return s.learnMW(s.loadMW(mux, s.recoverMW(s.logMW(s.limitMW(s.maintMW(s.cspMW(compressMW(s.notFoundMW(mux)))))))))
 }
 
 // ---- middleware ----

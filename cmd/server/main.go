@@ -286,6 +286,7 @@ func run(log *slog.Logger) error {
 		DevPayments:   envBool("DEV_PAYMENTS"),
 		TrustProxy:    envBool("TRUST_PROXY"),
 		LogRequests:   envBool("LOG_REQUESTS"),
+		LoadFile:      env("LOAD_FILE", "logs/loadmon.json"),
 		RateLimitRPS:  envFloat("RATE_LIMIT_RPS", 30),
 		RateBurst:     envFloat("RATE_BURST", 60),
 		StorageFreeMB: envInt("STORAGE_FREE_MB", 100),

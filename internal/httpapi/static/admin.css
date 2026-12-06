@@ -332,3 +332,20 @@ html.adm-noscroll{overflow:hidden}
 .bk-diff p{margin:0}
 .bk-diff summary{cursor:pointer;font-size:.84rem;font-weight:700}
 .bk-loss{margin:6px 0 0;padding-left:18px;display:grid;gap:4px;max-height:240px;overflow:auto;font-size:.82rem;overflow-wrap:anywhere}
+
+/* ---------- Ачаалал (серверийн ачааллын хяналт) ---------- */
+.ld-since{margin-left:8px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted);opacity:.8}
+.ld-peaks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.ld-peak{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border:1px solid #f1d9a8;border-radius:14px;background:#fffaf0;min-width:0}
+.ld-peak span{font-size:.78rem;font-weight:700;color:var(--muted)}
+.ld-peak b{font-size:1.35rem;line-height:1.2;font-variant-numeric:tabular-nums}
+.ld-peak small{color:var(--muted);font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ld-chart svg{display:block;width:100%;height:120px}
+.ld-chart .ld-line{fill:none;stroke:#2f56d6;stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.ld-chart .ld-area{fill:#2f56d6;opacity:.1}
+.ld-chart .ld-dot{fill:#e11d48}
+.ld-chart.ld-teal .ld-line{stroke:#14a38b}.ld-chart.ld-teal .ld-area{fill:#14a38b}
+.ld-chart.ld-coral .ld-line{stroke:#e2603b}.ld-chart.ld-coral .ld-area{fill:#e2603b}
+.ld-chart.ld-violet .ld-line{stroke:#7c4ddb}.ld-chart.ld-violet .ld-area{fill:#7c4ddb}
+.ld-axis{display:flex;justify-content:space-between;margin-top:4px;color:var(--muted);font-size:.72rem;font-variant-numeric:tabular-nums}
+.ld-bad{color:#e11d48}

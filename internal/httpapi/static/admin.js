@@ -856,6 +856,95 @@ function uploadBackup(file, onProgress) {
   });
 }
 
+/* ---------- Ачаалал ---------- */
+// Серверийн ачааллын хяналт: одоогийн төлөв, хамгийн их ачаалал (оргил) хэзээ ямар байсан, сүүлийн 24 цагийн график,
+// хамгийн их цаг зарцуулдаг ба хамгийн удаан замууд. 5 секунд тутам шинэчлэгдэнэ.
+const msFmt = (ms) => { ms = +ms || 0; return ms >= 1000 ? (ms / 1000).toFixed(ms >= 10000 ? 0 : 1) + " сек" : ms >= 10 ? Math.round(ms) + " мс" : ms.toFixed(1) + " мс"; };
+const p1 = (v) => (+v || 0).toFixed(1);
+const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+// Шугаман график (SVG): pts = [[x(unix сек), y], …]; оргил цэгийг тэмдэглэнэ.
+function lineChart(title, pts, fmt, tone = "brand", sub = "") {
+  if (pts.length < 2) return `<section class="adm-card ld-chart"><header><h3>${esc(title)}</h3></header>${empty("Өгөгдөл цуглуулж байна…")}</section>`;
+  const W = 600, H = 120, x0 = pts[0][0], x1 = pts[pts.length - 1][0], max = Math.max(...pts.map((p) => p[1]), 1e-9);
+  const X = (x) => ((x - x0) / Math.max(1, x1 - x0)) * W, Y = (y) => H - 4 - (Math.max(0, y) / max) * (H - 12);
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  const top = pts.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return `<section class="adm-card ld-chart ld-${tone}"><header><h3>${esc(title)}</h3><span class="muted small">оргил <b>${fmt(top[1])}</b> · ${hm(top[0] * 1000)}${sub ? " · " + sub : ""}</span></header>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(title)}"><path class="ld-area" d="${d}L${W},${H}L0,${H}Z"/><path class="ld-line" d="${d}"/><circle class="ld-dot" cx="${X(top[0]).toFixed(1)}" cy="${Y(top[1]).toFixed(1)}" r="3.5"/></svg>
+    <div class="ld-axis"><span>${hm(x0 * 1000)}</span><span>${hm(((x0 + x1) / 2) * 1000)}</span><span>${hm(x1 * 1000)}</span></div></section>`;
+}
+VIEWS.load = {
+  title: "Ачаалал", sub: "Серверийн одоогийн ба хамгийн их ачаалал, удаан замууд — 5 секунд тутам шинэчлэгдэнэ",
+  hours: 1, timer: 0,
+  async render(tools, el, live) {
+    const self = VIEWS.load;
+    clearTimeout(self.timer);
+    tools.innerHTML = seg("hours", [[1, "1 цаг"], [6, "6 цаг"], [24, "24 цаг"]], self.hours) + `<button type="button" class="btn btn-ghost btn-sm" data-ld-reset title="Бүртгэлийг цэвэрлэж шинээр эхлүүлэх (оновчлолын өмнө/дараа харьцуулахад)">${ic("refresh", 16)} Цэвэрлэх</button>`;
+    tools.onclick = async (e) => {
+      const b = e.target.closest("[data-seg=hours] button"); if (b) { self.hours = +b.dataset.val; route(); return; }
+      if (e.target.closest("[data-ld-reset]") && confirm("Ачааллын бүртгэл (оргил, замуудын хугацаа, график)-ийг цэвэрлэх үү?")) {
+        try { await api("/api/admin/load/reset", { method: "POST" }); toast("Цэвэрлэлээ ✓"); route(); } catch (x) { toast(x.message, true); }
+      }
+    };
+    const draw = (d) => {
+      const N = d.now || {}, P = d.peaks || {}, cut = Date.now() / 1000 - self.hours * 3600;
+      const M = (d.minutes || []).filter((m) => m.t >= cut);
+      const pk = (k, fmt, note) => { const p = P[k]; return p ? `<b>${fmt(p.value)}</b><small>${dt(p.at)}${note && p.note ? " · " + esc(p.note) : ""}</small>` : `<b>—</b><small>бүртгэгдээгүй</small>`; };
+      const hot = (v, warn) => (v >= warn ? "warn" : "");
+      const routes = (d.routes || []).filter((r) => r.count > 0);
+      const totalUs = routes.reduce((a, r) => a + r.total_us, 0) || 1;
+      const slowest = routes.filter((r) => r.avg_ms > 0 && r.count >= 3).sort((a, b) => b.avg_ms - a.avg_ms).slice(0, 12);
+      const row = (r) => `<tr><td><code>${esc(r.route)}</code></td><td class="n">${num(r.count)}</td><td class="n"><b>${r.avg_ms ? msFmt(r.avg_ms) : "—"}</b></td><td class="n">${r.max_ms ? msFmt(r.max_ms) : "—"}</td><td class="n">${r.total_us ? p1((r.total_us / totalUs) * 100) + "%" : "—"}</td><td class="n">${r.err ? `<b class="ld-bad">${num(r.err)}</b>` : "0"}</td></tr>`;
+      const thead = `<thead><tr><th>Зам</th><th>Хүсэлт</th><th>Дундаж</th><th>Хамгийн удаан</th><th>Нийт цагийн хувь</th><th>Алдаа (5xx)</th></tr></thead>`;
+      el.innerHTML = `
+      <h2 class="adm-h">Одоо</h2>
+      <section class="kp-grid small">
+        ${kpi("Серверийн CPU", N.sys >= 0 ? p1(N.sys) + "%" : "—", `${num(N.cores)} цөм · бүх программ нийлээд ${N.sys >= 0 ? useBar(N.sys, 100) : ""}`, hot(N.sys, 85))}
+        ${kpi("Surgalt-ын CPU", p1(N.cpu) + "%", `серверийн нийт хүчин чадлаас ${useBar(N.cpu, 100)}`, hot(N.cpu, 70))}
+        ${kpi("Хүсэлт / секунд", p1(N.rps), `зэрэг боловсруулж буй: ${num(N.conc)}`)}
+        ${kpi("Санах ой", bytes(N.mem), `идэвхтэй ${bytes(N.heap)}`)}
+        ${kpi("Шууд холболт", num(N.ws), `WebSocket · ${num(N.goroutines)} goroutine`)}
+      </section>
+
+      <h2 class="adm-h">Хамгийн их ачаалал <span class="ld-since">${dt(d.since)}-с хойш</span></h2>
+      <section class="ld-peaks">
+        <div class="ld-peak"><span>Серверийн CPU</span>${pk("sys", (v) => p1(v) + "%")}</div>
+        <div class="ld-peak"><span>Surgalt-ын CPU</span>${pk("cpu", (v) => p1(v) + "%")}</div>
+        <div class="ld-peak"><span>Нэг минутын хүсэлт</span>${pk("rpm", num)}</div>
+        <div class="ld-peak"><span>Хүсэлт / секунд</span>${pk("rps", p1)}</div>
+        <div class="ld-peak"><span>Зэрэг хүсэлт</span>${pk("conc", num)}</div>
+        <div class="ld-peak"><span>Шууд холболт</span>${pk("ws", num)}</div>
+        <div class="ld-peak"><span>Санах ой</span>${pk("mem", bytes)}</div>
+        <div class="ld-peak"><span>Хамгийн удаан хүсэлт</span>${pk("slow", msFmt, true)}</div>
+      </section>
+
+      <h2 class="adm-h">Сүүлийн ${self.hours} цаг</h2>
+      <div class="adm-grid2">
+        ${lineChart("Хүсэлт / минут", M.map((m) => [m.t, m.req]), num)}
+        ${lineChart("Дундаж хариу өгөх хугацаа", M.map((m) => [m.t, m.timed ? m.dur_us / m.timed / 1000 : 0]), msFmt, "teal")}
+        ${lineChart("Серверийн CPU (%)", M.map((m) => [m.t, Math.max(0, m.sys)]), (v) => p1(v) + "%", "coral", "бүх программ")}
+        ${lineChart("Surgalt-ын CPU (%)", M.map((m) => [m.t, m.cpu]), (v) => p1(v) + "%", "violet")}
+      </div>
+
+      <h2 class="adm-h">Хамгийн их цаг зарцуулдаг замууд</h2>
+      <p class="muted small" style="margin:-4px 0 12px">Серверийн нийт боловсруулах цагийн хамгийн их хувийг эзэлдэг хүсэлтүүд — эдгээрийг хурдлуулбал ачаалал хамгийн их буурна. Файл, видео, зураг татах зам хугацааны тооцоонд ороогүй.</p>
+      ${routes.length ? `<div class="adm-table-wrap"><table class="adm-table">${thead}<tbody>${routes.slice(0, 15).map(row).join("")}</tbody></table></div>` : empty("Хүсэлт бүртгэгдээгүй байна")}
+
+      <h2 class="adm-h">Дунджаар хамгийн удаан замууд</h2>
+      ${slowest.length ? `<div class="adm-table-wrap"><table class="adm-table">${thead}<tbody>${slowest.map(row).join("")}</tbody></table></div>` : empty("Хангалттай өгөгдөл алга (зам бүрт дор хаяж 3 хүсэлт)")}
+
+      <h2 class="adm-h">Удаан хүсэлтүүд <span class="ld-since">${num(d.slow_ms)} мс-ээс удаан, сүүлийн ${num((d.slow || []).length)}</span></h2>
+      ${(d.slow || []).length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Хэзээ</th><th>Зам</th><th>Хугацаа</th><th>Код</th></tr></thead><tbody>${d.slow.slice().reverse().map((s) => `<tr><td>${dt(s.at)}</td><td><code>${esc(s.route)}</code></td><td class="n"><b>${msFmt(s.ms)}</b></td><td class="n">${s.status}</td></tr>`).join("")}</tbody></table></div>` : empty("Удаан хүсэлт бүртгэгдээгүй ✓")}`;
+    };
+    const tick = async () => {
+      if (!live()) return;
+      try { const d = await api("/api/admin/load"); if (!live()) return; draw(d); } catch (x) { if (live() && !el.querySelector(".ld-peaks")) el.innerHTML = empty(x.message); }
+      if (live()) self.timer = setTimeout(tick, document.hidden ? 15000 : 5000);
+    };
+    await tick();
+  },
+};
+
 /* ---------- Систем ---------- */
 const uptime = (sec) => { sec = +sec || 0; const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60); return d ? `${d} өдөр ${h} цаг` : h ? `${h} цаг ${m} мин` : `${m} мин`; };
 const useBar = (used, total) => total ? `<span class="use" title="${pct(used, total)}% ашиглагдсан"><i style="width:${Math.min(100, pct(used, total))}%"></i></span>` : "";
