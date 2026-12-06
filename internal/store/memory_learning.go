@@ -30,6 +30,7 @@ func cloneSub(s *Submission) Submission {
 		c.Score = &v
 	}
 	c.Rubric = maps.Clone(s.Rubric)
+	c.Peers = append([]PeerReview(nil), s.Peers...)
 	return c
 }
 
@@ -70,6 +71,29 @@ func (m *Memory) Submissions(_ context.Context, lessonID string) ([]Submission, 
 	}
 	slices.SortFunc(out, func(a, b Submission) int { return b.SubmittedAt.Compare(a.SubmittedAt) })
 	return out, nil
+}
+
+func (m *Memory) AddPeerReview(_ context.Context, lessonID, authorID string, rv PeerReview) error {
+	l := &m.learn
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s, ok := l.subs[authorID+":"+lessonID]
+	if !ok {
+		return ErrNotFound
+	}
+	s.Peers = upsertPeer(s.Peers, rv)
+	return nil
+}
+
+// upsertPeer — үнэлэгчийн өмнөх үнэлгээг сольж, эс бөгөөс нэмнэ.
+func upsertPeer(ps []PeerReview, rv PeerReview) []PeerReview {
+	out := make([]PeerReview, 0, len(ps)+1)
+	for _, p := range ps {
+		if p.ReviewerID != rv.ReviewerID {
+			out = append(out, p)
+		}
+	}
+	return append(out, rv)
 }
 
 func (m *Memory) GradeSubmission(_ context.Context, lessonID, userID string, score int, feedback string, rubric map[string]int) error {

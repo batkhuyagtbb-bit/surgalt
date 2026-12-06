@@ -381,6 +381,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/courses/{id}/lessons/{lid}/submit", s.handleSubmit)
 	mux.HandleFunc("GET /api/courses/{id}/lessons/{lid}/submissions", s.handleSubmissions)
 	mux.HandleFunc("PUT /api/courses/{id}/lessons/{lid}/submissions/{uid}", s.handleGrade)
+	// Даалгаврыг бие биенээр үнэлүүлэх (peer_review.go): хариугаа илгээсэн суралцагч ангийн найзынхаа хариуг нэргүй үнэлнэ.
+	mux.HandleFunc("GET /api/courses/{id}/lessons/{lid}/peer-review", s.handlePeerReviews)
+	mux.HandleFunc("POST /api/courses/{id}/lessons/{lid}/peer-review/{key}", s.handlePeerReview)
 	mux.HandleFunc("POST /api/courses/{id}/lessons/{lid}/late-pay", s.handleLatePay)
 	mux.HandleFunc("GET /api/courses/{id}/lessons/{lid}/exam", s.handleExamInfo)
 	mux.HandleFunc("POST /api/courses/{id}/lessons/{lid}/exam/start", s.handleExamStart)

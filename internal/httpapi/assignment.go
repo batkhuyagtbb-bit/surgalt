@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"slices"
@@ -123,6 +124,9 @@ func validateAssignment(a *store.Assignment) string {
 		return "үнэлэх аргаа сонгоно уу"
 	}
 	a.AllowFiles = false // хариу зөвхөн текст ба холбоосоор — файл илгээхгүй
+	if a.PeerN < 0 || a.PeerN > 3 {
+		return "бие биенээ үнэлэх хариуны тоо 0-3 хооронд байх ёстой"
+	}
 	if a.Words < 0 || a.Words > 5000 {
 		return "үгийн тооны баримжаа 0-5000 хооронд байх ёстой"
 	}
@@ -279,6 +283,13 @@ func (s *Server) subView(sub *store.Submission) map[string]any {
 	if len(sub.Rubric) > 0 {
 		out["rubric"] = sub.Rubric
 	}
+	if n := len(sub.Peers); n > 0 { // ангийн найзуудын үнэлгээ: тоо, дундаж (хэн өгснийг peerView зөвхөн багшид нэмнэ)
+		sum := 0
+		for _, p := range sub.Peers {
+			sum += p.Score
+		}
+		out["peer_n"], out["peer_avg"] = n, int(math.Round(float64(sum)/float64(n)))
+	}
 	return out
 }
 
@@ -298,7 +309,9 @@ func (s *Server) handleAssignmentInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"assignment": l.Assignment, "due": s.dueFor(r, c.UID, course, l)}
 	if sub, err := s.store.SubmissionFor(r.Context(), c.UID, l.ID); err == nil {
-		out["submission"] = s.subView(sub)
+		v := s.subView(sub)
+		v["peers"] = peerAnon(sub.Peers) // үнэлэгчийн нэргүй: оноо, сэтгэгдэл л
+		out["submission"] = v
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -478,6 +491,13 @@ func (s *Server) handleSubmissions(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, len(page))
 	for i := range page {
 		out[i] = s.subView(&page[i])
+		if len(page[i].Peers) > 0 { // багшид: хэн хэдэн оноо өгсөн
+			ps := make([]map[string]any, len(page[i].Peers))
+			for k, p := range page[i].Peers {
+				ps[k] = map[string]any{"reviewer_id": p.ReviewerID, "reviewer": s.displayName(r.Context(), p.ReviewerID, ""), "score": p.Score, "comment": p.Comment, "at": p.At}
+			}
+			out[i]["peers"] = ps
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"lesson": l.Title, "assignment": l.Assignment, "submissions": out, "total": total, "offset": offset})
 }

@@ -549,15 +549,18 @@ func (c *ClickHouse) AddBoxOpen(ctx context.Context, b *BoxOpen) error {
 
 // ---- даалгаврын хариу ----
 
-const subCols = `id, user_id, user_name, course_id, lesson_id, teacher_id, text, files, submitted_at, late, score, feedback, graded_at, links, rubric, tab_switches, html`
+const subCols = `id, user_id, user_name, course_id, lesson_id, teacher_id, text, files, submitted_at, late, score, feedback, graded_at, links, rubric, tab_switches, html, peers`
 
 func scanSub(r driver.Rows) (Submission, error) {
 	var s Submission
 	var score *int32
-	var rubric string
+	var rubric, peers string
 	var tabs int32
 	err := r.Scan(&s.ID, &s.UserID, &s.UserName, &s.CourseID, &s.LessonID, &s.TeacherID, &s.Text, &s.Files, &s.SubmittedAt, &s.Late, &score, &s.Feedback, &s.GradedAt, &s.Links, &rubric, &tabs, &s.HTML)
 	s.TabSwitches = int(tabs)
+	if peers != "" {
+		_ = json.Unmarshal([]byte(peers), &s.Peers)
+	}
 	if rubric != "" {
 		_ = json.Unmarshal([]byte(rubric), &s.Rubric)
 	}
@@ -592,9 +595,14 @@ func (c *ClickHouse) writeSub(ctx context.Context, s *Submission) error {
 		b, _ := json.Marshal(s.Rubric)
 		rubric = string(b)
 	}
+	peers := ""
+	if len(s.Peers) > 0 {
+		b, _ := json.Marshal(s.Peers)
+		peers = string(b)
+	}
 	return c.insert(ctx, "submissions", []string{"id", "user_id", "user_name", "course_id", "lesson_id", "teacher_id", "text", "files",
-		"submitted_at", "late", "score", "feedback", "graded_at", "ver", "links", "rubric", "tab_switches", "html"},
-		s.ID, s.UserID, s.UserName, s.CourseID, s.LessonID, s.TeacherID, s.Text, files, s.SubmittedAt.UTC(), s.Late, score, s.Feedback, nullTime(s.GradedAt), ver(), links, rubric, int32(s.TabSwitches), s.HTML)
+		"submitted_at", "late", "score", "feedback", "graded_at", "ver", "links", "rubric", "tab_switches", "html", "peers"},
+		s.ID, s.UserID, s.UserName, s.CourseID, s.LessonID, s.TeacherID, s.Text, files, s.SubmittedAt.UTC(), s.Late, score, s.Feedback, nullTime(s.GradedAt), ver(), links, rubric, int32(s.TabSwitches), s.HTML, peers)
 }
 
 func (c *ClickHouse) subsWhere(ctx context.Context, where string, args ...any) ([]Submission, error) {
@@ -636,6 +644,20 @@ func (c *ClickHouse) SubmissionFor(ctx context.Context, userID, lessonID string)
 
 func (c *ClickHouse) Submissions(ctx context.Context, lessonID string) ([]Submission, error) {
 	return c.subsWhere(ctx, "lesson_id = ?", lessonID)
+}
+
+func (c *ClickHouse) AddPeerReview(ctx context.Context, lessonID, authorID string, rv PeerReview) error {
+	unlock, err := c.lock(ctx, "sub:"+authorID+":"+lessonID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	cur, err := c.SubmissionFor(ctx, authorID, lessonID)
+	if err != nil {
+		return err
+	}
+	cur.Peers = upsertPeer(cur.Peers, rv)
+	return c.writeSub(ctx, cur)
 }
 
 func (c *ClickHouse) GradeSubmission(ctx context.Context, lessonID, userID string, score int, feedback string, rubric map[string]int) error {

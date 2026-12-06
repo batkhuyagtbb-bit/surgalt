@@ -1692,6 +1692,10 @@ html.reader-open{overflow:hidden}
 .rq-text.ok{border-color:var(--teal);background:var(--teal-soft)}.rq-text.bad{border-color:var(--coral);background:var(--coral-soft)}
 .rq-correct{margin:8px 0 0;color:var(--teal);font-weight:600}
 .rq-match{display:grid;gap:8px}
+.peer-rv{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.peer-rv h4{margin:0 0 8px}
+.peer-item{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line-2);border-radius:14px;background:var(--surface)}
+.peer-form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.peer-form label{display:grid;gap:4px;font-size:.85rem}.peer-form .grow{flex:1 1 240px}.peer-form input[type=number]{width:6.5em}.peer-form .form-error{flex:0 0 100%;margin:0}
+.sub-peers{margin-top:10px}.sub-peers summary{cursor:pointer}.sub-peers p{margin:6px 0 0}
 .rq-order{list-style:none;margin:0;padding:0;display:grid;gap:8px;counter-reset:ro}
 .rq-order li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface);font-weight:600}
 .rq-order li::before{counter-increment:ro;content:counter(ro) ".";color:var(--muted)}

@@ -387,6 +387,8 @@ type Assignment struct {
 	Words int `json:"words,omitempty"`
 	// Resubmit — дахин илгээхийг зөвшөөрөх; false бол хариуг нэг л удаа илгээнэ.
 	Resubmit bool `json:"resubmit"`
+	// PeerN — бие биенээ үнэлэх: хариугаа илгээсэн суралцагч бүр ангийн хэдэн найзынхаа хариуг үнэлэх (0 = үгүй, 1-3).
+	PeerN int `json:"peer_n,omitempty"`
 	// Grading — үнэлэх арга: "" = тоогоор (0..MaxScore), "rubric" = рубрикаар (шалгуур × түвшин).
 	Grading string  `json:"grading,omitempty"`
 	Rubric  *Rubric `json:"rubric,omitempty"`
@@ -477,6 +479,16 @@ type Submission struct {
 	GradedAt    *time.Time `json:"graded_at,omitempty"`
 	// Rubric — рубрикаар үнэлсэн бол шалгуур бүрээс сонгосон түвшин (шалгуурын ID → баганын индекс).
 	Rubric map[string]int `json:"rubric,omitempty"`
+	// Peers — ангийн найзуудын өгсөн үнэлгээ (бие биенээ үнэлэх даалгавар). Дахин илгээхэд цэвэрлэгдэнэ.
+	Peers []PeerReview `json:"peers,omitempty"`
+}
+
+// PeerReview — нэг суралцагчийн өөр суралцагчийн хариунд өгсөн үнэлгээ. Үнэлэгч нь зохиогчид хэзээ ч харагдахгүй.
+type PeerReview struct {
+	ReviewerID string    `json:"reviewer_id"`
+	Score      int       `json:"score"`
+	Comment    string    `json:"comment"`
+	At         time.Time `json:"at"`
 }
 
 // BlockTypes — зөвшөөрөгдсөн блокийн төрлүүд.

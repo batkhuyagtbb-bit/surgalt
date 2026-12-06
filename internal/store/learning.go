@@ -186,6 +186,8 @@ type LearningStore interface {
 	Submissions(ctx context.Context, lessonID string) ([]Submission, error)
 	// GradeSubmission — оноо, тайлбар; rubric нь рубрикаар үнэлсэн бол сонгосон түвшнүүд (тоогоор бол nil).
 	GradeSubmission(ctx context.Context, lessonID, userID string, score int, feedback string, rubric map[string]int) error
+	// AddPeerReview — authorID-ийн хариунд ангийн найзын үнэлгээг нэмнэ (ижил үнэлэгч дахин өгвөл шинэчилнэ).
+	AddPeerReview(ctx context.Context, lessonID, authorID string, rv PeerReview) error
 	AddQuizLog(ctx context.Context, l QuizLog) error
 	QuizLogs(ctx context.Context, f ActivityFilter, limit int) ([]QuizLog, error)
 	SaveReflection(ctx context.Context, r *Reflection) error

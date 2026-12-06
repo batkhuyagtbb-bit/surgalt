@@ -1495,6 +1495,25 @@ function mountClouds(root, base, viewOnly = false, dry = false) {
 
 // Видеон доторх асуулт: видео заасан секундэд зогсож, асуултыг тоглуулагч дээр харуулна; хариулсны дараа үргэлжилнэ.
 // Өмнө нь хариулсан асуулт дахин зогсоохгүй. Тоглуулагчийн төрлөөс үл хамаарна (guardVideos-ийн _sgNow, _sgPause).
+// Бие биенээ үнэлэх: хариугаа илгээсэн суралцагч ангийн найзынхаа хариуг нэргүй уншиж, оноо ба сэтгэгдэл өгнө.
+function peerReviewMount(card, base) {
+  card.insertAdjacentHTML("beforeend", `<section class="peer-rv"><h4>👥 Ангийн найзынхаа хариуг үнэлэх</h4><div class="peer-body"><p class="muted small">Ачаалж байна…</p></div></section>`);
+  const box = $(".peer-body", card);
+  const draw = async () => {
+    let d; try { d = await api(`${base}/peer-review`); } catch (e) { if (box.isConnected) box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; return; }
+    if (!box.isConnected) return;
+    box.innerHTML = `<p class="muted small">Таны нэр харагдахгүй, та ч хэний хариу болохыг мэдэхгүй. <b>${d.done}/${d.need}</b> хариуг үнэллээ.${d.items.length < d.need ? " Бусад суралцагч хариугаа илгээхэд энд нэмэгдэнэ." : ""}</p>` + d.items.map((it, i) => `<article class="peer-item" data-key="${esc(it.key)}"><b>${i + 1}-р хариу</b>${it.html ? `<div class="rb-text sub-html">${it.html}</div>` : `<p>${esc(it.text)}</p>`}${it.links?.length ? `<p>${it.links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(u.replace(/^https?:\/\//, "").slice(0, 60))}</a>`).join("<br>")}</p>` : ""}
+      <form class="peer-form"><label>Оноо (0-${d.max_score})<input name="score" type="number" min="0" max="${d.max_score}" required value="${it.mine?.score ?? ""}"></label><label class="grow">Сэтгэгдэл<textarea name="comment" rows="2" minlength="10" maxlength="1000" required placeholder="Юу сайн болсон бэ? Юуг сайжруулбал зүгээр вэ?">${esc(it.mine?.comment || "")}</textarea></label><p class="form-error" role="alert"></p><button class="btn btn-gold btn-sm">${it.mine ? "Шинэчлэх" : "Үнэлэх"}</button></form></article>`).join("");
+  };
+  box.addEventListener("submit", async (e) => {
+    const f = e.target.closest(".peer-form"); if (!f) return;
+    e.preventDefault(); e.stopPropagation();
+    const err = $(".form-error", f), b = $("button", f); err.textContent = ""; b.disabled = true;
+    try { await api(`${base}/peer-review/${encodeURIComponent(f.closest(".peer-item").dataset.key)}`, { method: "POST", body: { score: +f.score.value, comment: f.comment.value } }); toast("✓ Үнэлгээ илгээгдлээ — баярлалаа"); await draw(); }
+    catch (x) { err.textContent = x.message; b.disabled = false; }
+  });
+  draw();
+}
 function mountCues(box, results = {}) {
   $$(".rb-video[data-cues]", box).forEach((fig) => {
     if (fig._cues) return; fig._cues = true;
@@ -2861,10 +2880,10 @@ async function assignmentCard(box, { courseId, lessonId, dry = false }) {
     try { info = await api(`${base}/assignment`); } catch (e) { card.innerHTML = `<p class="form-error">${esc(e.message)}</p>`; return; }
     const a = info.assignment, due = info.due || { open: true }, sub = dry ? null : info.submission; // урьдчилан: шинэ суралцагчийн маягт
     card.innerHTML = `<h3>${icon("clip", 20)} Даалгавар</h3>
-      <ul class="exam-facts">${due.start_at ? `<li>▶ Эхлэх: <b>${fmtDate(due.start_at)}</b></li>` : ""}${due.at ? `<li>📅 ${due.late ? `<span class="an-bad">Хугацаа дууссан</span> (${fmtDate(due.at)})` : `<b>${fmtDate(due.at)}</b> хүртэл`}</li>` : "<li>📅 Хугацаагүй</li>"}<li>🎯 ${a.grading === "rubric" ? `Рубрикаар · <b>${a.max_score}</b> оноо` : `Дээд оноо: <b>${a.max_score || 100}</b>`}</li>${due.entry_fee ? `<li>💳 Төлбөр: <b>${money(due.entry_fee)}</b>${due.paid ? " ✓" : ""}</li>` : ""}<li>✍️ Хариу: текст ба холбоос</li></ul>
+      <ul class="exam-facts">${due.start_at ? `<li>▶ Эхлэх: <b>${fmtDate(due.start_at)}</b></li>` : ""}${due.at ? `<li>📅 ${due.late ? `<span class="an-bad">Хугацаа дууссан</span> (${fmtDate(due.at)})` : `<b>${fmtDate(due.at)}</b> хүртэл`}</li>` : "<li>📅 Хугацаагүй</li>"}<li>🎯 ${a.grading === "rubric" ? `Рубрикаар · <b>${a.max_score}</b> оноо` : `Дээд оноо: <b>${a.max_score || 100}</b>`}</li>${due.entry_fee ? `<li>💳 Төлбөр: <b>${money(due.entry_fee)}</b>${due.paid ? " ✓" : ""}</li>` : ""}<li>✍️ Хариу: текст ба холбоос</li>${a.peer_n ? `<li>👥 Илгээсний дараа ангийн <b>${a.peer_n}</b> найзынхаа хариуг үнэлнэ</li>` : ""}</ul>
       ${dueNotice(due)}
       ${sub ? `<div class="sub-mine"><b>Таны хариу</b> <small class="muted">${fmtDate(sub.submitted_at)}${sub.late ? " · хоцорсон" : ""}</small>${sub.html ? `<div class="rb-text sub-html">${sub.html}</div>` : sub.text ? `<p>${esc(sub.text)}</p>` : ""}${sub.links?.length ? `<p>${sub.links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(u.replace(/^https?:\/\//, "").slice(0, 60))}</a>`).join("<br>")}</p>` : ""}${sub.files?.length ? `<p>${sub.files.map((f) => `<a href="${esc(f.url)}" target="_blank" rel="noopener">${icon("doc", 14)} ${esc(f.name)}</a>`).join(" · ")}</p>` : ""}
-        ${sub.score !== undefined ? `<div class="sub-score">✅ Дүн: <b>${sub.score}/${a.max_score || 100}</b>${a.grading === "rubric" ? rubricViewHTML(a.rubric, sub.rubric || {}) : ""}${sub.feedback ? `<p class="sub-fb"><b>Багшийн эргэх холбоо:</b> ${esc(sub.feedback)}</p>` : ""}</div>` : `<p class="muted small">Багш хараахан дүгнээгүй байна — дүгнэмэгц энд автоматаар гарч ирнэ.</p>`}</div>` : ""}
+        ${sub.score !== undefined ? `<div class="sub-score">✅ Дүн: <b>${sub.score}/${a.max_score || 100}</b>${a.grading === "rubric" ? rubricViewHTML(a.rubric, sub.rubric || {}) : ""}${sub.feedback ? `<p class="sub-fb"><b>Багшийн эргэх холбоо:</b> ${esc(sub.feedback)}</p>` : ""}</div>` : `<p class="muted small">Багш хараахан дүгнээгүй байна — дүгнэмэгц энд автоматаар гарч ирнэ.</p>`}${sub.peers?.length ? `<div class="sub-peers"><b>👥 Ангийн найзуудын үнэлгээ</b> <small class="muted">дундаж ${sub.peer_avg}/${a.max_score || 100} · хэн өгсөн нь нууц</small>${sub.peers.map((p) => `<p class="sub-fb"><b>${p.score}/${a.max_score || 100}</b> — ${esc(p.comment)}</p>`).join("")}</div>` : ""}</div>` : ""}
       ${a.grading === "rubric" && sub?.score === undefined ? `<details class="asg-rubric" open><summary>Үнэлэх шалгуур (рубрик) · ${a.max_score} оноо</summary>${rubricViewHTML(a.rubric)}</details>` : ""}
       ${due.closed || due.not_started ? "" : due.need_pay ? `<button class="btn btn-gold btn-lg" data-late-pay>💳 ${money(due.fee)} төлж даалгавраа илгээх</button>`
         : sub && !a.resubmit ? `<p class="muted small">✅ Хариу илгээгдсэн — энэ даалгаварт хариуг зөвхөн нэг удаа илгээх боломжтой.</p>`
@@ -2874,6 +2893,7 @@ async function assignmentCard(box, { courseId, lessonId, dry = false }) {
           <label>Холбоос (мөр тус бүрд нэг, 5 хүртэл)<textarea name="links" rows="2" placeholder="https://…">${esc((sub?.links || []).join("\n"))}</textarea></label>
           <p class="form-error" role="alert"></p><button class="btn btn-gold">${sub ? "Дахин илгээх" : "Илгээх"}</button></form>`}`;
     if (dry) dryLatePay(card); else bindLatePay(card, base, "Даалгаврын төлбөр", draw);
+    if (!dry && sub && a.peer_n) peerReviewMount(card, base);
     if (!card._live) { // багш дүгнэмэгц дүн, рубрик автоматаар орж ирнэ
       card._live = (d) => { if (!card.isConnected) return Live.handlers.delete(card._live); if (d.type === "notification" && d.notification?.type === "grade" && (d.notification.link || "").endsWith("#l=" + lessonId)) draw(); };
       Live.on(card._live);
