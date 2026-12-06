@@ -997,13 +997,15 @@ func (s *Server) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 	}
 	if !teaches(course, c.UID) {
 		_ = s.store.MarkLessonViewed(r.Context(), c.UID, course.ID, l.ID)
-		if l.IsFree { // үнэгүй хичээл үзсэнийг багшид мэдэгдэнэ (нэгтгэж)
-			viewer := ""
-			if p, ok := s.principal(r); ok && !p.IsGuest() {
-				viewer = p.UID
-			}
-			s.trackView(r, viewer, course.TeacherID, NotifLessonView, l.ID, l.Title, "/c/"+cid)
+		// Хичээл үзсэнийг багшид мэдэгдэнэ (нэгтгэж, хэн үзсэнийг нэрээр нь): үнэгүй ч, төлбөртэй ч.
+		viewer, kind := "", viewPaidLesson
+		if p, ok := s.principal(r); ok && !p.IsGuest() {
+			viewer = p.UID
 		}
+		if l.IsFree {
+			kind = NotifLessonView
+		}
+		s.trackView(r, viewer, course.TeacherID, kind, l.ID, l.Title, "/c/"+cid)
 	}
 	// ?include=highlights,discussion — хичээл нээхэд тодруулга, хэлэлцүүлгийг нэг хүсэлтээр (тус бүр эрх шалгадаг
 	// тусдаа 2 хүсэлтийн оронд).

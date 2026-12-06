@@ -391,6 +391,9 @@ func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	full := s.bookFull(r, b, uid)
+	if uid != b.TeacherID && !botRe.MatchString(r.UserAgent()) { // номыг нээсэн: багшид хэн үзсэнийг мэдэгдэнэ (нэгтгэж)
+		s.trackView(r, uid, b.TeacherID, NotifBookView, b.ID, b.Title, "/b/"+b.ID)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"book": publicBook(b, true), "teacher": publicTeacher(t),
 		"access": map[string]any{"full": full, "owner": uid == b.TeacherID, "logged_in": uid != "", "preview_pages": min(b.PreviewN, b.Pages),
 			"download": s.bookDownload(r, b, uid), "download_price": s.bookDownloadPrice(r, b, uid)}})

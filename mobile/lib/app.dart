@@ -7,6 +7,7 @@ import 'core/config.dart';
 import 'core/push.dart';
 import 'core/realtime.dart';
 import 'core/session.dart';
+import 'core/where.dart';
 import 'features/notifications/notifications_controller.dart';
 import 'nav.dart';
 import 'router.dart';
@@ -39,6 +40,7 @@ class SurgaltApp extends StatefulWidget {
 class _SurgaltAppState extends State<SurgaltApp> with WidgetsBindingObserver {
   late final GoRouter _router = buildRouter(widget.session);
   String? _connectedToken;
+  WhereReport? _where; // серверт сүүлд мэдэгдсэн байршил
 
   @override
   void initState() {
@@ -46,7 +48,22 @@ class _SurgaltAppState extends State<SurgaltApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     widget.session.addListener(_syncRealtime);
     widget.push.tapHandler = _openPush; // cold start-ын хүлээгдэж буй tap ч энд ирнэ
+    _router.routerDelegate.addListener(_tellWhere);
     _syncRealtime();
+  }
+
+  /// Апп-ын яг аль хэсэгт байгаагаа серверт мэдэгдэнэ (дэлгэц солигдох бүрт) — багш нь чатын жагсаалтаас харна.
+  void _tellWhere() {
+    if (widget.session.token == null) {
+      _where = null;
+      return;
+    }
+    final w = whereOf(_router.routerDelegate.currentConfiguration.uri);
+    if (w == _where) return;
+    _where = w;
+    widget.api.tellWhere(path: w.path, hash: w.hash, act: w.act).catchError((Object _) {
+      _where = null; // дараагийн шилжилтэд дахин оролдоно
+    });
   }
 
   @override
@@ -54,6 +71,7 @@ class _SurgaltAppState extends State<SurgaltApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.session.removeListener(_syncRealtime);
     widget.push.tapHandler = null;
+    _router.routerDelegate.removeListener(_tellWhere);
     _router.dispose();
     super.dispose();
   }
@@ -70,6 +88,8 @@ class _SurgaltAppState extends State<SurgaltApp> with WidgetsBindingObserver {
       widget.realtime.start(t);
       widget.notifications.refresh();
       widget.push.sync(); // нэвтэрсэн / сесс сэргэсэн: зөвшөөрөл → токен → бүртгэл
+      _where = null;
+      _tellWhere();
     }
   }
 
@@ -92,6 +112,8 @@ class _SurgaltAppState extends State<SurgaltApp> with WidgetsBindingObserver {
           widget.realtime.start(t);
           widget.notifications.refresh(); // арын горимд байхад ирсэн мэдэгдэл
           widget.push.sync(); // тохиргооноос мэдэгдэл асаасан/хаасан байж болно
+          _where = null; // сервер дахин ассан байж болно — байршлаа дахин мэдэгдэнэ
+          _tellWhere();
         }
       });
     } else if (state == AppLifecycleState.paused) {

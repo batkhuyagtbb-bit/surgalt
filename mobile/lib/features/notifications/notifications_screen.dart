@@ -27,7 +27,7 @@ IconData notificationIcon(String type) => switch (type) {
       'exam' => Icons.assignment_turned_in_outlined,
       'remind' => Icons.campaign_outlined,
       'rank' => Icons.military_tech_outlined,
-      'review' => Icons.menu_book_outlined,
+      'review' || 'book_view' => Icons.menu_book_outlined,
       _ => Icons.notifications_none,
     };
 

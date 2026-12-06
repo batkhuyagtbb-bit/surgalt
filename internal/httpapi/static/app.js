@@ -793,10 +793,12 @@ function chatRail() {
     presT = setTimeout(pollPresence, 30000); // 30 сек тутам (жагсаалт ~200 хүнээр хязгаартай, санах ойгоос)
   };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollPresence(); });
-  // Сайтын аль хэсэгт байгаагаа мэдэгдэнэ (хуудас нээх, таб солих бүрт) — багш нь чатын жагсаалтаас харна.
-  if (!teacher) {
-    const tellWhere = () => api("/api/me/where", { method: "POST", body: { path: location.pathname, hash: location.hash.slice(0, 60) } }).catch(() => {});
-    tellWhere(); addEventListener("hashchange", tellWhere);
+  // Сайтын яг аль хэсэгт байгаагаа мэдэгдэнэ (хуудас нээх, таб солих, flash card зэрэг цонх нээх бүрт) — багш нь чатын
+  // жагсаалтаас харна. act — замд тусдаггүй үйлдлийн түлхүүр (бичвэрийг сервер өгнө). Багш ч өөр багшийн суралцагч байж болно.
+  {
+    const tellWhere = (act) => api("/api/me/where", { method: "POST", body: { path: location.pathname, hash: location.hash.slice(0, 60), act: typeof act === "string" ? act : "" } }).catch(() => {});
+    window.tellWhere = tellWhere;
+    tellWhere(); addEventListener("hashchange", () => tellWhere());
   }
   Live.on((d) => {
     if (d.type === "reconnected") { if (cur) open(cur, false); loadPeople().then(load).then(pollPresence); return; } // тасарсан хугацааны мессежүүд; сервер дахин асвал онлайн төлөвийн жагсаалт ч шинэчлэгдэнэ
@@ -1020,7 +1022,7 @@ function bell() {
   let items = [], tab = "all", limit = 12, floor = getSeen(), loaded = false, hasOlder = false, busy = false;
   // Мэдэгдэл бүрийн дүрс: гарчгийн эхний emoji-оос, эс бөгөөс төрлөөс; өнгө нь төрлөөр (чат — цэнхэр, мөнгө — ногоон г.м.).
   const N_EMOJI = { "💬": "chat", "↩": "chat", "👥": "users", "📅": "cal", "❌": "cal", "🏦": "money", "💰": "money", "✅": "check", "⚠️": "alert", "⚠": "alert", "🚩": "alert", "⛔": "lock", "🔓": "lock", "🔒": "lock", "🔑": "lock", "🔐": "lock", "📹": "live", "📣": "bell", "📞": "phone", "📎": "clip", "💾": "files", "🎓": "courses", "📚": "book", "👀": "eye", "👁": "eye", "📝": "exam", "🏆": "medal", "🎖": "medal", "🛒": "card", "💳": "card" };
-  const N_TYPE = { message: "chat", comment: "chat", reply: "chat", booking: "cal", payout: "money", purchase: "card", enroll: "courses", profile_view: "eye", course_view: "eye", lesson_view: "play", phone_view: "phone", storage: "files", report: "alert", violation: "alert", account: "shield", blocked: "lock", unblock: "lock", access_request: "lock", access_granted: "lock", assignment: "clip", grade: "check", exam: "exam", remind: "bell", rank: "medal", review: "book", peer_alert: "alert" };
+  const N_TYPE = { message: "chat", comment: "chat", reply: "chat", booking: "cal", payout: "money", purchase: "card", enroll: "courses", profile_view: "eye", course_view: "eye", lesson_view: "play", book_view: "book", phone_view: "phone", storage: "files", report: "alert", violation: "alert", account: "shield", blocked: "lock", unblock: "lock", access_request: "lock", access_granted: "lock", assignment: "clip", grade: "check", exam: "exam", remind: "bell", rank: "medal", review: "book", peer_alert: "alert" };
   const TONE = { chat: "blue", users: "blue", money: "green", card: "green", check: "green", phone: "green", courses: "violet", medal: "violet", exam: "violet", book: "violet", cal: "orange", bell: "orange", alert: "red", lock: "red", live: "red", clip: "teal", files: "teal", play: "teal", eye: "gray", shield: "gray" };
   const kind = (n) => {
     const t = (n.title || "").trim(), m = /^(\p{Extended_Pictographic}️?|↩)\s*/u.exec(t);
@@ -5379,6 +5381,7 @@ async function noteStories(rail) {
 }
 function storyViewer(stories, si, onSeen, onClose) {
   $(".stv")?.remove();
+  window.tellWhere?.(stories[si]?.kind === "cards" ? "cards" : "notes"); // багшид: flash card / тэмдэглэлээ давтаж байна
   if (!document.querySelector("link[data-bd-font]")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.dataset.bdFont = 1; l.href = "https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap"; document.head.append(l); }
   const el = document.createElement("div");
   el.className = "stv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Миний тэмдэглэл");
@@ -5555,7 +5558,7 @@ function storyViewer(stories, si, onSeen, onClose) {
     else if (sl?.card && (e.key === " " || e.key === "Enter")) { if (onBtn) return; e.preventDefault(); flip(); } // товч дээр бол өөрийнх нь үйлдэл
     else if (e.key === " ") { e.preventDefault(); setPaused(!paused); }
   };
-  function close() { logView(); s = null; cancelAnimationFrame(raf); document.removeEventListener("keydown", onKey, true); document.documentElement.classList.remove("stv-on"); el.classList.add("out"); setTimeout(() => el.remove(), 250); onClose?.(); }
+  function close() { logView(); s = null; cancelAnimationFrame(raf); document.removeEventListener("keydown", onKey, true); document.documentElement.classList.remove("stv-on"); el.classList.add("out"); setTimeout(() => el.remove(), 250); onClose?.(); window.tellWhere?.(); }
   card.addEventListener("pointerdown", (e) => {
     if (e.target.closest("a, button")) return;
     down = { x: e.clientX, y: e.clientY, t: performance.now(), fc: !!e.target.closest("[data-fc]") }; setPaused(true);

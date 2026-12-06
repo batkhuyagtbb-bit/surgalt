@@ -27,6 +27,33 @@ List<ChatSummary> mergeChats(List<ChatSummary> student, List<ChatSummary> teache
   return out;
 }
 
+/// Аватарын буланд ногоон цэг: одоо онлайн.
+class OnlineDot extends StatelessWidget {
+  const OnlineDot({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
+        child,
+        Positioned(
+          right: -1,
+          bottom: -1,
+          child: Semantics(
+            label: 'Онлайн',
+            child: Container(
+              width: 13,
+              height: 13,
+              decoration: BoxDecoration(
+                color: const Color(0xFF22C55E),
+                shape: BoxShape.circle,
+                border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2),
+              ),
+            ),
+          ),
+        ),
+      ]);
+}
+
 String chatKindLabel(String kind) => switch (kind) {
       'group' => 'Сургалтын бүлэг',
       'team' => 'Баг',
@@ -43,6 +70,9 @@ class ChatListScreen extends StatefulWidget {
 class _ChatListScreenState extends State<ChatListScreen> {
   final _key = GlobalKey<LoadViewState<List<ChatSummary>>>();
   StreamSubscription<Json>? _sub;
+  final _presence = ValueNotifier<Presence>(Presence.empty);
+  Timer? _presT;
+  bool _knowStudents = false;
 
   @override
   void initState() {
@@ -56,6 +86,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    _presT?.cancel();
+    _presence.dispose();
     super.dispose();
   }
 
@@ -87,9 +119,32 @@ class _ChatListScreenState extends State<ChatListScreen> {
           lastMessage: c.lastMessage,
           lastMessageAt: c.lastMessageAt,
           asTeacher: true,
+          peerId: c.kind.isEmpty || c.kind == 'dm' ? c.userId : '',
         ),
     ];
+    _watchPresence(teacher.any((c) => c.peerId.isNotEmpty));
     return mergeChats(student, teacher);
+  }
+
+  /// Багш: суралцагчид онлайн эсэх, яг одоо юу хийж байгааг 30 сек тутам шинэчилнэ (вэбийн чатын самбартай адил).
+  void _watchPresence(bool on) {
+    _presT?.cancel();
+    _presT = null;
+    if (!on || !mounted) return;
+    final api = context.read<SurgaltApi>();
+    Future<void> poll() async {
+      try {
+        if (!_knowStudents) {
+          _knowStudents = true;
+          await api.touchStudents().catchError((Object _) {}); // багц дууссан г.м — онлайн төлөв л үлдэнэ
+        }
+        final p = await api.presence();
+        if (mounted) _presence.value = p;
+      } catch (_) {} // төлөв заавал биш
+    }
+
+    poll();
+    _presT = Timer.periodic(const Duration(seconds: 30), (_) => poll());
   }
 
   @override
@@ -117,18 +172,29 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     itemBuilder: (context, i) {
                       final c = items[i];
                       final kind = chatKindLabel(c.kind);
-                      return ListTile(
-                        leading: c.kind == 'group' || c.kind == 'team'
-                            ? CircleAvatar(child: Icon(c.kind == 'group' ? Icons.groups_outlined : Icons.group_work_outlined))
-                            : Avatar(url: c.avatarUrl, name: c.title),
-                        title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(
-                          [if (kind.isNotEmpty) kind, if (c.lastMessage.isNotEmpty) c.lastMessage].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Text(ago(c.lastMessageAt), style: Theme.of(context).textTheme.bodySmall),
-                        onTap: () => context.push(Uri(path: '/chat/${c.id}', queryParameters: {'t': c.title}).toString()),
+                      final last = [if (kind.isNotEmpty) kind, if (c.lastMessage.isNotEmpty) c.lastMessage].join(' · ');
+                      return ValueListenableBuilder<Presence>(
+                        valueListenable: _presence,
+                        builder: (context, p, _) {
+                          final on = c.peerId.isNotEmpty && p.online.contains(c.peerId);
+                          final doing = on ? (p.doing[c.peerId] ?? '') : '';
+                          final avatar = c.kind == 'group' || c.kind == 'team'
+                              ? CircleAvatar(child: Icon(c.kind == 'group' ? Icons.groups_outlined : Icons.group_work_outlined))
+                              : Avatar(url: c.avatarUrl, name: c.title);
+                          return ListTile(
+                            leading: on ? OnlineDot(child: avatar) : avatar,
+                            title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            // Онлайн суралцагч: яг одоо юу хийж байгаа (хичээл / хэсэг) нь сүүлийн мессежийн оронд.
+                            subtitle: Text(
+                              doing.isNotEmpty ? doing : (on && last.isEmpty ? 'Онлайн' : last),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: doing.isEmpty ? null : const TextStyle(color: Color(0xFF12885A), fontWeight: FontWeight.w600),
+                            ),
+                            trailing: Text(ago(c.lastMessageAt), style: Theme.of(context).textTheme.bodySmall),
+                            onTap: () => context.push(Uri(path: '/chat/${c.id}', queryParameters: {'t': c.title}).toString()),
+                          );
+                        },
                       );
                     },
                   ),

@@ -173,16 +173,53 @@ class ChatSummary {
     required this.lastMessage,
     required this.lastMessageAt,
     required this.asTeacher,
+    this.peerId = '',
   });
 
   final String id;
   final String title;
+
+  /// Багшийн талын хувийн ярианы нөгөө хүн (суралцагч) — онлайн төлөв, одоо юу хийж байгааг харуулахад.
+  final String peerId;
   final String kind;
   final String courseId;
   final String avatarUrl;
   final String lastMessage;
   final DateTime? lastMessageAt;
   final bool asTeacher;
+}
+
+/// Чатын жагсаалтын хүмүүсийн төлөв (GET /api/me/presence): хэн онлайн, суралцагч яг одоо юу хийж байгаа
+/// (үзэж буй хичээл эсвэл сайт/апп-ын аль хэсэгт байгаа — зөвхөн багшид нь ирнэ).
+class Presence {
+  Presence({required this.online, required this.doing});
+
+  factory Presence.fromJson(Json j) {
+    final doing = <String, String>{};
+    final where = j['where'];
+    if (where is Map) {
+      where.forEach((k, v) {
+        final s = asString(v);
+        if (s.isNotEmpty) doing[asString(k)] = '📍 $s';
+      });
+    }
+    final watching = j['watching'];
+    if (watching is Map) {
+      watching.forEach((k, v) {
+        if (v is! Map) return;
+        final lesson = asString(v['lesson']), course = asString(v['course']);
+        final head = asString(v['kind']) == 'exam' ? '📝 Шалгалт өгч байна' : '▶ Хичээл үзэж байна';
+        doing[asString(k)] = '$head · $lesson${course.isEmpty ? '' : ' ($course)'}'; // хичээл нь хэсгээс давуу
+      });
+    }
+    final on = j['online'];
+    return Presence(online: {if (on is List) for (final x in on) asString(x)}, doing: doing);
+  }
+
+  static final empty = Presence(online: const {}, doing: const {});
+
+  final Set<String> online;
+  final Map<String, String> doing;
 }
 
 /// Хайлтын нэг үр дүн.

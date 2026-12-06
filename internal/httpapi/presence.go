@@ -159,44 +159,100 @@ func (b *contactBook) isStudent(uid, id string) bool {
 	return ok
 }
 
-// whereLabel — хуудасны замаас «сайтын аль хэсэгт байгаа»-г гаргана. Бичвэрийг сервер өөрөө зохиодог тул
-// суралцагч багшид дурын үг харуулж чадахгүй.
-func (s *Server) whereLabel(ctx context.Context, path, hash string) string {
+// whereActs — хуудасны доторх үйлдэл (замд тусдаггүй цонх): клиент зөвхөн түлхүүрийг илгээнэ, бичвэрийг сервер өгнө.
+var whereActs = map[string]string{
+	"cards":  "Flash card давтаж байна",
+	"notes":  "Тэмдэглэлээ давтаж байна",
+	"review": "Хичээлээ давтаж байна",
+	"search": "Сургалт хайж байна",
+	"notifs": "Мэдэгдлээ харж байна",
+	"chat":   "Чат",
+	"pay":    "Төлбөр төлж байна",
+}
+
+// homeSections — нүүр хуудасны (суралцагчийн самбар) хэсгүүд: #my-… зангуу.
+var homeSections = map[string]string{
+	"my-courses":  "Миний сургалтууд",
+	"my-lessons":  "Дангаар авсан хичээлүүд",
+	"my-study":    "Суралцах явцаа харж байна",
+	"my-tasks":    "Даалгавар, шалгалт",
+	"my-live":     "Шууд хичээл",
+	"my-gifts":    "Системийн бэлэг · эрэмбэ",
+	"my-rank":     "Системийн бэлэг · эрэмбэ",
+	"my-teachers": "Миний багш нар",
+	"my-chats":    "Чат",
+	"my-pending":  "Төлбөр хүлээгдэж буй",
+	"cards":       "Flash card давтаж байна",
+}
+
+// whereLabel — хуудасны зам (ба хуудасны доторх үйлдэл)-аас «сайтын яг аль хэсэгт байгаа»-г гаргана. Бичвэрийг
+// сервер өөрөө зохиодог тул суралцагч багшид дурын үг харуулж чадахгүй. Апп мөн адил вэбийн замаар мэдэгдэнэ.
+func (s *Server) whereLabel(ctx context.Context, path, hash, act string) string {
+	if l, ok := whereActs[act]; ok {
+		return l
+	}
 	seg := strings.Split(strings.Trim(path, "/"), "/")
 	hash = strings.TrimPrefix(hash, "#")
+	key, _, _ := strings.Cut(hash, "=")
 	switch seg[0] {
 	case "":
+		if l, ok := homeSections[key]; ok {
+			return "Нүүр хуудас · " + l
+		}
 		return "Нүүр хуудас"
 	case "c":
+		l := "Сургалтын хуудас"
+		if key == "chat" {
+			l = "Сургалтын бүлэг чат"
+		}
 		if len(seg) > 1 {
 			if c, err := s.publicCourse(ctx, seg[1]); err == nil {
-				return "Сургалтын хуудас · " + c.Data.Course.Title
+				return l + " · " + c.Data.Course.Title
 			}
 		}
-		return "Сургалтын хуудас"
+		return l
 	case "t":
-		return "Багшийн профайл үзэж байна"
+		l := "Багшийн профайл үзэж байна"
+		if key == "chat" {
+			l = "Багштай чатлаж байна"
+		}
+		if len(seg) > 1 {
+			if p, err := s.publicProfile(ctx, seg[1]); err == nil && p.Data.Teacher.DisplayName != "" {
+				return l + " · " + p.Data.Teacher.DisplayName
+			}
+		}
+		return l
 	case "b":
+		if len(seg) > 1 {
+			if b, err := s.store.BookByID(ctx, seg[1]); err == nil && b.Published {
+				return "Ном уншиж байна · " + b.Title
+			}
+		}
 		return "Номын хуудас"
 	case "lab":
 		return "Виртуал лаборатори"
 	case "ar":
 		return "AR / 3D загвар"
 	case "me", "studio":
-		if strings.HasPrefix(hash, "chat") {
+		switch key {
+		case "chat":
 			return "Чат"
+		case "notifications":
+			return "Мэдэгдлээ харж байна"
+		case "profile", "settings", "edit", "about":
+			return "Профайлаа засаж байна"
 		}
 		return "Миний хуудас"
 	case "pay":
-		return "Төлбөрийн хуудас"
+		return "Төлбөр төлж байна"
 	case "search":
-		return "Хайлт"
+		return "Сургалт хайж байна"
 	}
 	return "Сайтад байна"
 }
 
-// handleMyWhere: POST /api/me/where {path, hash} — хуудас нээх, таб солих бүрт: одоо сайтын аль хэсэгт байгаа.
-// Санах ойд л хадгална; зөвхөн багш нь (суралцагчдынхаа) харна.
+// handleMyWhere: POST /api/me/where {path, hash, act} — хуудас нээх, таб солих, цонх (flash card г.м) нээх бүрт:
+// одоо сайтын аль хэсэгт байгаа. Санах ойд л хадгална; зөвхөн багш нь (суралцагчдынхаа) харна.
 func (s *Server) handleMyWhere(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.requireUser(w, r)
 	if !ok {
@@ -205,15 +261,16 @@ func (s *Server) handleMyWhere(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Path string `json:"path"`
 		Hash string `json:"hash"`
+		Act  string `json:"act"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if len(in.Path) > 200 || len(in.Hash) > 200 {
+	if len(in.Path) > 200 || len(in.Hash) > 200 || len(in.Act) > 20 {
 		writeErr(w, http.StatusBadRequest, "зам хэт урт")
 		return
 	}
-	s.where.Store(c.UID, s.whereLabel(r.Context(), in.Path, in.Hash))
+	s.where.Store(c.UID, s.whereLabel(r.Context(), in.Path, in.Hash, in.Act))
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -3142,6 +3142,38 @@ func TestOwnViewsNotNotified(t *testing.T) {
 			t.Fatalf("%q мэдэгдэл алга: %v", want, ns)
 		}
 	}
+	// Үнэгүй биш хичээл ба ном: мөн хэн үзсэнийг нэрээр нь. Багш өөрийн номоо үзвэл ирэхгүй.
+	lc, l2 := call(t, srv, "POST", "/api/courses/"+cid+"/lessons", tt, `{"title":"Хоёр","price":1000}`)
+	if lc >= 300 {
+		t.Fatalf("хоёр дахь хичээл: %d %v", lc, l2)
+	}
+	_, o := call(t, srv, "POST", "/api/courses/"+cid+"/lessons/"+l2["id"].(string)+"/buy", s1, "")
+	call(t, srv, "POST", "/api/orders/"+o["order"].(map[string]any)["id"].(string)+"/dev-pay", s1, "")
+	_, bk := call(t, srv, "POST", "/api/me/books", tt, `{"title":"Бодлогын ном","price":0,"preview_pages":1}`)
+	bid := bk["id"].(string)
+	rawCall(t, srv, "POST", "/api/me/books/"+bid+"/pages/1", tt, testJPEG(t))
+	call(t, srv, "POST", "/api/me/books/"+bid+"/pages-done", tt, `{"total":1}`)
+	if code, r := call(t, srv, "PUT", "/api/me/books/"+bid, tt, `{"title":"Бодлогын ном","price":0,"preview_pages":1,"published":true}`); code != http.StatusOK {
+		t.Fatalf("ном нийтлэх: %d %v", code, r)
+	}
+	call(t, srv, "GET", "/api/books/"+bid, tt, "")
+	s.flushViews(context.Background())
+	_, ns = callList(t, srv, "GET", "/api/me/notifications", tt)
+	if strings.Contains(fmt.Sprint(ns), "номыг тань үзлээ") {
+		t.Fatalf("өөрийн номын үзэлтэд мэдэгдэл ирэх ёсгүй: %v", ns)
+	}
+	if code, r := call(t, srv, "GET", "/api/courses/"+cid+"/lessons/"+l2["id"].(string), s1, ""); code != http.StatusOK {
+		t.Fatalf("элссэн суралцагч хичээл үзэх: %d %v", code, r)
+	}
+	call(t, srv, "GET", "/api/books/"+bid, s1, "")
+	call(t, srv, "GET", "/api/books/"+bid, "", "")
+	s.flushViews(context.Background())
+	_, ns = callList(t, srv, "GET", "/api/me/notifications", tt)
+	for _, want := range []string{"Сараа Бат хичээлийг үзлээ", "Сараа Бат болон өөр 1 зочин номыг тань үзлээ"} {
+		if !strings.Contains(fmt.Sprint(ns), want) {
+			t.Fatalf("%q мэдэгдэл алга: %v", want, ns)
+		}
+	}
 }
 
 // Анхны тохиргоо: багш хоригийн хугацаа сонгоогүй бол хаагдсан хичээл 30 минутын дараа автоматаар нээгдэнэ.

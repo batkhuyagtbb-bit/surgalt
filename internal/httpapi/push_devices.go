@@ -23,6 +23,7 @@ var noPush = map[string]bool{
 	NotifProfileView: true,
 	NotifCourseView:  true,
 	NotifLessonView:  true,
+	NotifBookView:    true,
 	NotifPhoneView:   true,
 }
 

@@ -228,6 +228,16 @@ class SurgaltApi {
   Future<ChatThread> teacherChat(String username) async =>
       ChatThread.fromJson(asMap(await client.post('/api/teachers/${_e(username)}/chat')));
 
+  /// Чатын жагсаалтын хүмүүсээс хэн онлайн, суралцагч яг одоо юу хийж байгаа.
+  Future<Presence> presence() async => Presence.fromJson(asMap(await client.get('/api/me/presence')));
+
+  /// Апп-ын аль хэсэгт байгаагаа мэдэгдэнэ (вэбийн замаар; бичвэрийг сервер зохионо) — багш нь харна.
+  Future<void> tellWhere({required String path, String hash = '', String act = ''}) =>
+      client.post('/api/me/where', body: {'path': path, 'hash': hash, 'act': act});
+
+  /// Багш: суралцагчдын жагсаалтаа ачаалснаар сервер «миний суралцагч»-ийг таньж, байгаа хэсгийг нь өгдөг болно.
+  Future<void> touchStudents() => client.get('/api/me/students');
+
   // ---------- Багш ----------
 
   Future<List<MyCourse>> myCourses() async {

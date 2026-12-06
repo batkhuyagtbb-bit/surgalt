@@ -21,6 +21,7 @@ const (
 	NotifProfileView = "profile_view"
 	NotifCourseView  = "course_view"
 	NotifLessonView  = "lesson_view"
+	NotifBookView    = "book_view" // номын хуудсыг нээсэн (books.go)
 	NotifEnroll      = "enroll"
 	NotifPurchase    = "purchase"
 	NotifMessage     = "message"
@@ -45,6 +46,10 @@ type viewAgg struct {
 }
 
 const maxViewUsers = 20
+
+// viewPaidLesson — дотоод түлхүүр: үнэгүй биш (элссэн суралцагчийн үзсэн) хичээл. Мэдэгдлийн төрөл нь lesson_view
+// хэвээр, гарчигт «үнэгүй» гэж бичихгүй.
+const viewPaidLesson = "lesson_view:paid"
 
 // notifier нь үзэлтүүдийг санах ойд нэгтгэж, flushEvery тутамд нэг мэдэгдэл болгоно.
 // 10000 rps-д үзэлт бүрийг DB-д бичвэл сан хэт ачаалагдана — нэгтгэснээр
@@ -184,6 +189,13 @@ func (s *Server) flushViews(ctx context.Context) {
 			nt.Body = a.title
 		case NotifLessonView:
 			nt.Title = "▶ " + who + " үнэгүй хичээлийг үзлээ"
+			nt.Body = a.title
+		case viewPaidLesson:
+			nt.Type = NotifLessonView
+			nt.Title = "▶ " + who + " хичээлийг үзлээ"
+			nt.Body = a.title
+		case NotifBookView:
+			nt.Title = "📖 " + who + " номыг тань үзлээ"
 			nt.Body = a.title
 		}
 		out = append(out, nt)

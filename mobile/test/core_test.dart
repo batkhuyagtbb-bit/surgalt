@@ -6,6 +6,7 @@ import 'package:surgalt_app/core/format.dart';
 import 'package:surgalt_app/core/links.dart';
 import 'package:surgalt_app/core/media.dart';
 import 'package:surgalt_app/core/token.dart';
+import 'package:surgalt_app/core/where.dart';
 import 'package:surgalt_app/features/lesson/embed_view.dart';
 import 'package:surgalt_app/features/lesson/mini_markdown.dart';
 import 'package:surgalt_app/features/web/web_session.dart';
@@ -16,6 +17,21 @@ import 'helpers.dart';
 String obfuscate(String id) => base64Url.encode(latin1.encode(id.split('').reversed.join())).replaceAll('=', '');
 
 void main() {
+  group('where', () {
+    test('app routes map to web paths the server labels', () {
+      expect(whereOf(Uri.parse('/home')), const WhereReport('/'));
+      expect(whereOf(Uri.parse('/search')), const WhereReport('/search'));
+      expect(whereOf(Uri.parse('/cards')), const WhereReport('/', act: 'cards'));
+      expect(whereOf(Uri.parse('/chat/abc?t=x')), const WhereReport('/me', hash: '#chat'));
+      expect(whereOf(Uri.parse('/course/c1')), const WhereReport('/c/c1'));
+      expect(whereOf(Uri.parse('/course/c1/lesson/l1')), const WhereReport('/c/c1'));
+      expect(whereOf(Uri.parse('/course/c1/chat')), const WhereReport('/c/c1', hash: '#chat=group'));
+      expect(whereOf(Uri(path: '/web', queryParameters: {'u': '/lab'})), const WhereReport('/lab'));
+      expect(whereOf(Uri(path: '/web', queryParameters: {'u': 'https://evil.example/x'})), const WhereReport('/x'));
+      expect(whereOf(Uri.parse('/teacher/courses')), const WhereReport('/me'));
+    });
+  });
+
   group('token', () {
     test('decodes exp and claims', () {
       final exp = DateTime.utc(2026, 12, 7, 10);
