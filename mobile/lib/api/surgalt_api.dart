@@ -239,6 +239,13 @@ class SurgaltApi {
   /// Чатын жагсаалтын хүмүүсээс хэн онлайн, суралцагч яг одоо юу хийж байгаа.
   Future<Presence> presence() async => Presence.fromJson(asMap(await client.get('/api/me/presence')));
 
+  /// AI туслах багш идэвхтэй эсэх (сервер ANTHROPIC_API_KEY-тэй бол).
+  Future<bool> tutorEnabled() async => asBool(asMap(await client.get('/api/tutor'))['enabled']);
+
+  /// AI туслахаас асуух: [messages] нь {role: user|assistant, content} дараалал, сүүлийнх нь хэрэглэгчийнх.
+  Future<String> tutorAsk(String courseId, String lessonId, List<Map<String, String>> messages) async => asString(asMap(
+      await client.post('/api/courses/${_e(courseId)}/lessons/${_e(lessonId)}/tutor', body: {'messages': messages}))['reply']);
+
   /// Апп-ын аль хэсэгт байгаагаа мэдэгдэнэ (вэбийн замаар; бичвэрийг сервер зохионо) — багш нь харна.
   Future<void> tellWhere({required String path, String hash = '', String act = ''}) =>
       client.post('/api/me/where', body: {'path': path, 'hash': hash, 'act': act});

@@ -1495,6 +1495,33 @@ function mountClouds(root, base, viewOnly = false, dry = false) {
 
 // Видеон доторх асуулт: видео заасан секундэд зогсож, асуултыг тоглуулагч дээр харуулна; хариулсны дараа үргэлжилнэ.
 // Өмнө нь хариулсан асуулт дахин зогсоохгүй. Тоглуулагчийн төрлөөс үл хамаарна (guardVideos-ийн _sgNow, _sgPause).
+// AI туслах багш: хичээлийн агуулга дээр тулгуурлан асуултад хариулна (сервер тохируулаагүй бол товч гарахгүй).
+// Яриа зөвхөн энэ хуудсанд хадгалагдана — хичээлээс гарахад арилна.
+let tutorOn = null;
+async function tutorMount(body, base) {
+  tutorOn ??= api("/api/tutor").then((d) => !!d.enabled).catch(() => false);
+  if (!(await tutorOn) || !body.isConnected || $(".ai-tutor", body)) return;
+  body.insertAdjacentHTML("beforeend", `<section class="ai-tutor"><button type="button" class="btn btn-glass" data-ai-open>🤖 AI туслах багшаас асуух</button>
+    <div class="ai-chat" hidden><div class="ai-log" aria-live="polite"><p class="ai-msg ai-bot">Сайн уу! Энэ хичээлээс ойлгоогүй зүйлээ асуугаарай — тайлбарлаж, жишээ гаргаж, өөрийгөө шалгах асуулт асууж өгнө.</p></div>
+      <form class="ai-form"><textarea name="q" rows="2" maxlength="2000" required placeholder="Асуултаа бичнэ үү…"></textarea><button class="btn btn-gold btn-sm">Илгээх</button></form>
+      <small class="muted">AI алдаж болно — чухал зүйлийг багшаасаа лавлаарай. Дасгалын хариуг шууд хэлэхгүй, ойлгоход тань тусална.</small></div></section>`);
+  const sec = $(".ai-tutor", body), chat = $(".ai-chat", sec), log = $(".ai-log", sec), f = $(".ai-form", sec), msgs = [];
+  $("[data-ai-open]", sec).onclick = () => { chat.hidden = !chat.hidden; if (!chat.hidden) { f.q.focus(); window.tellWhere?.("tutor"); } };
+  const add = (cls, html) => { log.insertAdjacentHTML("beforeend", `<div class="ai-msg ${cls}">${html}</div>`); log.scrollTop = log.scrollHeight; return log.lastElementChild; };
+  f.q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } });
+  f.onsubmit = async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const q = f.q.value.trim(); if (!q) return;
+    const b = $("button", f); b.disabled = true; f.q.value = "";
+    add("ai-me", esc(q).replace(/\n/g, "<br>")); msgs.push({ role: "user", content: q });
+    const wait = add("ai-bot ai-wait", "Бодож байна…");
+    try {
+      const r = await api(`${base}/tutor`, { method: "POST", body: { messages: msgs.slice(-11) } });
+      msgs.push({ role: "assistant", content: r.reply }); wait.classList.remove("ai-wait"); wait.innerHTML = richHTML(r.reply);
+    } catch (x) { msgs.pop(); wait.remove(); f.q.value = q; toast(x.message, true); }
+    finally { b.disabled = false; log.scrollTop = log.scrollHeight; }
+  };
+}
 // Бие биенээ үнэлэх: хариугаа илгээсэн суралцагч ангийн найзынхаа хариуг нэргүй уншиж, оноо ба сэтгэгдэл өгнө.
 function peerReviewMount(card, base) {
   card.insertAdjacentHTML("beforeend", `<section class="peer-rv"><h4>👥 Ангийн найзынхаа хариуг үнэлэх</h4><div class="peer-body"><p class="muted small">Ачаалж байна…</p></div></section>`);
@@ -6555,6 +6582,7 @@ async function coursePage() {
       mountQuizzes(body, `/api/courses/${id}/lessons/${lid}`, access?.progress?.[lid]?.quiz || {});
     } else { body.classList.add("pre"); body.textContent = l.content || ""; }
     hydrateBooks(player); hydrateBooks(body); readingRuler(body);
+    if (!l.exam) tutorMount(body, `/api/courses/${id}/lessons/${lid}`);
     body.classList.remove("fade-in"); void body.offsetWidth; body.classList.add("fade-in"); // хичээл солигдоход зөөлөн
     stopMarker?.(); // маркер: шалгалтаас бусад хичээлд, нэвтэрсэн суралцагчид (тодруулга зөвхөн өөрт нь)
     $$(".hl-bar, .hl-pop", body.parentElement).forEach((x) => x.remove());

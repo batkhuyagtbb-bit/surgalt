@@ -34,6 +34,8 @@ type Config struct {
 	DevPayments   bool // true бол /api/orders/{id}/dev-pay-ээр төлбөрийг дуурайна (демо)
 	TrustProxy    bool // X-Real-IP / X-Forwarded-Proto-г итгэх эсэх (nginx ард)
 	LogRequests   bool
+	// AIKey — Anthropic API түлхүүр (ANTHROPIC_API_KEY): AI туслах багш; хоосон бол унтраалттай. AIModel — загвар (AI_MODEL).
+	AIKey, AIModel string
 	LoadFile      string // ачааллын хяналтын бүртгэлийг хадгалах файл (хоосон бол зөвхөн санах ойд; loadmon.go)
 	RateLimitRPS  float64 // IP тус бүрт; 0 бол хязгааргүй
 	RateBurst     float64
@@ -109,6 +111,8 @@ type Server struct {
 	boardLim     *ratelimit.Limiter // цагаан самбарын өөрчлөлт (хэрэглэгч тус бүрт; анги нэг IP-аас орж болно)
 	boards       boardHub           // цагаан самбарын сессүүд (board.go)
 	searchLim    *ratelimit.Limiter // самбарын зураг хайлт (хэрэглэгч тус бүрт)
+	ai           *aiTutor           // AI туслах багш (ai_tutor.go); ANTHROPIC_API_KEY-гүй бол nil
+	aiLim        *ratelimit.Limiter // AI туслах: суралцагч тус бүрт
 	peerLim      *ratelimit.Limiter // бүлэг чатын харилцан үнэлгээ (үнэлэгч тус бүрт; peer_ratings.go)
 	doneLim      *ratelimit.Limiter // «давтлаа» тэмдэг (хэрэглэгч тус бүрт; хэтэрвэл чимээгүй 204 — review_due.go)
 	pushLim      *ratelimit.Limiter // гар утасны төхөөрөмж бүртгэх (хэрэглэгч тус бүрт; push_devices.go)
@@ -189,6 +193,8 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 		admLim:       ratelimit.New(1.0/30, 5),
 		boardLim:     ratelimit.New(25, 100),
 		searchLim:    ratelimit.New(0.5, 12),
+		ai:           newAITutor(cfg.AIKey, cfg.AIModel),
+		aiLim:        ratelimit.New(0.1, 8), // 10 секундэд нэг, дараалан 8 хүртэл
 		peerLim:      ratelimit.New(0.1, 30),
 		doneLim:      ratelimit.New(0.2, 10),
 		pushLim:      ratelimit.New(pushRate, pushBurst),
@@ -254,6 +260,7 @@ func (s *Server) Background(ctx context.Context) {
 	go s.boardLim.Janitor(ctx)
 	go s.searchLim.Janitor(ctx)
 	go s.peerLim.Janitor(ctx)
+	go s.aiLim.Janitor(ctx)
 	go s.doneLim.Janitor(ctx)
 	go s.pushLim.Janitor(ctx)
 	go s.peers.Janitor(ctx, time.Minute)
@@ -382,6 +389,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/courses/{id}/lessons/{lid}/submissions", s.handleSubmissions)
 	mux.HandleFunc("PUT /api/courses/{id}/lessons/{lid}/submissions/{uid}", s.handleGrade)
 	// Даалгаврыг бие биенээр үнэлүүлэх (peer_review.go): хариугаа илгээсэн суралцагч ангийн найзынхаа хариуг нэргүй үнэлнэ.
+	// AI туслах багш (ai_tutor.go): хичээлийн агуулга дээр тулгуурлан суралцагчийн асуултад хариулна.
+	mux.HandleFunc("GET /api/tutor", s.handleTutorInfo)
+	mux.HandleFunc("POST /api/courses/{id}/lessons/{lid}/tutor", s.handleTutor)
 	mux.HandleFunc("GET /api/courses/{id}/lessons/{lid}/peer-review", s.handlePeerReviews)
 	mux.HandleFunc("POST /api/courses/{id}/lessons/{lid}/peer-review/{key}", s.handlePeerReview)
 	mux.HandleFunc("POST /api/courses/{id}/lessons/{lid}/late-pay", s.handleLatePay)

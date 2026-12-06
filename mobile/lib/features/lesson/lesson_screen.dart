@@ -23,6 +23,7 @@ import 'blocks.dart';
 import 'embed_view.dart';
 import 'lesson_scope.dart';
 import 'media_player.dart';
+import 'tutor_sheet.dart';
 
 class _LessonData {
   _LessonData(this.lesson, this.course, this.access);
@@ -386,6 +387,7 @@ class _LessonScreenState extends State<LessonScreen> with WidgetsBindingObserver
     } else if (l.content.isNotEmpty) {
       children.add(Text(l.content, style: Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5)));
     }
+    if (l.exam == null) children.add(TutorButton(courseId: widget.courseId, lessonId: widget.lessonId));
     if (l.exam != null) children.add(_examCard(l.exam!, webPath));
     if (l.isAssignment) {
       children.add(_InfoCard(

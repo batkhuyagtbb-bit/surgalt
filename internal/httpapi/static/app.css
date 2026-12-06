@@ -1692,6 +1692,12 @@ html.reader-open{overflow:hidden}
 .rq-text.ok{border-color:var(--teal);background:var(--teal-soft)}.rq-text.bad{border-color:var(--coral);background:var(--coral-soft)}
 .rq-correct{margin:8px 0 0;color:var(--teal);font-weight:600}
 .rq-match{display:grid;gap:8px}
+.ai-tutor{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.ai-chat{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--line-2);border-radius:16px;background:var(--surface)}
+.ai-log{display:grid;gap:8px;max-height:420px;overflow:auto}
+.ai-msg{max-width:92%;padding:9px 12px;border-radius:14px;line-height:1.5}.ai-msg p{margin:0 0 .5em}.ai-msg p:last-child{margin:0}
+.ai-bot{justify-self:start;background:var(--brand-soft)}.ai-me{justify-self:end;background:var(--brand);color:#fff}.ai-wait{opacity:.6;font-style:italic}
+.ai-form{display:flex;gap:8px;align-items:flex-end}.ai-form textarea{flex:1;min-width:0;resize:vertical}
 .peer-rv{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.peer-rv h4{margin:0 0 8px}
 .peer-item{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line-2);border-radius:14px;background:var(--surface)}
 .peer-form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.peer-form label{display:grid;gap:4px;font-size:.85rem}.peer-form .grow{flex:1 1 240px}.peer-form input[type=number]{width:6.5em}.peer-form .form-error{flex:0 0 100%;margin:0}
