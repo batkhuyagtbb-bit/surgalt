@@ -655,7 +655,7 @@ func (s *Server) handleMyStudents(w http.ResponseWriter, r *http.Request) {
 		rows = s.withConvs(r.Context(), c.UID, cut(w, p, rows))
 	}
 	for _, row := range rows {
-		s.seen.book.add(c.UID, row.User.ID)
+		s.seen.book.addStudents(c.UID, row.User.ID)
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	writeJSON(w, http.StatusOK, rows)

@@ -3,7 +3,9 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +30,54 @@ func (p *presence) lastSeen(uid string) (time.Time, bool) {
 	return v.(time.Time), true
 }
 
+// watching — суралцагч яг одоо аль хичээлийг үзэж байгаа (санах ойд). Идэвхийн сесс эхлэхэд бичигдэж, beat бүрт
+// (15 сек) шинэчлэгдэнэ; watchTTL дотор beat ирээгүй бол хүчингүй. Зөвхөн тухайн сургалтын багш нарт харагдана.
+type watching struct {
+	CourseID string `json:"course_id"`
+	LessonID string `json:"lesson_id"`
+	Course   string `json:"course"`
+	Lesson   string `json:"lesson"`
+	Kind     string `json:"kind"` // lesson | exam
+	teachers []string
+	at       time.Time
+}
+
+const watchTTL = 50 * time.Second
+
+type watchBook struct{ m sync.Map } // uid -> *watching
+
+func (b *watchBook) set(uid string, w *watching) { w.at = time.Now(); b.m.Store(uid, w) }
+func (b *watchBook) clear(uid string)            { b.m.Delete(uid) }
+
+// touch — beat ирлээ: бичлэгийг сунгана. Сервер дахин ассаны дараа бичлэг байхгүй бол сессээс сэргээнэ.
+func (b *watchBook) touch(sess *store.StudySession) {
+	if v, ok := b.m.Load(sess.UserID); ok {
+		if w := v.(*watching); w.LessonID == sess.LessonID {
+			nw := *w
+			b.set(sess.UserID, &nw)
+			return
+		}
+	}
+	b.set(sess.UserID, &watching{CourseID: sess.CourseID, LessonID: sess.LessonID, Lesson: sess.Title, Kind: sess.Kind, teachers: []string{sess.TeacherID}})
+}
+
+// get — viewer нь тухайн сургалтын багш бол суралцагчийн одоо үзэж буй хичээл.
+func (b *watchBook) get(uid, viewer string) *watching {
+	v, ok := b.m.Load(uid)
+	if !ok {
+		return nil
+	}
+	w := v.(*watching)
+	if time.Since(w.at) > watchTTL {
+		b.m.CompareAndDelete(uid, v)
+		return nil
+	}
+	if !slices.Contains(w.teachers, viewer) {
+		return nil
+	}
+	return w
+}
+
 // contactBook — хэрэглэгч бүрд чатын жагсаалтад нь аль хэдийн харуулсан хүмүүс (яриа, суралцагчид, багш нар,
 // ангийн найзууд). Онлайн төлөвийг зөвхөн тэдэнд нь өгнө: гадны хүн ID таамаглаж хэн сайтад байгааг шалгаж чадахгүй.
 // Санах ойд л хадгална; 24 цаг жагсаалтаа ачаалаагүй хэрэглэгчийнх цэвэрлэгдэнэ.
@@ -38,6 +88,7 @@ type contactBook struct {
 }
 
 type contactSet struct {
+	stu map[string]struct{} // эдгээрээс миний суралцагчид (багшид л): аль хэсэгт байгааг нь харна
 	ids map[string]struct{}
 	at  time.Time
 }
@@ -78,6 +129,94 @@ func (b *contactBook) add(uid string, ids ...string) {
 	}
 }
 
+// addStudents — багшийн суралцагчдын жагсаалтаас: харилцагч + «миний суралцагч» тэмдэг.
+func (b *contactBook) addStudents(uid string, ids ...string) {
+	b.add(uid, ids...)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	cs := b.m[uid]
+	if cs == nil {
+		return
+	}
+	if cs.stu == nil {
+		cs.stu = map[string]struct{}{}
+	}
+	for _, id := range ids {
+		if _, ok := cs.ids[id]; ok {
+			cs.stu[id] = struct{}{}
+		}
+	}
+}
+
+func (b *contactBook) isStudent(uid, id string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	cs := b.m[uid]
+	if cs == nil {
+		return false
+	}
+	_, ok := cs.stu[id]
+	return ok
+}
+
+// whereLabel — хуудасны замаас «сайтын аль хэсэгт байгаа»-г гаргана. Бичвэрийг сервер өөрөө зохиодог тул
+// суралцагч багшид дурын үг харуулж чадахгүй.
+func (s *Server) whereLabel(ctx context.Context, path, hash string) string {
+	seg := strings.Split(strings.Trim(path, "/"), "/")
+	hash = strings.TrimPrefix(hash, "#")
+	switch seg[0] {
+	case "":
+		return "Нүүр хуудас"
+	case "c":
+		if len(seg) > 1 {
+			if c, err := s.publicCourse(ctx, seg[1]); err == nil {
+				return "Сургалтын хуудас · " + c.Data.Course.Title
+			}
+		}
+		return "Сургалтын хуудас"
+	case "t":
+		return "Багшийн профайл үзэж байна"
+	case "b":
+		return "Номын хуудас"
+	case "lab":
+		return "Виртуал лаборатори"
+	case "ar":
+		return "AR / 3D загвар"
+	case "me", "studio":
+		if strings.HasPrefix(hash, "chat") {
+			return "Чат"
+		}
+		return "Миний хуудас"
+	case "pay":
+		return "Төлбөрийн хуудас"
+	case "search":
+		return "Хайлт"
+	}
+	return "Сайтад байна"
+}
+
+// handleMyWhere: POST /api/me/where {path, hash} — хуудас нээх, таб солих бүрт: одоо сайтын аль хэсэгт байгаа.
+// Санах ойд л хадгална; зөвхөн багш нь (суралцагчдынхаа) харна.
+func (s *Server) handleMyWhere(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Path string `json:"path"`
+		Hash string `json:"hash"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.Path) > 200 || len(in.Hash) > 200 {
+		writeErr(w, http.StatusBadRequest, "зам хэт урт")
+		return
+	}
+	s.where.Store(c.UID, s.whereLabel(r.Context(), in.Path, in.Hash))
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (b *contactBook) list(uid string) []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -108,16 +247,24 @@ func (s *Server) knowConvs(uid string, convs []store.Conversation) {
 	s.seen.book.add(uid, ids...)
 }
 
-// handleMyPresence: GET /api/me/presence → {"online": [uid…], "seen": {uid: time}} — чатын жагсаалтын хүмүүсээс
+// handleMyPresence: GET /api/me/presence → {"online": [uid…], "seen": {uid: time}, "watching": {uid: {course, lesson…}}, "where": {uid: "хэсэг"}} — чатын жагсаалтын хүмүүсээс
 // хэн одоо сайтад байгаа (нээлттэй WebSocket), хэн сүүлийн 24 цагт идэвхтэй байсан.
 func (s *Server) handleMyPresence(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.requireUser(w, r)
 	if !ok {
 		return
 	}
-	online, seen := []string{}, map[string]time.Time{}
+	online, seen, watch, where := []string{}, map[string]time.Time{}, map[string]*watching{}, map[string]string{}
 	for _, id := range s.seen.book.list(c.UID) {
+		if w := s.watch.get(id, c.UID); w != nil { // аппаас үзэж буй (WebSocket-гүй) суралцагч ч гэсэн
+			watch[id] = w
+		}
 		if s.hub.Online(chat.TeacherKey(id)) { // бүртгэлтэй хэрэглэгч бүр өөрийн ID-н сувагт холбогддог
+			online = append(online, id)
+			if v, ok := s.where.Load(id); ok && s.seen.book.isStudent(c.UID, id) {
+				where[id] = v.(string)
+			}
+		} else if watch[id] != nil {
 			online = append(online, id)
 		} else if t, ok := s.seen.lastSeen(id); ok && time.Since(t) < 24*time.Hour {
 			seen[id] = t
@@ -125,7 +272,7 @@ func (s *Server) handleMyPresence(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(online)
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"online": online, "seen": seen})
+	writeJSON(w, http.StatusOK, map[string]any{"online": online, "seen": seen, "watching": watch, "where": where})
 }
 
 // handleTeacherPresence: GET /api/teachers/{username}/presence → {"online": bool, "last_seen"?: time}

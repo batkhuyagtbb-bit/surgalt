@@ -998,7 +998,11 @@ func (s *Server) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 	if !teaches(course, c.UID) {
 		_ = s.store.MarkLessonViewed(r.Context(), c.UID, course.ID, l.ID)
 		if l.IsFree { // үнэгүй хичээл үзсэнийг багшид мэдэгдэнэ (нэгтгэж)
-			s.trackView(r, course.TeacherID, NotifLessonView, l.ID, l.Title, "/c/"+cid)
+			viewer := ""
+			if p, ok := s.principal(r); ok && !p.IsGuest() {
+				viewer = p.UID
+			}
+			s.trackView(r, viewer, course.TeacherID, NotifLessonView, l.ID, l.Title, "/c/"+cid)
 		}
 	}
 	// ?include=highlights,discussion — хичээл нээхэд тодруулга, хэлэлцүүлгийг нэг хүсэлтээр (тус бүр эрх шалгадаг

@@ -762,7 +762,7 @@ func (s *Server) handleBoardOps(w http.ResponseWriter, r *http.Request) {
 		case "clear":
 			op.ID, op.O = "", nil
 			ops = append(ops, op)
-		case "ptr", "ink", "view":
+		case "ptr", "ink", "view", "lab": // lab — хамтын лабораторийн төлөв (самбарт хадгалахгүй, зөвхөн дамжуулна)
 			if len(op.O) > boardFxBytes || !boardObjIDRe.MatchString(op.ID) && op.ID != "" {
 				writeErr(w, http.StatusBadRequest, "дохио хэт том")
 				return

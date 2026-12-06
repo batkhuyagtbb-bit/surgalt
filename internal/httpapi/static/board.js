@@ -9,10 +9,25 @@ const { esc, api, toast, Auth, Live } = SG;
 const BI = /* Lucide (ISC) */ {"select":"<path d=\"M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z\"/>","hand":"<path d=\"M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2\"/><path d=\"M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2\"/><path d=\"M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8\"/><path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\"/>","pen":"<path d=\"M13 21h8\"/><path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/>","marker":"<path d=\"m9 11-6 6v3h9l3-3\"/><path d=\"m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4\"/>","eraser":"<path d=\"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21\"/><path d=\"m5.082 11.09 8.828 8.828\"/>","shapes":"<path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\"/>","arrow":"<path d=\"M13 5H19V11\"/><path d=\"M19 5L5 19\"/>","text":"<path d=\"M12 4v16\"/><path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\"/><path d=\"M9 20h6\"/>","sticky":"<path d=\"M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z\"/><path d=\"M15 3v5a1 1 0 0 0 1 1h5\"/>","image":"<path d=\"M16 5h6\"/><path d=\"M19 2v6\"/><path d=\"M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/>","icons":"<path d=\"M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z\"/><path d=\"M15 3v5a1 1 0 0 0 1 1h5\"/><path d=\"M8 13h.01\"/><path d=\"M16 13h.01\"/><path d=\"M10 16s.8 1 2 1c1.3 0 2-1 2-1\"/>","emoji":"<path d=\"M15 10V9\"/><path d=\"M7.084 14.302a5.12 5.12 0 009.833 0 .24.24 0 00-.235-.302H7.32a.24.24 0 00-.235.302\"/><path d=\"M9 10V9\"/><circle cx=\"12\" cy=\"12\" r=\"10\"/>","laser":"<path d=\"m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72\"/><path d=\"m14 7 3 3\"/><path d=\"M5 6v4\"/><path d=\"M19 14v4\"/><path d=\"M10 2v2\"/><path d=\"M7 8H3\"/><path d=\"M21 16h-4\"/><path d=\"M11 3H9\"/>","undo":"<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>","redo":"<path d=\"m15 14 5-5-5-5\"/><path d=\"M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13\"/>","zin":"<circle cx=\"11\" cy=\"11\" r=\"8\"/><line x1=\"21\" x2=\"16.65\" y1=\"21\" y2=\"16.65\"/><line x1=\"11\" x2=\"11\" y1=\"8\" y2=\"14\"/><line x1=\"8\" x2=\"14\" y1=\"11\" y2=\"11\"/>","zout":"<circle cx=\"11\" cy=\"11\" r=\"8\"/><line x1=\"21\" x2=\"16.65\" y1=\"21\" y2=\"16.65\"/><line x1=\"8\" x2=\"14\" y1=\"11\" y2=\"11\"/>","fit":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/>","download":"<path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/>","lock":"<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>","unlock":"<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 9.9-1\"/>","copy":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>","front":"<rect x=\"8\" y=\"8\" width=\"8\" height=\"8\" rx=\"2\"/><path d=\"M4 10a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2\"/><path d=\"M14 20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2\"/>","back":"<rect x=\"14\" y=\"14\" width=\"8\" height=\"8\" rx=\"2\"/><rect x=\"2\" y=\"2\" width=\"8\" height=\"8\" rx=\"2\"/><path d=\"M7 14v1a2 2 0 0 0 2 2h1\"/><path d=\"M14 7h1a2 2 0 0 1 2 2v1\"/>","users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><path d=\"M16 3.128a4 4 0 0 1 0 7.744\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/>","grid":"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/>","x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","more":"<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>","crop":"<path d=\"M6 2v14a2 2 0 0 0 2 2h14\"/><path d=\"M18 22V8a2 2 0 0 0-2-2H2\"/>","wand":"<path d=\"M15 4V2\"/><path d=\"M15 16v-2\"/><path d=\"M8 9h2\"/><path d=\"M20 9h2\"/><path d=\"M17.8 11.8 19 13\"/><path d=\"M15 9h.01\"/><path d=\"M17.8 6.2 19 5\"/><path d=\"m3 21 9-9\"/><path d=\"M12.2 6.2 11 5\"/>","lasso":"<path d=\"M3.704 14.467a10 8 0 1 1 3.115 2.375\"/><path d=\"M7 22a5 5 0 0 1-2-3.994\"/><circle cx=\"5\" cy=\"16\" r=\"2\"/>","check":"<path d=\"M20 6 9 17l-5-5\"/>","pause":"<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/>","play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>","eye":"<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","spot":"<path d=\"M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z\"/><path d=\"M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14\"/><path d=\"M8 6v8\"/>","shuffle":"<path d=\"m18 14 4 4-4 4\"/><path d=\"m18 2 4 4-4 4\"/><path d=\"M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22\"/><path d=\"M2 6h1.972a4 4 0 0 1 3.6 2.2\"/><path d=\"M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45\"/>","distribute":"<line x1=\"15\" x2=\"15\" y1=\"12\" y2=\"18\"/><line x1=\"12\" x2=\"18\" y1=\"15\" y2=\"15\"/><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>","plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","minus":"<path d=\"M5 12h14\"/>","upload":"<path d=\"M12 3v12\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/>","link":"<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>","search":"<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>","bold":"<path d=\"M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8\"/>","fill":"<path d=\"M11 7 6 2\"/><path d=\"M18.992 12H2.041\"/><path d=\"M21.145 18.38A3.34 3.34 0 0 1 20 16.5a3.3 3.3 0 0 1-1.145 1.88c-.575.46-.855 1.02-.855 1.595A2 2 0 0 0 20 22a2 2 0 0 0 2-2.025c0-.58-.285-1.13-.855-1.595\"/><path d=\"m8.5 4.5 2.148-2.148a1.205 1.205 0 0 1 1.704 0l7.296 7.296a1.205 1.205 0 0 1 0 1.704l-7.592 7.592a3.615 3.615 0 0 1-5.112 0l-3.888-3.888a3.615 3.615 0 0 1 0-5.112L5.67 7.33\"/>","line":"<path d=\"M5 12h14\"/>","out":"<path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/><path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/>","board":"<path d=\"M2 3h20\"/><path d=\"M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3\"/><path d=\"m7 21 5-5 5 5\"/>","restore":"<path d=\"m11 10 3 3\"/><path d=\"M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z\"/><path d=\"M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031\"/>","target":"<line x1=\"2\" x2=\"5\" y1=\"12\" y2=\"12\"/><line x1=\"19\" x2=\"22\" y1=\"12\" y2=\"12\"/><line x1=\"12\" x2=\"12\" y1=\"2\" y2=\"5\"/><line x1=\"12\" x2=\"12\" y1=\"19\" y2=\"22\"/><circle cx=\"12\" cy=\"12\" r=\"7\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>","dash":"<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>","user":"<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/>","globe":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/>","chev":"<path d=\"m6 9 6 6 6-6\"/>","send":"<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\"/><path d=\"m21.854 2.147-10.94 10.939\"/>","trash":"<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>"};
 const bi = (n, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BI[n] || ""}</svg>`;
 const V = document.querySelector('script[src*="/static/app.js"]')?.src.split("v=")[1] || "";
+// 🧪 Лаборатори: three.js + lab.css + lab.js — анх нээх (эсвэл хамтрагчийн урилга ирэх) үед л ачаална.
+const libs = {};
+const loadOnce = (src, css) => libs[src] ||= new Promise((res, rej) => {
+  const el = document.createElement(css ? "link" : "script");
+  if (css) { el.rel = "stylesheet"; el.href = src; } else el.src = src;
+  el.onload = res; el.onerror = () => { delete libs[src]; el.remove(); rej(new Error("Лабораторийг ачаалж чадсангүй — интернэт холболтоо шалгана уу")); };
+  document.head.append(el);
+});
+const labLib = async () => {
+  if (window.SGLab) return window.SGLab;
+  await Promise.all([loadOnce("/static/lab.css?v=" + V, true), window.THREE ? null : loadOnce("/static/vendor/three-r128.min.js?v=" + V)]);
+  await loadOnce("/static/lab.js?v=" + V);
+  return window.SGLab;
+};
 Object.assign(BI, /* Lucide (ISC) */ {
   mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
   micoff: '<path d="M12 19v3"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M16.95 16.95A7 7 0 0 1 5 12v-2"/><path d="M18.89 13.23A7 7 0 0 0 19 12v-2"/><path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/>',
   chat: '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
+  flask: '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/>',
   vol: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
   volx: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
 });
@@ -244,6 +259,7 @@ function shellHTML(title) {
       <button type="button" data-pop="image" title="Зураг (I)">${bi("image")}</button>
       <button type="button" data-pop="icons" title="Дүрс тэмдэгт">${bi("icons")}</button>
       <button type="button" data-pop="emoji" title="Эможи">${bi("emoji")}</button>
+      <button type="button" data-a="lab" class="bd-labbtn" title="Хамтын ажиллагааны лаборатори — виртуал 3D туршилт (L)" aria-label="Хамтын ажиллагааны лаборатори">${bi("flask")}</button>
       <i class="bd-sep bd-tonly"></i>
       <button type="button" data-t="laser" class="bd-tonly" title="Лазер заагч (K)">${bi("laser")}</button>
     </nav>
@@ -322,7 +338,7 @@ function board({ base, lid, bid, title = "Цагаан самбар", teacher: o
   function coalesce(ops) {
     const out = [], at = new Map();
     for (const op of ops) {
-      if (op.t === "ptr" || op.t === "view") { const i = out.findIndex((x) => x && x.t === op.t); if (i >= 0) out[i] = null; out.push(op); continue; }
+      if (op.t === "ptr" || op.t === "view" || op.t === "lab") { const i = out.findIndex((x) => x && x.t === op.t); if (i >= 0) out[i] = null; out.push(op); continue; }
       if (op.t === "upd" && at.has(op.id)) { const i = at.get(op.id); out[i] = { ...out[i], o: op.o }; continue; }
       if (op.t === "del" && at.has(op.id)) { const i = at.get(op.id), wasAdd = out[i].t === "add"; out[i] = null; at.delete(op.id); if (wasAdd) continue; }
       out.push(op);
@@ -342,7 +358,7 @@ function board({ base, lid, bid, title = "Цагаан самбар", teacher: o
       if (r?.full) toast("Самбар дүүрсэн — заримыг нь устгаад дахин оролдоно уу", true);
     } catch (e) {
       if (e.status === 429 || !e.status) { // сүлжээ тасарсан: дараа нь дахин (түр дохиог хаяна)
-        queue = batch.filter((x) => x.t !== "ptr" && x.t !== "view").concat(queue);
+        queue = batch.filter((x) => x.t !== "ptr" && x.t !== "view" && x.t !== "lab").concat(queue);
         inflight = false; flushT = setTimeout(flush, e.status === 429 ? 900 : 2500); return;
       }
       toast(e.message, true);
@@ -720,7 +736,22 @@ function board({ base, lid, bid, title = "Цагаан самбар", teacher: o
     placeLasers();
   }
   function placeLasers() { const v = cv.viewportTransform; for (const l of lasers.values()) l.el.style.transform = `translate(${l.x * v[0] + v[4]}px,${l.y * v[3] + v[5]}px)`; }
-  function onFx(ops) { for (const op of ops) { if (op.t === "ptr" && op.o) showLaser("t", op.o); else if (op.t === "view" && op.o) applyView(op.o); } }
+  function onFx(ops) { for (const op of ops) { if (op.t === "ptr" && op.o) showLaser("t", op.o); else if (op.t === "view" && op.o) applyView(op.o); else if (op.t === "lab" && op.o) labRemote(op.o); } }
+  /* ---------- 🧪 Хамтын ажиллагааны лаборатори (lab.js, three.js — анх нээхэд л ачаална) ---------- */
+  // Нэг өрөөнд (багш заах / баг / хувиараа) байгаа хүмүүс «lab» түр дохиогоор нэг лабораторийн төлөвийг хуваалцана.
+  const labCtx = () => ({ host: root,
+    collab: { send: (o) => send({ t: "lab", o }), canSend: () => canEdit && !dead, get name() { return me.name; }, get uid() { return me.uid; } },
+    addImage: async (files) => { if (!canEdit) throw new Error("Энэ самбарт одоо зураг оруулах боломжгүй"); await insertBlobs(files); } });
+  async function openLab() {
+    closePops();
+    const done = busyToast("Лабораторийг ачаалж байна…");
+    try { (await labLib()).open(labCtx()); } catch (e) { toast(e.message, true); } finally { done(); }
+  }
+  function labRemote(o) {
+    if (o.a === "x" && !window.SGLab) return;
+    labLib().then((L) => L.remote(o, labCtx())).catch(() => {});
+  }
+
   const sendPtr = throttle((p) => send({ t: "ptr", o: { x: Math.round(p.x), y: Math.round(p.y), n: me.name } }), 45);
 
   /* ---------- хулгана, мэдрэгч ---------- */
@@ -968,7 +999,7 @@ function board({ base, lid, bid, title = "Цагаан самбар", teacher: o
   const typing = () => { const a = document.activeElement; return (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable) && !a.closest?.(".canvas-container")) || !!cv.getActiveObject()?.isEditing; };
   const KEYS = { v: "select", h: "hand", p: "pen", m: "marker", e: "eraser", s: "shape", t: "text", n: "note", k: "laser" };
   function onKey(e) {
-    if (dead || document.querySelector(".bd-ie")) return;
+    if (dead || document.querySelector(".bd-ie") || window.SGLab?.isOpen) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     if (e.key === "Escape") {
       if (cv.getActiveObject()?.isEditing) return;
@@ -991,15 +1022,17 @@ function board({ base, lid, bid, title = "Цагаан самбар", teacher: o
     if (k === "-") { zoomTo(cv.getZoom() / 1.2); return; }
     if (k === "0") { fitView(); return; }
     if (k === "i") { openPop("image"); return; }
+    if (k === "l") { openLab(); return; }
     if (KEYS[k] && (canEdit || k === "h")) { if (KEYS[k] === "shape") { setTool("shape"); openPop("shapes"); } else setTool(KEYS[k]); }
   }
-  const onKeyUp = (e) => { if (e.code === "Space" && spaceDown) { spaceDown = false; setTool(tool); } };
+  const onKeyUp = (e) => { if (window.SGLab?.isOpen) return; if (e.code === "Space" && spaceDown) { spaceDown = false; setTool(tool); } };
   function onCopy(e) {
-    if (typing() || dead) return;
+    if (typing() || dead || window.SGLab?.isOpen) return;
     const list = cv.getActiveObjects(); if (!list.length) return;
     clip = list.map(ser); e.clipboardData?.setData("text/plain", "⧉surgalt-board"); e.preventDefault();
   }
   async function onPaste(e) {
+    if (window.SGLab?.isOpen) return;
     if (typing() || dead || document.querySelector(".bd-ie")) return;
     const dt = e.clipboardData; if (!dt) return;
     const files = [...dt.items].filter((i) => i.kind === "file" && i.type.startsWith("image/")).map((i) => i.getAsFile()).filter(Boolean);
@@ -1743,6 +1776,7 @@ function board({ base, lid, bid, title = "Цагаан самбар", teacher: o
     if (a === "shuffle") return setState({ shuffle: true });
     if (a === "follow") { follow = true; if (lastView) applyView(lastView); renderBanner(); return; }
     if (a === "distribute") return distribute();
+    if (a === "lab") return openLab();
   });
   root.addEventListener("change", (e) => { if (e.target.matches('input[data-a="copy"]')) setState({ copy: e.target.checked }); });
   async function distribute() {
@@ -1839,6 +1873,7 @@ function board({ base, lid, bid, title = "Цагаан самбар", teacher: o
     document.removeEventListener("copy", onCopy); document.removeEventListener("paste", onPaste);
     removeEventListener("popstate", onPop);
     try { cv.dispose(); } catch {}
+    try { window.SGLab?.closeNow(); } catch {}
     root.remove(); document.documentElement.classList.remove("bd-on", "bd-chatting");
     if (cur?.destroy === destroy) cur = null;
   }

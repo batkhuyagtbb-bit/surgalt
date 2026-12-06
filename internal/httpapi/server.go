@@ -134,6 +134,8 @@ type Server struct {
 	dripOpen     *cache.Cache[bool]           // дараалсан нээлтээр нээгдсэн хичээл (service.go), 10 минут
 	activeBase   *cache.Cache[int]            // сесс → тухайн хичээлийн бусад сессийн идэвхтэй секунд (activity.go), 2 минут
 	cloudPush    cloudThrottle                // үүлэн үгийн WebSocket түлхэлт (ws_topics.go)
+	watch        watchBook                    // суралцагч одоо үзэж буй хичээл (presence.go)
+	where        sync.Map                     // uid -> сайтын аль хэсэгт байгаа (presence.go)
 	seen         presence                     // багшийн онлайн төлөв, сүүлд идэвхтэй байсан мөч (presence.go)
 	smap         sitemapCache                 // /sitemap.xml (seo.go)
 	notif        *notifier
@@ -484,6 +486,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/teachers/{username}/chat", s.handleStartChat)
 	mux.HandleFunc("GET /api/teachers/{username}/presence", s.handleTeacherPresence)
 	mux.HandleFunc("GET /api/me/presence", s.handleMyPresence)
+	mux.HandleFunc("POST /api/me/where", s.handleMyWhere)
 	mux.HandleFunc("DELETE /api/chat/{id}", s.handleHideChat)
 	mux.HandleFunc("POST /api/courses/{id}/chat", s.handleCourseChat)
 	// Бүлэг чатын харилцан үнэлгээ (peer_ratings.go): суралцагчид дундаж л, хэн хэдийг өгсөн нь зөвхөн багшид.
@@ -560,6 +563,8 @@ func (s *Server) Handler() http.Handler {
 	// «Систем хэрхэн ажилладаг вэ?» — 3D тайлбар (static/ar.html + ar.js, inline скриптгүй).
 	mux.HandleFunc("GET /ar", s.pageAR)
 	mux.HandleFunc("GET /ar.html", s.pageAR)
+	// «Хамтын ажиллагааны лаборатори» — виртуал 3D лаборатори (static/lab.html + lab.js; мобайл апп WebView-ээр нээнэ).
+	mux.HandleFunc("GET /lab", s.pageLab)
 	mux.HandleFunc("GET /terms", s.pageStatic("terms"))
 	mux.HandleFunc("GET /data-deletion", s.pageDataDeletion)
 	// /me — нэвтэрсэн хүний өөрийн хуудас руу шилжүүлнэ (багш: /t/<нэр>, суралцагч: /). Хуучин /studio холбоос ч мөн.

@@ -137,6 +137,10 @@ func (s *Server) StartActivity(ctx context.Context, uid, fallbackName, ip, cours
 	if err := s.store.CreateSession(ctx, sess); err != nil {
 		return nil, err
 	}
+	if !teaches(course, uid) { // багш нарт: энэ суралцагч одоо энэ хичээлийг үзэж байна
+		s.watch.set(uid, &watching{CourseID: course.ID, LessonID: l.ID, Course: course.Title, Lesson: l.Title, Kind: kind,
+			teachers: append([]string{course.TeacherID}, course.Teachers...)})
+	}
 	s.reviewDueChanged(uid) // давтах popup: хичээлд эргэж орлоо
 	done, err := s.lessonActiveSec(ctx, uid, l.ID)
 	if err != nil {
@@ -182,6 +186,11 @@ func (s *Server) RecordBeat(ctx context.Context, uid string, in BeatInput) (int,
 	}
 	if sess.Ended {
 		return 0, apiError(http.StatusConflict, "сесс дууссан", nil)
+	}
+	if in.End != "" {
+		s.watch.clear(uid)
+	} else if sess.TeacherID != uid {
+		s.watch.touch(sess)
 	}
 	budget := int(time.Since(sess.LastAt).Seconds()) + 5
 	budget = min(max(budget, 0), 180)

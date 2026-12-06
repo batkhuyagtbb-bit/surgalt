@@ -457,12 +457,12 @@ func (s *Server) handleTrackView(w http.ResponseWriter, r *http.Request) {
 	case "profile":
 		if p, err := s.publicProfile(r.Context(), in.ID); err == nil && p.Data.Teacher.ID != uid {
 			t := p.Data.Teacher
-			s.trackView(r, t.ID, NotifProfileView, t.ID, "", "/t/"+t.Username)
+			s.trackView(r, uid, t.ID, NotifProfileView, t.ID, "", "/t/"+t.Username)
 			teacherID, target = t.ID, t.ID
 		}
 	case "course":
 		if c, err := s.publicCourse(r.Context(), in.ID); err == nil && !teaches(&c.Data.Course, uid) {
-			s.trackView(r, c.Data.Course.TeacherID, NotifCourseView, c.Data.Course.ID, c.Data.Course.Title, "/c/"+c.Data.Course.ID)
+			s.trackView(r, uid, c.Data.Course.TeacherID, NotifCourseView, c.Data.Course.ID, c.Data.Course.Title, "/c/"+c.Data.Course.ID)
 			teacherID, target = c.Data.Course.TeacherID, c.Data.Course.ID
 		}
 	}
@@ -600,6 +600,23 @@ func (s *Server) pageAR(w http.ResponseWriter, r *http.Request) {
 	for _, f := range []string{"/static/ar.js", "/static/vendor/three-r128.min.js"} {
 		b = bytes.ReplaceAll(b, []byte(`src="`+f+`"`), []byte(`src="`+f+`?v=`+assetVersion+`"`))
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write(b)
+}
+
+// pageLab — «Хамтын ажиллагааны лаборатори» (static/lab.html: template-гүй, inline скриптгүй). Скрипт, CSS-ийг
+// ?v=<assetVersion>-тэй холбоно; lab.js туршилтын файлуудаа (lab-sim-*.js) өөрийн v-ээр ачаална.
+func (s *Server) pageLab(w http.ResponseWriter, r *http.Request) {
+	b, err := staticFS.ReadFile("static/lab.html")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	for _, f := range []string{"/static/lab.js", "/static/vendor/three-r128.min.js"} {
+		b = bytes.ReplaceAll(b, []byte(`src="`+f+`"`), []byte(`src="`+f+`?v=`+assetVersion+`"`))
+	}
+	b = bytes.ReplaceAll(b, []byte(`href="/static/lab.css"`), []byte(`href="/static/lab.css?v=`+assetVersion+`"`))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(b)

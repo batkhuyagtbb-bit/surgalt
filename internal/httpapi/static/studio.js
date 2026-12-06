@@ -744,6 +744,8 @@ Object.assign(ICON, {
   spacing: '<path d="M11 6h9M11 12h9M11 18h9"/><path d="M5 4v16M3 6.5 5 4l2 2.5M3 17.5 5 20l2-2.5"/>',
   hr: '<path d="M3 12h18"/><path d="M8 7h8M8 17h8" opacity=".45"/>', eraser: '<path d="m7 21-4-4L14 6l6 6-8 9H7z"/><path d="M10 10l6 6M7 21h14"/>',
   sigma: '<path d="M17.5 6.5V4.5h-11l6.5 7.5-6.5 7.5h11v-2"/>',
+  xls: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9.5 12 5 5M14.5 12l-5 5"/>',
+  dna: '<path d="M7 2c0 5 10 5 10 10S7 17 7 22"/><path d="M17 2c0 5-10 5-10 10s10 5 10 10"/><path d="M8.6 5h6.8M10 8.5h4M10 15.5h4M8.6 19h6.8"/>',
 });
 const RT_FORE = ["#111827", "#6b7280", "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0d9488", "#0891b2", "#1f3c8f", "#7c3aed", "#db2777", "#92400e"];
 const RT_BACK = ["#fff1a8", "#fde68a", "#fecaca", "#fed7aa", "#bbf7d0", "#99f6e4", "#bae6fd", "#c7d2fe", "#e9d5ff", "#fbcfe8", "#e5e7eb", "#f3f4f6"];
@@ -764,6 +766,148 @@ const EQ_TPL = [
   ["acc", "Вектор", "\\vec{a}", "a⃗", [["\\vec{a}", "Вектор"], ["\\overrightarrow{AB}", "Вектор AB"], ["\\hat{a}", "Малгай"], ["\\bar{x}", "Дундаж (зураас)"], ["\\overline{AB}", "Хэрчим"], ["\\dot{x}", "Цэг"], ["\\tilde{a}", "Долгион"]]],
   ["mat", "Матриц", "\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}", "[⋮]", [["\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}", "2×2 матриц"], ["\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}", "Дөрвөлжин хаалттай"], ["\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}", "Тодорхойлогч"], ["\\begin{pmatrix} a_{11} & a_{12} & a_{13} \\\\ a_{21} & a_{22} & a_{23} \\\\ a_{31} & a_{32} & a_{33} \\end{pmatrix}", "3×3 матриц"]]],
   ["cases", "Систем", "\\begin{cases}a\\\\b\\end{cases}", "{", [["\\begin{cases} x, & x \\ge 0 \\\\ -x, & x < 0 \\end{cases}", "Хэсэгчилсэн функц"], ["\\begin{cases} a_{1}x + b_{1}y = c_{1} \\\\ a_{2}x + b_{2}y = c_{2} \\end{cases}", "Тэгшитгэлийн систем"]]],
+];
+// Хичээлийн бэлэн томьёо (Word-ийн «Equation» дахь бэлэн томьёо шиг): мөр бүр «нэр | TeX» (эхний | хүртэл нэр).
+// Хими mhchem (\ce)-гүй — \mathrm{H_2O}, сум; гар утасны апп (flutter_math_fork) ч мөн зурдаг байх ёстой.
+// [түлхүүр, нэр, товчны TeX дүрс (эсвэл null), KaTeX-гүй үеийн дүрс, томьёонууд [TeX, нэр]]
+const eqList = (s) => s.trim().split("\n").map((l) => { const i = l.indexOf("|"); return [l.slice(i + 1).trim(), l.slice(0, i).trim()]; });
+const EQ_SUBJ = [
+  ["s-alg", "Алгебр", "x^2", "x²", eqList(String.raw`
+Квадрат тэгшитгэл | ax^2 + bx + c = 0
+Дискриминант | D = b^2 - 4ac
+Квадрат тэгшитгэлийн шийд | x_{1,2} = \frac{-b \pm \sqrt{D}}{2a}
+Виетийн теорем | x_1 + x_2 = -\frac{b}{a}, \quad x_1 x_2 = \frac{c}{a}
+Нийлбэрийн квадрат | (a + b)^2 = a^2 + 2ab + b^2
+Ялгаварын квадрат | (a - b)^2 = a^2 - 2ab + b^2
+Квадратуудын ялгавар | a^2 - b^2 = (a - b)(a + b)
+Нийлбэрийн куб | (a + b)^3 = a^3 + 3a^2 b + 3ab^2 + b^3
+Зэргийн чанар | a^m \cdot a^n = a^{m+n}
+Логарифмын чанар | \log_a (xy) = \log_a x + \log_a y
+Логарифмын суурь солих | \log_a b = \frac{\log_c b}{\log_c a}
+Арифметик прогресс | a_n = a_1 + (n - 1)d
+Арифметик прогрессийн нийлбэр | S_n = \frac{(a_1 + a_n)\,n}{2}
+Геометр прогресс | b_n = b_1 q^{n-1}
+Геометр прогрессийн нийлбэр | S_n = \frac{b_1 (q^n - 1)}{q - 1}
+Ньютоны бином | (a + b)^n = \sum_{k=0}^{n} \binom{n}{k} a^{n-k} b^{k}
+Нийлмэл хүү | A = P\left(1 + \frac{r}{n}\right)^{nt}
+Уламжлал | (x^n)' = n x^{n-1}
+Ньютон–Лейбницийн томьёо | \int_a^b f(x)\,dx = F(b) - F(a)
+Гайхамшигт хязгаар | \lim_{x \to 0} \frac{\sin x}{x} = 1
+e тоо | \lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^n = e`)],
+  ["s-geo", "Геометр", "\\triangle", "△", eqList(String.raw`
+Пифагорын теорем | a^2 + b^2 = c^2
+Гурвалжны талбай | S = \frac{1}{2} a h_a
+Гурвалжны талбай (синусаар) | S = \frac{1}{2} ab \sin\gamma
+Героны томьёо | S = \sqrt{p(p - a)(p - b)(p - c)}
+Тэгш өнцөгтийн талбай | S = ab
+Трапецийн талбай | S = \frac{a + b}{2} \cdot h
+Тойргийн урт | C = 2\pi r
+Дугуйн талбай | S = \pi r^2
+Кубын эзэлхүүн | V = a^3
+Призмийн эзэлхүүн | V = S h
+Пирамидын эзэлхүүн | V = \frac{1}{3} S h
+Цилиндрийн эзэлхүүн | V = \pi r^2 h
+Конусын эзэлхүүн | V = \frac{1}{3}\pi r^2 h
+Бөмбөлгийн эзэлхүүн | V = \frac{4}{3}\pi r^3
+Бөмбөрцгийн гадаргуу | S = 4\pi r^2
+Косинусын теорем | c^2 = a^2 + b^2 - 2ab\cos\gamma
+Синусын теорем | \frac{a}{\sin\alpha} = \frac{b}{\sin\beta} = \frac{c}{\sin\gamma} = 2R
+Хоёр цэгийн хоорондох зай | d = \sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2}
+Шулууны тэгшитгэл | y = kx + b
+Тойргийн тэгшитгэл | (x - a)^2 + (y - b)^2 = R^2`)],
+  ["s-trig", "Тригонометр", "\\sin", "sin", eqList(String.raw`
+Үндсэн адилтгал | \sin^2\alpha + \cos^2\alpha = 1
+Тангенс | \tan\alpha = \frac{\sin\alpha}{\cos\alpha}
+Котангенс | \cot\alpha = \frac{\cos\alpha}{\sin\alpha}
+Тангенс ба котангенс | \tan\alpha \cdot \cot\alpha = 1
+Тангенс ба косинус | 1 + \tan^2\alpha = \frac{1}{\cos^2\alpha}
+Давхар өнцгийн синус | \sin 2\alpha = 2\sin\alpha\cos\alpha
+Давхар өнцгийн косинус | \cos 2\alpha = \cos^2\alpha - \sin^2\alpha
+Нийлбэрийн синус | \sin(\alpha \pm \beta) = \sin\alpha\cos\beta \pm \cos\alpha\sin\beta
+Нийлбэрийн косинус | \cos(\alpha \pm \beta) = \cos\alpha\cos\beta \mp \sin\alpha\sin\beta
+Нийлбэрийн тангенс | \tan(\alpha + \beta) = \frac{\tan\alpha + \tan\beta}{1 - \tan\alpha\tan\beta}
+Хагас өнцгийн томьёо | \sin^2\frac{\alpha}{2} = \frac{1 - \cos\alpha}{2}
+Синусын тэгшитгэл | \sin x = a \;\Rightarrow\; x = (-1)^n \arcsin a + \pi n
+Косинусын тэгшитгэл | \cos x = a \;\Rightarrow\; x = \pm\arccos a + 2\pi n
+Градус ба радиан | 180^\circ = \pi`)],
+  ["s-stat", "Статистик", "\\bar{x}", "x̄", eqList(String.raw`
+Арифметик дундаж | \bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i
+Дисперс | D = \frac{1}{n}\sum_{i=1}^{n} (x_i - \bar{x})^2
+Стандарт хазайлт | \sigma = \sqrt{\frac{1}{n}\sum_{i=1}^{n} (x_i - \bar{x})^2}
+Магадлал | P(A) = \frac{m}{n}
+Эсрэг үзэгдэл | P(\bar{A}) = 1 - P(A)
+Магадлалын нэмэх дүрэм | P(A \cup B) = P(A) + P(B) - P(A \cap B)
+Үл хамаарах үзэгдэл | P(A \cap B) = P(A) \cdot P(B)
+Нөхцөлт магадлал | P(A \mid B) = \frac{P(A \cap B)}{P(B)}
+Байесын томьёо | P(A \mid B) = \frac{P(B \mid A)\,P(A)}{P(B)}
+Сэлгэмэл | P_n = n!
+Байрлал | A_n^k = \frac{n!}{(n - k)!}
+Хэсэглэл | C_n^k = \frac{n!}{k!\,(n - k)!}
+Бернуллийн томьёо | P_n(k) = C_n^k\, p^k (1 - p)^{n-k}
+Математик дундаж | M(X) = \sum_{i} x_i p_i`)],
+  ["s-phys", "Физик", "\\vec{F}", "F⃗", eqList(String.raw`
+Хурд | v = \frac{S}{t}
+Хурдатгал | a = \frac{v - v_0}{t}
+Жигд хувьсах хөдөлгөөний зам | S = v_0 t + \frac{a t^2}{2}
+Хурд ба замын холбоо | v^2 - v_0^2 = 2aS
+Ньютоны II хууль | \vec{F} = m\vec{a}
+Бүх ертөнцийн таталцлын хууль | F = G\frac{m_1 m_2}{r^2}
+Хүндийн хүч | F = mg
+Гукийн хууль | F = -kx
+Үрэлтийн хүч | F = \mu N
+Импульс | \vec{p} = m\vec{v}
+Механик ажил | A = F S \cos\alpha
+Чадал | N = \frac{A}{t}
+Кинетик энерги | E_k = \frac{m v^2}{2}
+Потенциал энерги | E_p = mgh
+Даралт | P = \frac{F}{S}
+Шингэний даралт | P = \rho g h
+Архимедын хүч | F_A = \rho g V
+Нягт | \rho = \frac{m}{V}
+Дулааны тоо хэмжээ | Q = cm(t_2 - t_1)
+Идеал хийн төлөвийн тэгшитгэл | pV = \frac{m}{M} RT
+Омын хууль | I = \frac{U}{R}
+Цахилгаан чадал | P = UI
+Жоуль–Ленцийн хууль | Q = I^2 R t
+Кулоны хууль | F = k\frac{q_1 q_2}{r^2}
+Долгионы урт | \lambda = vT = \frac{v}{\nu}
+Фотоны энерги | E = h\nu
+Эйнштейний томьёо | E = mc^2
+Математик дүүжингийн үе | T = 2\pi\sqrt{\frac{l}{g}}
+Пүршин дүүжингийн үе | T = 2\pi\sqrt{\frac{m}{k}}
+Нимгэн линзийн томьёо | \frac{1}{F} = \frac{1}{d} + \frac{1}{f}`)],
+  ["s-chem", "Хими", "\\mathrm{H_2O}", "H₂O", eqList(String.raw`
+Ус үүсэх урвал | 2\mathrm{H_2} + \mathrm{O_2} \rightarrow 2\mathrm{H_2O}
+Метаны шаталт | \mathrm{CH_4} + 2\mathrm{O_2} \rightarrow \mathrm{CO_2} + 2\mathrm{H_2O}
+Фотосинтез | 6\mathrm{CO_2} + 6\mathrm{H_2O} \xrightarrow{h\nu} \mathrm{C_6H_{12}O_6} + 6\mathrm{O_2}
+Саармагжих урвал | \mathrm{HCl} + \mathrm{NaOH} \rightarrow \mathrm{NaCl} + \mathrm{H_2O}
+Тунадас үүсэх | \mathrm{Ba^{2+}} + \mathrm{SO_4^{2-}} \rightarrow \mathrm{BaSO_4}\downarrow
+Хий ялгарах | \mathrm{CaCO_3} + 2\mathrm{HCl} \rightarrow \mathrm{CaCl_2} + \mathrm{H_2O} + \mathrm{CO_2}\uparrow
+Халаахад задрах | \mathrm{CaCO_3} \xrightarrow{t^\circ} \mathrm{CaO} + \mathrm{CO_2}\uparrow
+Тэнцвэрт урвал | \mathrm{N_2} + 3\mathrm{H_2} \rightleftharpoons 2\mathrm{NH_3}
+Исэлдэх (электрон алдах) | \mathrm{Fe^{0}} - 2e^{-} \rightarrow \mathrm{Fe^{2+}}
+Ион | \mathrm{NH_4^{+}}
+Изотоп | {}^{14}_{6}\mathrm{C}
+Бодисын тоо хэмжээ | n = \frac{m}{M}
+Хийн молийн эзэлхүүн | n = \frac{V}{V_m}
+Бөөмсийн тоо | N = n \cdot N_A
+Авогадрогийн тоо | N_A = 6{,}02 \cdot 10^{23}\ \mathrm{mol^{-1}}
+Молийн концентраци | C_M = \frac{n}{V}
+Массын хувь | \omega = \frac{m_1}{m} \cdot 100\%
+Устөрөгчийн илтгэгч | \mathrm{pH} = -\lg[\mathrm{H^{+}}]
+Менделеев–Клапейроны тэгшитгэл | pV = nRT
+Урвалын хурд | v = \frac{\Delta C}{\Delta t}`)],
+  ["s-bio", "Биологи", null, "", eqList(String.raw`
+Харди–Вайнбергийн хууль | p^2 + 2pq + q^2 = 1
+Аллелийн давтамж | p + q = 1
+Амьсгал (глюкоз задрах) | \mathrm{C_6H_{12}O_6} + 6\mathrm{O_2} \rightarrow 6\mathrm{CO_2} + 6\mathrm{H_2O} + E
+Фотосинтез | 6\mathrm{CO_2} + 6\mathrm{H_2O} \xrightarrow{h\nu} \mathrm{C_6H_{12}O_6} + 6\mathrm{O_2}
+Популяцийн экспоненциал өсөлт | \frac{dN}{dt} = rN
+Логистик өсөлт | \frac{dN}{dt} = rN\,\frac{K - N}{K}
+Популяцийн өсөлтийн хурд | r = \frac{N_{t+1} - N_t}{N_t}
+Симпсоны олон янз байдлын индекс | D = 1 - \sum_{i} \left(\frac{n_i}{N}\right)^2
+Биеийн жингийн индекс | \mathrm{BMI} = \frac{m}{h^2}
+Микроскопын томруулалт | M = M_{1} \cdot M_{2}`)],
 ];
 // Тэмдэгт: [харагдах, TeX]
 const EQ_SYM = [
@@ -835,6 +979,7 @@ const rtPaneHTML = () => rtPanes ||= {
     + rtGrp("Холбоос", [rtBig('data-cmd="link"', "link", "Холбоос", "Холбоос (Ctrl+K)")])
     + rtGrp("Тэмдэгт", [rtBig('data-rt-eq="i"', "sigma", "Томьёо", "Томьёо оруулах (Alt+=)")]),
   math: rtGrp("Томьёо", [`<span class="rt-split">${rtBig('data-rt-eq="i"', "sigma", "Шинэ томьёо", "Шинэ томьёо — мөр дотор (Alt+=)")}<button type="button" class="rt-split-dd" data-rt-eqmenu title="Мөр дотор эсвэл тусдаа мөрөнд" aria-label="Томьёоны байрлал сонгох" aria-haspopup="true">${ico("down", 14)}</button></span>`])
+    + rtGrp("Бэлэн томьёо", [EQ_SUBJ.map(([k, n, pv, u]) => `<button type="button" class="rt-big rt-tpl rt-subj" data-rt-tpl="${k}" title="${n} — бэлэн томьёо" aria-label="${n} — бэлэн томьёо" aria-haspopup="true"><span class="rt-tpl-i"${pv ? ` data-pv="${esc(pv)}"` : ""}>${pv ? u : ico("dna", 22)}</span><span>${n}</span></button>`).join("")])
     + rtGrp("Бүтэц", [EQ_TPL.map(([k, n, pv, u]) => `<button type="button" class="rt-big rt-tpl" data-rt-tpl="${k}" title="${n}" aria-label="${n}" aria-haspopup="true"><span class="rt-tpl-i" data-pv="${esc(pv)}">${u}</span><span>${n}</span></button>`).join("")])
     + rtGrp("Тэмдэгт", [`<div class="rt-syms">${EQ_QUICK.map(eqSymBtn).join("")}<button type="button" class="rt-sym rt-sym-all" data-rt-symall title="Бүх тэмдэгт" aria-label="Бүх тэмдэгт" aria-haspopup="true">⋯</button></div>`], "rt-grp-sym"),
 };
@@ -1007,18 +1152,41 @@ function mountRubricEditor(box, init) {
   };
 }
 
+// «Нэмэх» цэс — Word-ийн ribbon шиг «Оруулах | Асуулт | Байрлал» табтай, бүлэг бүрийн доор нэр; цонхны доод талд наалттай.
+// Хураасан (˅) эсэх нь энэ хөтөчид хадгалагдана; нээхэд үргэлж «Оруулах» таб (Word «Нүүр»-ээр нээгддэг шиг).
+const BA_TABS = [["insert", "Оруулах"], ["quiz", "Асуулт"], ["arrange", "Байрлал"]];
+const baMinGet = () => { try { return localStorage.getItem("sg_ba_min") === "1"; } catch { return false; } };
+const baMinSet = (on) => { try { localStorage.setItem("sg_ba_min", on ? "1" : ""); } catch {} };
+const baAdd = (t, title) => rtBig(`data-add="${t}"`, BE[t][0], BE[t][1], title);
+let baSeq = 0;
+function baRibbonHTML() {
+  const id = "ba" + ++baSeq, min = baMinGet(), mt = min ? "Цэсийг дэлгэх" : "Цэсийг хураах";
+  const P = {
+    insert: rtGrp("Текст", [baAdd("text", "Текст хэсэг нэмэх") + baAdd("heading", "Гарчиг нэмэх")])
+      + rtGrp("Медиа", [baAdd("image", "Зураг нэмэх") + baAdd("audio", "Дуу, аудио нэмэх") + baAdd("video", "Видео нэмэх (файл эсвэл YouTube холбоос)") + baAdd("file", "Файл нэмэх (PDF, Word, PowerPoint…)")])
+      + rtGrp("Интерактив", [baAdd("quiz", "Асуулт нэмэх") + baAdd("cloud", "Үүлэн үг — суралцагчдын хариулт үгийн үүл болно") + baAdd("board", "Цагаан самбар — зурж, бичиж, багаар ажиллана")])
+      + rtGrp("Вэб", [baAdd("embed", "HTML embed — холбоос эсвэл HTML код суулгах")]),
+    quiz: rtGrp("Асуулт", [baAdd("quiz", "Шинэ асуулт нэмэх")])
+      + rtGrp("Excel", [rtBig("data-import", "xls", "Excel-ээс оруулах", "Excel (.xlsx) эсвэл CSV файлаас олон асуулт нэг дор оруулах")
+        + `<a class="rt-big" href="/api/quiz-template.xlsx" download title="Асуулт бичих Excel загвар татах" aria-label="Асуулт бичих Excel загвар татах">${ico("download", 22)}<span>Загвар татах</span></a>`]),
+    arrange: rtGrp("Байрлал", [rtBig('data-sort aria-pressed="false"', "grip", "Байрлал солих", "Бүх хэсгийг нэг мөр болгон хураагаад байрлалыг амархан солих")
+        + rtBig("data-at-end", "down", "Төгсгөлд нэмэх", "Дараагийн шинэ хэсгийг хичээлийн төгсгөлд нэмэх")])
+      + rtGrp("Зөвлөгөө", [`<p class="ba-tip">Шинэ хэсэг идэвхтэй хэсгийн доор нэмэгдэнэ. Байрлалыг ↑↓ товчоор эсвэл бариад чирж солино — «Байрлал солих» дарвал бүх хэсэг хураагдана. Компьютерээсээ файл чирж оруулж болно.</p>`], "ba-grp-tip"),
+  };
+  return `<div class="be-add ba-ribbon${min ? " ba-min" : ""}" role="region" aria-label="Хэсэг нэмэх">
+    <div class="rt-tabbar"><div class="rt-tabs" role="tablist" aria-label="Хэсэг нэмэх цэс">${BA_TABS.map(([k, t], i) => `<button type="button" role="tab" class="rt-tab" id="${id}-t-${k}" aria-controls="${id}-p-${k}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" data-ba-tab="${k}">${t}</button>`).join("")}</div>
+      <span class="ba-at"></span><button type="button" class="ba-min-btn" data-ba-min aria-expanded="${!min}" title="${mt}" aria-label="${mt}">${ico(min ? "up" : "down", 16)}</button></div>
+    ${BA_TABS.map(([k], i) => `<div class="rt-pane" role="tabpanel" id="${id}-p-${k}" aria-labelledby="${id}-t-${k}" data-ba-pane="${k}"${i ? " hidden" : ""}>${P[k]}</div>`).join("")}</div>`;
+}
+
 function mountBlockEditor(f, blocks) {
   const rb = f.querySelector?.(".gr-rubric");
   if (rb) { let init = null; try { init = JSON.parse(rb.dataset.rubric || "null"); } catch {} f._rb = mountRubricEditor(rb, init); }
   const box = $(".be", f);
   box.innerHTML = `<div class="be-list">${blocks.map(beBlockHTML).join("")}</div>
-    <div class="be-add" role="toolbar" aria-label="Хэсэг нэмэх"><span class="be-add-lbl muted small">Нэмэх<span class="be-add-at"></span>:</span>${Object.entries(BE).map(([t, [icn, label]]) => `<button type="button" class="btn btn-glass btn-sm" data-add="${t}">${ico(icn, 15)}${label}</button>`).join("")}
-      <button type="button" class="btn btn-ghost btn-sm be-sort" data-sort aria-pressed="false" title="Бүх хэсгийг нэг мөр болгон хураагаад байрлалыг амархан солих">${ico("grip", 15)}<span>Байрлал солих</span></button></div>
-    <div class="be-import"><button type="button" class="btn btn-glass btn-sm" data-import>${ico("files", 15)}Excel-ээс асуулт оруулах</button>
-      <a class="link small" href="/api/quiz-template.xlsx" download>Excel загвар татах</a><input type="file" class="be-xlsx" accept=".xlsx,.csv" hidden></div>
-    <p class="muted small be-tip">${ico("grip", 13)} Шинэ хэсэг идэвхтэй хэсгийн доор нэмэгдэнэ. Байрлалыг ↑↓ товчоор эсвэл бариад чирж солино — «Байрлал солих» дарвал бүх хэсэг хураагдана. Компьютерээсээ файл чирж оруулж болно.</p>
-    <input type="file" class="be-file" hidden><input type="file" class="be-rtimg" accept="image/*" multiple hidden>`;
-  const list = $(".be-list", box), fileIn = $(".be-file", box);
+    ${baRibbonHTML()}
+    <input type="file" class="be-xlsx" accept=".xlsx,.csv" hidden><input type="file" class="be-file" hidden><input type="file" class="be-rtimg" accept="image/*" multiple hidden>`;
+  const list = $(".be-list", box), fileIn = $(".be-file", box), rib = $(".ba-ribbon", box);
   // «Хадгалах» мөр доод талд наалттай бол «Нэмэх» цэс түүний дээр байрлана.
   const foot = f.querySelector?.(".pe-foot");
   if (foot && window.ResizeObserver) new ResizeObserver(() => box.style.setProperty("--pe-foot-h", getComputedStyle(foot).position === "sticky" ? foot.offsetHeight + 6 + "px" : "0px")).observe(foot);
@@ -1026,9 +1194,28 @@ function mountBlockEditor(f, blocks) {
   let target = null;
   // Шинэ хэсэг идэвхтэй (сүүлд дарсан) хэсгийн доор нэмэгдэнэ; идэвхтэй хэсэггүй бол төгсгөлд.
   let cur = null;
-  const atLbl = $(".be-add-at", box);
-  const showAt = () => { atLbl.innerHTML = cur ? ` · ${[...list.children].indexOf(cur) + 1}-р хэсгийн доор<button type="button" class="be-at-x" data-at-end title="Төгсгөлд нэмэх" aria-label="Төгсгөлд нэмэх">${ico("x", 11)}</button>` : ""; };
+  const atLbl = $(".ba-at", box);
+  // Шинэ хэсэг хаана нэмэгдэхийг цэсний баруун дээд буланд харуулна (утсанд товчоор: №3).
+  const showAt = () => {
+    const n = cur ? [...list.children].indexOf(cur) + 1 : 0;
+    atLbl.title = n ? `Шинэ хэсэг ${n}-р хэсгийн доор нэмэгдэнэ` : "Шинэ хэсэг хичээлийн төгсгөлд нэмэгдэнэ";
+    atLbl.innerHTML = `${ico("plus", 13)}<span class="ba-at-l">Нэмэх · ${n ? `${n}-р хэсгийн доор` : "төгсгөлд"}</span><span class="ba-at-s">${n ? `№${n}` : "Төгсгөлд"}</span>`
+      + (n ? `<button type="button" class="be-at-x" data-at-end title="Төгсгөлд нэмэх" aria-label="Төгсгөлд нэмэх">${ico("x", 11)}</button>` : "");
+    $$(".rt-big[data-at-end]", rib).forEach((b) => { b.disabled = !n; });
+  };
   const setCur = (el) => { cur?.classList.remove("be-cur"); cur = el && list.contains(el) ? el : null; cur?.classList.add("be-cur"); showAt(); };
+  showAt();
+  // «Нэмэх» цэсний таб ба хураах (˅): хураасан бол зөвхөн табууд үлдэнэ, таб дарвал дахин дэлгэгдэнэ.
+  const baMin = (on) => {
+    rib.classList.toggle("ba-min", on); baMinSet(on);
+    const m = $("[data-ba-min]", rib), t = on ? "Цэсийг дэлгэх" : "Цэсийг хураах";
+    m.setAttribute("aria-expanded", !on); m.title = t; m.setAttribute("aria-label", t); m.innerHTML = ico(on ? "up" : "down", 16);
+  };
+  const baTab = (k) => {
+    $$("[data-ba-tab]", rib).forEach((b) => { const on = b.dataset.baTab === k; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
+    $$("[data-ba-pane]", rib).forEach((p) => { p.hidden = p.dataset.baPane !== k; });
+    if (rib.classList.contains("ba-min")) baMin(false);
+  };
   const flash = (el) => { el.classList.remove("be-flash"); void el.offsetWidth; el.classList.add("be-flash"); setTimeout(() => el.classList.remove("be-flash"), 1300); };
   const inView = (el) => { const r = el.getBoundingClientRect(); if (r.top < 80 || r.top > innerHeight - 160) el.scrollIntoView({ block: "center", behavior: "smooth" }); };
   const add = (type, after, data = {}) => {
@@ -1056,7 +1243,7 @@ function mountBlockEditor(f, blocks) {
   const setCompact = (on) => {
     if (on) $$(":scope > .be-block", list).forEach((el) => { let s = $(".be-sum", el); if (!s) { s = document.createElement("span"); s.className = "be-sum"; $(".be-tag", el).after(s); } s.textContent = sumOf(el) || "(хоосон)"; }); // харагдаж байхад нь (мөр таслалттай)
     list.classList.toggle("be-compact", on);
-    const b = $("[data-sort]", box); b.setAttribute("aria-pressed", on); b.classList.toggle("btn-gold", on); $("span", b).textContent = on ? "Дэлгэх" : "Байрлал солих";
+    const b = $("[data-sort]", rib); b.setAttribute("aria-pressed", on); $("span", b).textContent = on ? "Дэлгэх" : "Байрлал солих";
   };
   list.addEventListener("focusin", (e) => { const el = e.target.closest(".be-block"); if (el && el.parentElement === list) setCur(el); });
   list.addEventListener("pointerdown", (e) => { const el = e.target.closest(".be-block"); if (el && el.parentElement === list && !e.target.closest("[data-be-drag]")) setCur(el); });
@@ -1284,7 +1471,11 @@ function mountBlockEditor(f, blocks) {
     closePops();
   };
   const eqMenuHTML = () => `<div class="rt-menu rt-eqmenu" role="menu" aria-label="Томьёоны байрлал"><button type="button" role="menuitem" data-rt-eq="i">Мөр доторх томьёо</button><button type="button" role="menuitem" data-rt-eq="d">Тусдаа мөрөнд, голлуулсан</button></div>`;
-  const tplHTML = (key) => { const g = EQ_TPL.find((x) => x[0] === key); return g ? `<div class="rt-gal" role="menu" aria-label="${g[1]}"><b>${g[1]}</b><div>${g[4].map(([tex, n]) => `<button type="button" role="menuitem" data-tex-ins="${esc(tex)}" title="${esc(n)}" aria-label="${esc(n)}"><span class="rt-gal-pv" data-pv="${esc(tex)}">${esc(tex)}</span><small>${esc(n)}</small></button>`).join("")}</div></div>` : ""; };
+  // Бүтэц: сонгосон текст загварын {…}-д орно. Бэлэн томьёо (data-tex-raw): яг байгаагаар нь.
+  const tplHTML = (key) => {
+    const s = EQ_SUBJ.find((x) => x[0] === key), g = s || EQ_TPL.find((x) => x[0] === key); if (!g) return "";
+    return `<div class="rt-gal${s ? " rt-gal-subj" : ""}"${s ? ` data-k="${key}"` : ""} role="menu" aria-label="${g[1]}"><b>${s ? g[1] + " — бэлэн томьёо" : g[1]}</b><div>${g[4].map(([tex, n]) => `<button type="button" role="menuitem" data-tex-ins="${esc(tex)}"${s ? " data-tex-raw" : ""} title="${esc(n)}" aria-label="${esc(n)}"><span class="rt-gal-pv" data-pv="${esc(tex)}">${esc(tex)}</span><small>${esc(n)}</small></button>`).join("")}</div></div>`;
+  };
   const symAllHTML = () => `<div class="rt-symall" role="menu" aria-label="Тэмдэгт">${EQ_SYM.map(([cat, xs]) => `<b>${cat}</b><div class="rt-syms">${xs.map(eqSymBtn).join("")}</div>`).join("")}</div>`;
   const eqBoxHTML = (edit, d) => `<div class="rt-eqd-head"><b>${ico("sigma", 16)}${edit ? "Томьёо засах" : "Шинэ томьёо"}</b>
       <span class="rt-seg" role="group" aria-label="Томьёоны байрлал"><button type="button" data-eq-mode="i" aria-pressed="${!d}">Мөр дотор</button><button type="button" data-eq-mode="d" aria-pressed="${d}">Тусдаа мөрөнд</button></span></div>
@@ -1354,6 +1545,7 @@ function mountBlockEditor(f, blocks) {
     if (atom) { tex = atom.getAttribute("data-tex") || ""; d = atom.classList.contains("rt-eq-d"); atom.classList.add("rt-eq-on"); range = null; }
     else { // сонгосон текст TeX болж орно (оруулахад сонголтыг орлоно); сонголт доторх томьёо — TeX-ээрээ
       let sel = "";
+      if (o.raw && range) range.collapse(false); // бэлэн томьёо сонгосон текстийг орлохгүй (араас нь орно)
       if (range && !range.collapsed) { const fr = range.cloneContents(); fr.querySelectorAll(".rt-eq").forEach((a) => a.replaceWith(" " + (a.getAttribute("data-tex") || "") + " ")); sel = fr.textContent.replace(/\s+/g, " ").trim().slice(0, EQ_MAX); }
       tex = o.tpl != null ? eqFill(o.tpl, sel) : sel;
     }
@@ -1403,16 +1595,16 @@ function mountBlockEditor(f, blocks) {
     syncBar(rt);
   };
   // «Бүтэц», «Тэмдэгт» товч: нээлттэй цонхны кодод курсорын байрлалд; цонхгүй бол тэр загвартай шинэ томьёо.
-  const texIns = (rt, tpl) => {
+  const texIns = (rt, tpl, raw) => { // raw: бэлэн томьёо — сонголтод шигтгэхгүй, яг байгаагаар нь
     if (!rt) return;
     if (eq && eq.rt === rt && eq.el.isConnected) {
-      const ta = eq.ta, s = ta.selectionStart, e = ta.selectionEnd, ins = eqFill(tpl, ta.value.slice(s, e));
+      const ta = eq.ta, s = ta.selectionStart, e = ta.selectionEnd, ins = raw ? tpl : eqFill(tpl, ta.value.slice(s, e));
       const was = ta.value; ta.focus({ preventScroll: true }); ta.setSelectionRange(s, e);
       try { document.execCommand("insertText", false, ins); } catch {} // кодын Ctrl+Z-д орно
       if (ta.value === was) ta.setRangeText(ins, s, e, "end"); // дэмжээгүй хөтөч
       eqPreview(true); return;
     }
-    eqOpen(rt, { tpl });
+    eqOpen(rt, { tpl, raw });
   };
   box.addEventListener("focusin", (e) => { if (e.target.closest?.(".be-rt")) document.execCommand("defaultParagraphSeparator", false, "p"); }); // Enter → <p> (догол мөрийн зай)
   const tableOp = (rt, op) => {
@@ -1461,7 +1653,7 @@ function mountBlockEditor(f, blocks) {
     const eqm = t.closest("[data-rt-eqmenu]"); if (eqm) { openPop(eqm, eqMenuHTML()); return; }
     const tpl = t.closest("[data-rt-tpl]"); if (tpl) { const p = openPop(tpl, tplHTML(tpl.dataset.rtTpl)); if (p) withK((k) => drawPv(p, k)); return; }
     const sa = t.closest("[data-rt-symall]"); if (sa) { openPop(sa, symAllHTML()); return; }
-    const ti = t.closest("[data-tex-ins]"); if (ti) { const rt = rtOf(ti); if (!ti.closest(".rt-symall")) closePops(); texIns(rt, ti.dataset.texIns); return; }
+    const ti = t.closest("[data-tex-ins]"); if (ti) { const rt = rtOf(ti); if (!ti.closest(".rt-symall")) closePops(); texIns(rt, ti.dataset.texIns, ti.hasAttribute("data-tex-raw")); return; }
     const ne = t.closest("[data-rt-eq]"); if (ne) { const rt = rtOf(ne); closePops(); eqOpen(rt, { d: ne.dataset.rtEq === "d" }); return; }
     if (t.closest("[data-eq-ok]")) return eqCommit();
     if (t.closest("[data-eq-cancel]")) return eqClose(true);
@@ -1527,6 +1719,8 @@ function mountBlockEditor(f, blocks) {
   box.addEventListener("click", (e) => {
     const t = e.target, el = t.closest(".be-block");
     const c = t.closest("[data-cmd]"); if (c && el) return exec(c.dataset.cmd, $(".be-rt", el));
+    const bt = t.closest("[data-ba-tab]"); if (bt) { baTab(bt.dataset.baTab); return; }
+    if (t.closest("[data-ba-min]")) { baMin(!rib.classList.contains("ba-min")); return; }
     if (t.closest("[data-import]")) { const fi = $(".be-xlsx", box); fi.value = ""; fi.click(); return; }
     const ep = t.closest("[data-embed-preview]");
     // Суралцагчид харагдах яг тэр байдлаар (холбоос бол хичээл дотор шууд, HTML бол тусгаарласан хүрээнд).
@@ -1585,6 +1779,12 @@ function mountBlockEditor(f, blocks) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); eqClose(true); }
       else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); eqCommit(); }
       return;
+    }
+    const bt = e.target.closest?.("[role=tab][data-ba-tab]"); // «Нэмэх» цэсний табууд: ←/→, Home/End
+    if (bt && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+      e.preventDefault(); const tabs = $$("[data-ba-tab]", bt.parentElement), i = tabs.indexOf(bt);
+      const nx = tabs[e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+      baTab(nx.dataset.baTab); nx.focus(); return;
     }
     const tb = e.target.closest?.("[role=tab][data-rt-tab]"); // табууд: ←/→, Home/End
     if (tb && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {

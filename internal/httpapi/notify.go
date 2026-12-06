@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -39,7 +41,10 @@ type viewKey struct{ teacher, kind, id string }
 type viewAgg struct {
 	count       int64
 	title, link string
+	users       []string // нэвтэрсэн үзэгчид (дарааллаар, давхардалгүй, дээд тал нь maxViewUsers)
 }
+
+const maxViewUsers = 20
 
 // notifier нь үзэлтүүдийг санах ойд нэгтгэж, flushEvery тутамд нэг мэдэгдэл болгоно.
 // 10000 rps-д үзэлт бүрийг DB-д бичвэл сан хэт ачаалагдана — нэгтгэснээр
@@ -65,9 +70,14 @@ func newNotifier() *notifier {
 }
 
 // trackView нь маш хурдан (зөвхөн map-д нэмнэ) тул халуун зам дээр аюулгүй.
-func (s *Server) trackView(r *http.Request, teacherID, kind, id, title, link string) {
+// uid — нэвтэрсэн үзэгч (зочин бол хоосон): мэдэгдэлд нэр нь гарна.
+func (s *Server) trackView(r *http.Request, uid, teacherID, kind, id, title, link string) {
 	n := s.notif
-	dedupe := s.clientIP(r) + "|" + kind + "|" + id
+	who := s.clientIP(r)
+	if uid != "" {
+		who = "u:" + uid
+	}
+	dedupe := who + "|" + kind + "|" + id
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if len(n.seen) < maxSeen {
@@ -83,6 +93,45 @@ func (s *Server) trackView(r *http.Request, teacherID, kind, id, title, link str
 		n.views[k] = a
 	}
 	a.count++
+	if uid != "" && len(a.users) < maxViewUsers && !slices.Contains(a.users, uid) {
+		a.users = append(a.users, uid)
+	}
+}
+
+// viewers — "Бат", "Бат, Дорж", "Бат, Дорж болон 3 зочин", "2 зочин" гэх мэт: хэн үзсэнийг нэрээр нь.
+// Нэвтрээгүй хүнийг нэрлэх боломжгүй тул "зочин" гэж тоолно. Ганц нэртэй үзэгч бол ID-г нь буцаана (аватарт).
+func (s *Server) viewers(ctx context.Context, a *viewAgg) (string, string) {
+	const show = 3
+	var names []string
+	actor := ""
+	for _, uid := range a.users {
+		if len(names) == show {
+			break
+		}
+		if nm := s.displayName(ctx, uid, ""); nm != "" {
+			names = append(names, nm)
+			actor = uid
+		}
+	}
+	rest := a.count - int64(len(names))
+	if len(names) == 0 {
+		if a.count == 1 {
+			return "Нэг зочин", ""
+		}
+		return fmt.Sprintf("%d зочин", a.count), ""
+	}
+	if len(names) != 1 || rest > 0 {
+		actor = ""
+	}
+	out := strings.Join(names, ", ")
+	if rest > 0 {
+		kind := "зочин"
+		if int64(len(a.users)) > int64(len(names)) {
+			kind = "хүн" // үлдсэн дотор нэвтэрсэн хэрэглэгч ч бий
+		}
+		out += fmt.Sprintf(" болон өөр %d %s", rest, kind)
+	}
+	return out, actor
 }
 
 func (s *Server) notifyLoop(ctx context.Context) {
@@ -120,18 +169,21 @@ func (s *Server) flushViews(ctx context.Context) {
 	}
 	profile, course := map[string]int64{}, map[string]int64{}
 	var out []*store.Notification
+	nctx, ncancel := context.WithTimeout(ctx, 10*time.Second)
+	defer ncancel()
 	for k, a := range views {
-		nt := &store.Notification{UserID: k.teacher, Type: k.kind, Link: a.link, Count: a.count}
+		who, actor := s.viewers(nctx, a)
+		nt := &store.Notification{UserID: k.teacher, Type: k.kind, Link: a.link, Count: a.count, ActorID: actor}
 		switch k.kind {
 		case NotifProfileView:
 			profile[k.teacher] += a.count
-			nt.Title = fmt.Sprintf("🔥 %d хүн таны профайлыг үзлээ", a.count)
+			nt.Title = "🔥 " + who + " таны профайлыг үзлээ"
 		case NotifCourseView:
 			course[k.id] += a.count
-			nt.Title = fmt.Sprintf("👀 %d хүн сургалтыг тань үзлээ", a.count)
+			nt.Title = "👀 " + who + " сургалтыг тань үзлээ"
 			nt.Body = a.title
 		case NotifLessonView:
-			nt.Title = fmt.Sprintf("▶ %d хүн үнэгүй хичээлийг үзлээ", a.count)
+			nt.Title = "▶ " + who + " үнэгүй хичээлийг үзлээ"
 			nt.Body = a.title
 		}
 		out = append(out, nt)

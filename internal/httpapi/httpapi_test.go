@@ -3130,12 +3130,14 @@ func TestOwnViewsNotNotified(t *testing.T) {
 	}
 	// Бусад хүн (зочин, суралцагч) үзвэл мэдэгдэл ирнэ.
 	s1, _ := register(t, srv, "stud", "student")
+	call(t, srv, "PUT", "/api/me/name", s1, `{"display_name":"Сараа Бат"}`)
 	call(t, srv, "POST", "/api/views", "", `{"kind":"profile","id":"teach"}`)
 	call(t, srv, "POST", "/api/views", s1, `{"kind":"course","id":"`+cid+`"}`)
 	call(t, srv, "GET", "/api/courses/"+cid+"/lessons/"+lid, s1, "")
 	s.flushViews(context.Background())
 	_, ns = callList(t, srv, "GET", "/api/me/notifications", tt)
-	for _, want := range []string{"профайлыг үзлээ", "сургалтыг тань үзлээ", "хичээлийг үзлээ"} {
+	// Хэн үзсэн нь нэрээрээ гарна; нэвтрээгүй бол «зочин». «1 хүн» гэж тоогоор бичихгүй.
+	for _, want := range []string{"Нэг зочин таны профайлыг үзлээ", "Сараа Бат сургалтыг тань үзлээ", "Сараа Бат үнэгүй хичээлийг үзлээ"} {
 		if !strings.Contains(fmt.Sprint(ns), want) {
 			t.Fatalf("%q мэдэгдэл алга: %v", want, ns)
 		}

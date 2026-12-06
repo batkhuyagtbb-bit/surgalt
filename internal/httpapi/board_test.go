@@ -66,6 +66,20 @@ func TestBoard(t *testing.T) {
 	if _, g = call(t, srv, "GET", base, s1, ""); len(g["objects"].([]any)) != 2 {
 		t.Fatalf("суралцагч багшийн самбарыг харах: %v", g)
 	}
+	// Хамтын лаборатори («lab» дохио): зөвхөн дамжуулна, самбарт хадгалагдахгүй; хэт том бол татгалзана.
+	labOp := `{"room":"main","cid":"tch01","ops":[{"t":"lab","o":{"a":"s","lab":"chem-1","e":0,"s":{"p":{"ca":0.1}},"n":"Багш","u":"x"}}]}`
+	if code, r := call(t, srv, "POST", base+"/ops", tt, labOp); code != 200 || r["v"].(float64) != 1 {
+		t.Fatalf("lab дохио: %d %v", code, r)
+	}
+	if code, _ := call(t, srv, "POST", base+"/ops", s1, labOp); code != 403 {
+		t.Fatalf("багш заах горимд суралцагч lab дохио илгээх ёсгүй: %d", code)
+	}
+	if code, _ := call(t, srv, "POST", base+"/ops", tt, `{"room":"main","cid":"tch01","ops":[{"t":"lab","o":{"x":"`+strings.Repeat("a", boardFxBytes)+`"}}]}`); code != 400 {
+		t.Fatalf("хэт том lab дохио: %d", code)
+	}
+	if _, g = call(t, srv, "GET", base, s1, ""); len(g["objects"].([]any)) != 2 {
+		t.Fatalf("lab дохио самбарт хадгалагдах ёсгүй: %v", g)
+	}
 
 	// Хувиараа: шинэ самбар багшийнхаас эхэлнэ; түгжсэн объектыг суралцагч устгаж чадахгүй.
 	if code, _ := call(t, srv, "POST", base+"/state", s1, `{"mode":"solo"}`); code != 403 {

@@ -57,7 +57,7 @@ class BlockView extends StatelessWidget {
         return WebOnlyCard(
           icon: b.type == 'cloud' ? Icons.cloud_outlined : Icons.draw_outlined,
           title: b.type == 'cloud' ? 'Үүлэн үг' : 'Цагаан самбар',
-          subtitle: b.text.isNotEmpty ? b.text : 'Интерактив хэсэг — вэбээр нээж оролцоно.',
+          subtitle: b.text.isNotEmpty ? b.text : (b.type == 'board' ? 'Цагаан самбар, 3D лаборатори — вэбээр нээж хамт ажиллана.' : 'Интерактив хэсэг — вэбээр нээж оролцоно.'),
         );
       default:
         return const SizedBox.shrink();

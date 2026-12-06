@@ -80,6 +80,11 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Text(name.isEmpty ? 'Нүүр' : 'Сайн байна уу, $name', maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            tooltip: 'Виртуал лаборатори',
+            icon: const Icon(Icons.science_outlined),
+            onPressed: () => openWeb(context, '/lab', title: 'Виртуал лаборатори'),
+          ),
+          IconButton(
             tooltip: 'Flash card давтах',
             icon: const Icon(Icons.style_outlined),
             onPressed: () => context.push('/cards'),
@@ -120,6 +125,7 @@ class _HomeBody extends StatelessWidget {
           const SectionTitle('Даалгавар, шалгалт'),
           for (final t in tasks) _TaskTile(t: t),
         ],
+        const _LabCard(),
         SectionTitle('Миний сургалтууд',
             trailing: TextButton(
               onPressed: () => StatefulNavigationShell.maybeOf(context)?.goBranch(1),
@@ -148,6 +154,46 @@ class _HomeBody extends StatelessWidget {
         ],
         if (h.teaches) _TeacherCard(panel: h.teacher!),
       ],
+    );
+  }
+}
+
+/// 🧪 Хамтын ажиллагааны лаборатори — 12 салбарын виртуал 3D лаборатори (вэбийн /lab хуудсыг WebView-ээр нээнэ).
+class _LabCard extends StatelessWidget {
+  const _LabCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => openWeb(context, '/lab', title: 'Виртуал лаборатори'),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(14)),
+                child: Icon(Icons.science_outlined, color: cs.onPrimaryContainer),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Виртуал 3D лаборатори', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text('Хими, биологи, физик, анагаах, МТ… 150 гаруй туршилт',
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+                ]),
+              ),
+              const Icon(Icons.chevron_right),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

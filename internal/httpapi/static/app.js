@@ -506,7 +506,9 @@ function chatRail() {
   const rail = $("#studioRail"), home = $("#railHome"), thread = $("#railThread"), msgs = $("#railMsgs"), body = $("#railBody"), form = $("#railForm");
   let convs = [], unread = new Map(), timer = 0, cur = null, curGroup = false, myRole = "visitor";
   let peerWait = ""; // самбар харагдахгүй үед сэргээсэн бүлэг чат: үнэлгээг самбар нээгдэхэд л татна
-  let online = new Set(), seenAt = {}; // жагсаалтын хүмүүсээс одоо сайтад байгаа нь, сүүлд идэвхтэй байсан мөч (/api/me/presence)
+  let online = new Set(), seenAt = {}, watching = {}, whereAt = {}; // watching/whereAt: суралцагч одоо ямар хичээл үзэж, сайтын аль хэсэгт байгаа (зөвхөн багшид ирнэ)
+  // Одоо юу хийж байгаа: хичээл үзэж байвал хичээлийн нэр (сургалттай нь), эс бөгөөс сайтын хэсэг.
+  const doing = (id) => { const w = watching[id]; return w ? (w.kind === "exam" ? "📝 Шалгалт өгч байна · " : "▶ Хичээл үзэж байна · ") + (w.lesson || "") + (w.course ? " (" + w.course + ")" : "") : whereAt[id] ? "📍 " + whereAt[id] : ""; }; // жагсаалтын хүмүүсээс одоо сайтад байгаа нь, сүүлд идэвхтэй байсан мөч (/api/me/presence)
   // Өргөн дэлгэцэд чат баруун талд наалддаг; хумих (⟩) товчоор нуугдаж, баруун ирмэгийн хавтсаар дахин нээгдэнэ.
   const wide = () => matchMedia("(min-width:1280px)").matches;
   document.body.insertAdjacentHTML("beforeend", `<button class="rail-tab" id="railTab" aria-label="Чат нээх" title="Чат нээх"><span class="rail-tab-ico">${I.chat}<i class="rail-tab-dot"></i></span><span class="rail-tab-txt">Чат</span><span class="bell-badge" id="railTabBadge" hidden></span></button>`);
@@ -593,11 +595,11 @@ function chatRail() {
     let i = 0;
     // Нэр: 1-р мөрөнд эхний үг, 2-р мөрөнд үлдсэн нь (үгийн дундуур тасрахгүй, урт бол «…»).
     const twoLines = (n) => { const [a = "", ...b] = n.trim().split(/\s+/); return `<b>${esc(a)}</b>` + (b.length ? `<b>${esc(b.join(" "))}</b>` : ""); };
-    const liveItem = (x) => `<button type="button" class="rail-live-item ${anim}" style="--i:${i++}" data-live="${esc(x.id)}" data-conv="${esc(x.conv || "")}" title="${esc(x.name)} · онлайн">${x.user ? avatarHTML(x.user) : letter(x.name)}<span>${twoLines(x.name)}</span></button>`;
+    const liveItem = (x) => `<button type="button" class="rail-live-item ${anim}" style="--i:${i++}" data-live="${esc(x.id)}" data-conv="${esc(x.conv || "")}" title="${esc(x.name)} · онлайн${doing(x.id) ? " · " + esc(doing(x.id)) : ""}">${x.user ? avatarHTML(x.user) : letter(x.name)}<span>${twoLines(x.name)}</span></button>`;
     // Мөр бүрд hover-д дугуй «⋯» товч (товч дотор товч байж болохгүй тул хажууд нь, мөрийн бүрхүүл дотор).
     const item = (c) => { const n = unread.get(c.id) || 0, cu = userOf(c); return `<div class="rail-row ${anim}" style="--i:${i++}"><button class="rail-item ${n ? "unread" : ""} ${c.id === cur ? "active" : ""} ${isOn(c.peer) ? "on" : ""}" data-id="${esc(c.id)}">${c.kind === "group" || c.kind === "team" ? `<span class="avatar avatar-sm group ${c.kind}">${c.kind === "team" ? I.people : I.group}</span>` : cu ? avatarHTML(cu) : letter(c.title)}
-      <span class="grow"><span class="rail-row1"><strong>${esc(c.title)}</strong>${c.at ? `<time class="rail-time">${sameDay(c.at) ? fmtTime(c.at) : fmtDay(c.at)}</time>` : ""}</span><small>${c.last ? esc(c.last) : `<i>${esc(c.sub)}</i>`}</small></span>${n ? `<span class="rail-unread">${n > 9 ? "9+" : n}</span>` : ""}</button><button type="button" class="rail-more" data-more="${esc(c.id)}" aria-label="Чатын үйлдэл" aria-haspopup="menu" aria-expanded="false" title="Бусад">${I.more}</button></div>`; };
-    const person = (p) => `<button class="rail-item ${anim} rail-person ${isOn(p.id) ? "on" : ""}" style="--i:${Math.min(i++, 12)}" data-person="${esc(p.id)}">${avatarHTML(p.user)}<span class="grow"><strong>${esc(p.name)}</strong><small><b>${isOn(p.id) ? "Онлайн · " : ""}${esc(p.sub)}</b></small></span><span class="rail-new" aria-hidden="true">${I.chat}</span></button>`;
+      <span class="grow"><span class="rail-row1"><strong>${esc(c.title)}</strong>${c.at ? `<time class="rail-time">${sameDay(c.at) ? fmtTime(c.at) : fmtDay(c.at)}</time>` : ""}</span><small>${isOn(c.peer) && doing(c.peer) ? `<b class="rail-doing">${esc(doing(c.peer))}</b>` : c.last ? esc(c.last) : `<i>${esc(c.sub)}</i>`}</small></span>${n ? `<span class="rail-unread">${n > 9 ? "9+" : n}</span>` : ""}</button><button type="button" class="rail-more" data-more="${esc(c.id)}" aria-label="Чатын үйлдэл" aria-haspopup="menu" aria-expanded="false" title="Бусад">${I.more}</button></div>`; };
+    const person = (p) => `<button class="rail-item ${anim} rail-person ${isOn(p.id) ? "on" : ""}" style="--i:${Math.min(i++, 12)}" data-person="${esc(p.id)}">${avatarHTML(p.user)}<span class="grow"><strong>${esc(p.name)}</strong><small><b>${isOn(p.id) ? "Онлайн · " : ""}${esc(isOn(p.id) && doing(p.id) || p.sub)}</b></small></span><span class="rail-new" aria-hidden="true">${I.chat}</span></button>`;
     const sec = (title, n, cls = "") => `<div class="rail-sec ${cls}"><span>${title}</span><em>${n}</em></div>`;
     $("#railList").innerHTML = (lv.length ? sec("Онлайн", lv.length, "live") + `<div class="rail-live">${lv.map(liveItem).join("")}</div>` : "") +
       (shown.length ? sec("Сүүлийн яриа", shown.length) + shown.map(item).join("") : "") + (ppl.length ? sec("Хүмүүс", !q && peopleTotal > peopleBase ? peopleTotal : ppl.length) + ppl.map(person).join("") + (!q && peopleTotal > peopleBase ? `<p class="muted small rail-more-hint">Бусад ${peopleTotal - peopleBase} хүнийг нэрээр нь хайж олно уу</p>` : "") : "") ||
@@ -648,7 +650,7 @@ function chatRail() {
     const course = known?.course || c.course_id || "";
     const href = c.kind === "group" && course ? `/c/${encodeURIComponent(course)}` : !teacher && !c.kind && known?.user?.username ? `/t/${encodeURIComponent(known.user.username)}` : "";
     const role = c.kind === "team" ? "Суралцагчдын бүлэг" : c.kind === "dm" ? "Ангийн найз" : curGroup ? "Бүлэг чат · сургалтын суралцагчид" : known?.sub || (c.user_id ? "Суралцагч" : "Зочин");
-    const body = `<span class="rw-av ${on ? "on" : ""}">${av}</span><span class="rw-txt"><strong>${esc(name)}</strong><small class="muted">${on ? `<b class="rw-on">Онлайн</b> · ` : was ? `Идэвхтэй байсан · ${seenAgo(was)} · ` : ""}${role}</small></span>`;
+    const body = `<span class="rw-av ${on ? "on" : ""}">${av}</span><span class="rw-txt"><strong>${esc(name)}</strong><small class="muted">${on ? `<b class="rw-on">Онлайн</b> · ` + (doing(pid) ? esc(doing(pid)) + " · " : "") : was ? `Идэвхтэй байсан · ${seenAgo(was)} · ` : ""}${role}</small></span>`;
     return href ? `<a class="rw-link" href="${href}" title="${c.kind === "group" ? "Сургалт руу очих" : "Багшийн профайл руу очих"}">${body}</a>` : body;
   };
   // show=false: самбарын нээлттэй/хумьсан төлөвийг өөрчлөхгүй (refresh-ийн дараа сэргээх, дахин холбогдох).
@@ -782,14 +784,20 @@ function chatRail() {
     if (document.hidden) return;
     try {
       const d = await api("/api/me/presence"), next = new Set(d.online || []);
-      const changed = next.size !== online.size || [...next].some((id) => !online.has(id));
-      online = next; seenAt = d.seen || {};
+      const act = JSON.stringify([d.watching || {}, d.where || {}]);
+      const changed = next.size !== online.size || [...next].some((id) => !online.has(id)) || act !== JSON.stringify([watching, whereAt]);
+      online = next; seenAt = d.seen || {}; watching = d.watching || {}; whereAt = d.where || {};
       if (changed) draw();
       if (curConv && cur === curConv.id && !thread.hidden) $("#railWho").innerHTML = whoHTML(curConv);
     } catch {}
-    presT = setTimeout(pollPresence, 60000); // минут тутам (жагсаалт ~200 хүнээр хязгаартай, санах ойгоос)
+    presT = setTimeout(pollPresence, 30000); // 30 сек тутам (жагсаалт ~200 хүнээр хязгаартай, санах ойгоос)
   };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollPresence(); });
+  // Сайтын аль хэсэгт байгаагаа мэдэгдэнэ (хуудас нээх, таб солих бүрт) — багш нь чатын жагсаалтаас харна.
+  if (!teacher) {
+    const tellWhere = () => api("/api/me/where", { method: "POST", body: { path: location.pathname, hash: location.hash.slice(0, 60) } }).catch(() => {});
+    tellWhere(); addEventListener("hashchange", tellWhere);
+  }
   Live.on((d) => {
     if (d.type === "reconnected") { if (cur) open(cur, false); loadPeople().then(load).then(pollPresence); return; } // тасарсан хугацааны мессежүүд; сервер дахин асвал онлайн төлөвийн жагсаалт ч шинэчлэгдэнэ
     if (THREAD_EVENTS.includes(d.type)) { th.event(d); return; }
