@@ -9,10 +9,14 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import 'lesson_scope.dart';
 
-/// Хичээл доторх асуулт (single, multi, text, match) — native. Зурган дээр заах (image) асуулт вэбээр.
+/// Хичээл доторх асуулт (single, multi, text, match, order, fill, group) — native. Зурган дээр заах (image) асуулт вэбээр.
+/// Сэжүүртэй асуултад буруу хариулахад зөв хариу гарахгүй — сэжүүр гарч, дахин оролдоно.
 class QuizView extends StatefulWidget {
-  const QuizView({super.key, required this.block});
+  const QuizView({super.key, required this.block, this.onDone});
   final Block block;
+
+  /// Эцсийн хариу (зөв эсвэл зөв хариултыг харуулсан) ирэхэд — видеон доторх асуултын цонхонд.
+  final VoidCallback? onDone;
   @override
   State<QuizView> createState() => _QuizViewState();
 }
@@ -21,6 +25,12 @@ class _QuizViewState extends State<QuizView> {
   final Set<int> _picked = {};
   final _text = TextEditingController();
   late List<int?> _match;
+  late List<int> _order; // order: одоогийн байрлал дахь (харагдаж буй) индексүүд
+  late List<TextEditingController> _fills;
+  late List<int?> _groups;
+  int _tries = 0;
+  String? _hint;
+  int _hintsLeft = 0;
   QuizResult? _result;
   bool _busy = false;
   int _gen = 0; // «Дахин оролдох»-д dropdown-уудыг шинээр үүсгэнэ
@@ -32,11 +42,17 @@ class _QuizViewState extends State<QuizView> {
   void initState() {
     super.initState();
     _match = List<int?>.filled(q.left.length, null);
+    _order = [for (var i = 0; i < q.options.length; i++) i];
+    _fills = [for (var i = 0; i < q.blanks; i++) TextEditingController()];
+    _groups = List<int?>.filled(q.options.length, null);
   }
 
   @override
   void dispose() {
     _text.dispose();
+    for (final c in _fills) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -46,6 +62,19 @@ class _QuizViewState extends State<QuizView> {
         _picked.clear();
         _text.clear();
         _match = List<int?>.filled(q.left.length, null);
+        _order = [for (var i = 0; i < q.options.length; i++) i];
+        for (final c in _fills) {
+          c.clear();
+        }
+        _groups = List<int?>.filled(q.options.length, null);
+        _tries = 0;
+        _hint = null;
+      });
+
+  void _move(int p, int d) => setState(() {
+        final x = _order[p];
+        _order[p] = _order[p + d];
+        _order[p + d] = x;
       });
 
   Future<void> _submit() async {
@@ -56,7 +85,18 @@ class _QuizViewState extends State<QuizView> {
     List<int>? answer;
     String? text;
     List<int>? match;
+    List<int>? order;
+    List<String>? fills;
+    List<int>? groups;
     switch (q.kind) {
+      case 'order':
+        order = List.of(_order);
+      case 'fill':
+        if (_fills.every((c) => c.text.trim().isEmpty)) return _empty();
+        fills = [for (final c in _fills) c.text.trim()];
+      case 'group':
+        if (_groups.every((x) => x == null)) return _empty();
+        groups = [for (final x in _groups) x ?? -1];
       case 'text':
         if (_text.text.trim().isEmpty) return _empty();
         text = _text.text.trim();
@@ -77,11 +117,29 @@ class _QuizViewState extends State<QuizView> {
             answer: answer,
             text: text,
             match: match,
+            order: order,
+            fills: fills,
+            groups: groups,
+            tries: _tries,
             ms: DateTime.now().difference(_shownAt).inMilliseconds,
           );
       if (!mounted) return;
-      setState(() => _result = r);
+      if (r.retry) {
+        setState(() {
+          _hint = r.hint;
+          _hintsLeft = r.hintsLeft;
+          _tries++;
+        });
+        scope.onQuizResult(widget.block.id, false, false);
+        return;
+      }
+      setState(() {
+        _result = r;
+        _hint = null;
+        _tries = 0;
+      });
       scope.onQuizResult(widget.block.id, r.correct, r.mastered && r.quizTotal > 0);
+      widget.onDone?.call();
     } catch (e) {
       if (mounted) showSnack(context, errorText(e), error: true);
     } finally {
@@ -124,9 +182,10 @@ class _QuizViewState extends State<QuizView> {
             if (prev != null && r == null)
               Tag(prev ? '✓ Өмнө нь зөв хариулсан' : 'Өмнөх хариулт буруу — дахин оролдоорой',
                   color: prev ? Brand.success : Brand.amberInk),
+            if (q.hintN > 0 && r == null) Tag('💡 ${q.hintN} сэжүүртэй', color: Brand.amberInk),
           ]),
           const SizedBox(height: 8),
-          Text(q.question, style: Theme.of(context).textTheme.titleMedium),
+          Text(q.kind == 'fill' ? q.question.replaceAll('[[ ]]', '_____') : q.question, style: Theme.of(context).textTheme.titleMedium),
           if (q.image.isNotEmpty) ...[
             const SizedBox(height: 8),
             ClipRRect(
@@ -145,6 +204,22 @@ class _QuizViewState extends State<QuizView> {
                   : Text(r == null ? 'Шалгах' : 'Дахин оролдох'),
             ),
           ]),
+          if (r == null && _hint != null) ...[
+            const SizedBox(height: 10),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                '✗ Буруу — сэжүүрийг уншаад дахин оролдоорой${_hintsLeft > 0 ? ' (өөр $_hintsLeft сэжүүр бий)' : ''}',
+                style: TextStyle(color: cs.error, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: cs.primary.withValues(alpha: .07), borderRadius: BorderRadius.circular(10)),
+              child: Text('💡 Сэжүүр: $_hint'),
+            ),
+          ],
           if (r != null) ...[
             const SizedBox(height: 10),
             Semantics(
@@ -173,6 +248,9 @@ class _QuizViewState extends State<QuizView> {
         'multi' => 'Олон сонголттой асуулт',
         'text' => 'Бичгээр хариулах асуулт',
         'match' => 'Харгалзуулах асуулт',
+        'order' => 'Зөв дараалалд оруулах асуулт',
+        'fill' => 'Хоосон зай нөхөх асуулт',
+        'group' => 'Ангилах асуулт',
         _ => 'Нэг сонголттой асуулт',
       };
 
@@ -221,6 +299,85 @@ class _QuizViewState extends State<QuizView> {
                 return narrow
                     ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [left, const SizedBox(height: 4), dd])
                     : Row(children: [Expanded(child: left), const SizedBox(width: 10), Expanded(child: dd)]);
+              }),
+            ),
+        ];
+      case 'order':
+        return [
+          for (var p = 0; p < _order.length; p++)
+            ListTile(
+              key: ValueKey('o${_order[p]}'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Text('${p + 1}.', style: const TextStyle(fontWeight: FontWeight.w700)),
+              title: Text(
+                q.options[_order[p]],
+                style: TextStyle(
+                  color: r == null ? null : (r.order.length > p && r.order[p] == _order[p] ? Brand.success : Theme.of(context).colorScheme.error),
+                ),
+              ),
+              trailing: r != null
+                  ? null
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(tooltip: 'Дээш зөөх', icon: const Icon(Icons.arrow_upward), onPressed: p == 0 ? null : () => _move(p, -1)),
+                      IconButton(
+                          tooltip: 'Доош зөөх',
+                          icon: const Icon(Icons.arrow_downward),
+                          onPressed: p == _order.length - 1 ? null : () => _move(p, 1)),
+                    ]),
+            ),
+          if (r != null && !r.correct && r.order.length == q.options.length && r.order.every((i) => i >= 0 && i < q.options.length))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Зөв дараалал: ${[for (final i in r.order) q.options[i]].join(' → ')}',
+                  style: const TextStyle(color: Brand.success, fontWeight: FontWeight.w600)),
+            ),
+        ];
+      case 'fill':
+        return [
+          for (var i = 0; i < _fills.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: TextField(
+                controller: _fills[i],
+                enabled: r == null,
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: '${i + 1}-р хоосон зай',
+                  helperText: (r != null && !r.correct && r.fills.length > i) ? 'Зөв: ${r.fills[i]}' : null,
+                  helperStyle: const TextStyle(color: Brand.success, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+        ];
+      case 'group':
+        return [
+          for (var i = 0; i < q.options.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: LayoutBuilder(builder: (context, box) {
+                final narrow = box.maxWidth < 420;
+                final item = Text(q.options[i], style: const TextStyle(fontWeight: FontWeight.w600));
+                final dd = DropdownButtonFormField<int>(
+                  key: ValueKey('g$i-$_gen'),
+                  initialValue: _groups[i],
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Ангилал',
+                    helperText: (r != null && r.groups.length > i && r.groups[i] != _groups[i] && r.groups[i] >= 0 && r.groups[i] < q.left.length)
+                        ? 'Зөв: ${q.left[r.groups[i]]}'
+                        : null,
+                    helperStyle: const TextStyle(color: Brand.success, fontWeight: FontWeight.w600),
+                  ),
+                  items: [
+                    for (var j = 0; j < q.left.length; j++) DropdownMenuItem(value: j, child: Text(q.left[j], overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: r != null ? null : (v) => setState(() => _groups[i] = v),
+                );
+                return narrow
+                    ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [item, const SizedBox(height: 4), dd])
+                    : Row(children: [Expanded(child: item), const SizedBox(width: 10), Expanded(child: dd)]);
               }),
             ),
         ];

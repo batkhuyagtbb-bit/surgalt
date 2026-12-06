@@ -8,9 +8,11 @@ import 'package:video_player/video_player.dart';
 
 import '../../api/surgalt_api.dart';
 import '../../core/format.dart';
+import '../../models/lesson.dart';
 import '../../nav.dart';
 import '../../widgets/common.dart';
 import 'lesson_scope.dart';
+import 'quiz_view.dart';
 
 /// Хичээлийн видео/аудио тоглуулагч (video_player = Android ExoPlayer, iOS AVPlayer).
 ///  * 6 минутын MP4 (H.264) хэсгүүдийг (`parts`) дараалан тасралтгүй тоглуулна; явц, гүйлгэх хориг нийт хугацаагаар.
@@ -18,7 +20,10 @@ import 'lesson_scope.dart';
 ///  * 10 секундын хэсэг бүрийг хэдэн удаа үзсэнийг 20 сек тутам `progress`-оор илгээнэ.
 ///  * Тасалбартай (/api/media/...) холбоосыг яг хэвээр нь тоглуулна — татаж хадгалахгүй.
 class MediaPlayerView extends StatefulWidget {
-  const MediaPlayerView({super.key, required this.playlist, required this.blockId, this.audioOnly = false, this.caption = ''});
+  const MediaPlayerView({super.key, required this.playlist, required this.blockId, this.audioOnly = false, this.caption = '', this.cues = const []});
+
+  /// Видеон доторх асуултууд: заасан секундэд зогсож асууна (өмнө нь хариулсан бол алгасна).
+  final List<Cue> cues;
   final List<Uri> playlist;
   final String blockId;
   final bool audioOnly;
@@ -74,6 +79,57 @@ class _MediaPlayerViewState extends State<MediaPlayerView> {
   }
 
   void _pause() => _c?.pause();
+
+  // Видеон доторх асуулт: видеог зогсоож (бүтэн дэлгэцээс гаргаж) асуултыг цонхонд харуулна; хариулсны дараа үргэлжилнэ.
+  bool _cueOpen = false;
+  final Set<String> _cueDone = {};
+
+  Future<void> _askCue(Cue cue) async {
+    final s = _scope;
+    if (s == null || _cueOpen) return;
+    _cueOpen = true;
+    _pause();
+    final fs = _fsCtx;
+    if (fs != null && fs.mounted) Navigator.of(fs).pop();
+    _fsCtx = null;
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    var answered = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dctx) => StatefulBuilder(
+        builder: (dctx, setD) => AlertDialog(
+          title: const Text('⏸ Видеоны асуулт'),
+          contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: LessonScope(
+                courseId: s.courseId,
+                lessonId: s.lessonId,
+                owner: s.owner,
+                quizProgress: const {},
+                media: s.media,
+                onQuizResult: s.onQuizResult,
+                child: QuizView(block: Block.forQuiz(cue.id, cue.quiz), onDone: () => setD(() => answered = true)),
+              ),
+            ),
+          ),
+          actions: [
+            FilledButton.icon(
+              onPressed: answered ? () => Navigator.of(dctx).pop() : null,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Видеог үргэлжлүүлэх'),
+            ),
+          ],
+        ),
+      ),
+    );
+    _cueDone.add(cue.id);
+    _cueOpen = false;
+    if (mounted) _c?.play();
+  }
 
   Future<void> _load(int i, {bool autoplay = true}) async {
     if (i < 0 || i >= widget.playlist.length) return;
@@ -135,6 +191,16 @@ class _MediaPlayerViewState extends State<MediaPlayerView> {
       _buckets[b] = (_buckets[b] ?? 0) + 1;
     }
     if (_scope != null) _hub.setPlaying(this, v.isPlaying);
+    if (widget.cues.isNotEmpty && !_cueOpen && v.isPlaying && g > 0) {
+      final s = _scope;
+      for (final cue in widget.cues) {
+        if (_cueDone.contains(cue.id) || (s != null && s.quizProgress[cue.id] != null)) continue;
+        if (g >= cue.at) {
+          _askCue(cue);
+          break;
+        }
+      }
+    }
     if (v.isPlaying != _wasPlaying) _wasPlaying = v.isPlaying;
     final dur = v.duration;
     if (!_endedHandled && dur > Duration.zero && v.position >= dur - const Duration(milliseconds: 300) && !v.isPlaying) {

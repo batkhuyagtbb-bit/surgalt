@@ -116,12 +116,20 @@ class SurgaltApi {
     List<int>? answer,
     String? text,
     List<int>? match,
+    List<int>? order,
+    List<String>? fills,
+    List<int>? groups,
+    int tries = 0,
     int? ms,
   }) async {
     final body = <String, Object>{};
     if (answer != null) body['answer'] = answer;
     if (text != null) body['text'] = text;
     if (match != null) body['match'] = match;
+    if (order != null) body['order'] = order;
+    if (fills != null) body['fills'] = fills;
+    if (groups != null) body['groups'] = groups;
+    if (tries > 0) body['tries'] = tries;
     if (ms != null && ms > 0) body['ms'] = ms;
     return QuizResult.fromJson(asMap(await client.post(
         '/api/courses/${_e(courseId)}/lessons/${_e(lessonId)}/quiz/${_e(blockId)}',

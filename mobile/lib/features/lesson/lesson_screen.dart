@@ -376,6 +376,11 @@ class _LessonScreenState extends State<LessonScreen> with WidgetsBindingObserver
     }
     if (l.blocks.isNotEmpty) {
       for (final b in l.blocks) {
+        // Салаалсан хэсэг: заасан асуултад зөв/буруу хариулсан үед л харагдана (вэбтэй адил).
+        if (b.showIfBlock.isNotEmpty) {
+          final p = _quiz[b.showIfBlock];
+          if (p == null || p != (b.showIfWhen == 'right')) continue;
+        }
         children.add(BlockView(key: ValueKey('b-${b.id}'), block: b));
       }
     } else if (l.content.isNotEmpty) {

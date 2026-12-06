@@ -75,7 +75,7 @@ class BlockView extends StatelessWidget {
         if (parseMedia(p, cfg) case NetworkSource(:final uri)) uri,
     ];
     final isAudio = audio || isAudioUrl(first.uri.path);
-    return MediaPlayerView(playlist: uris, blockId: block.id, audioOnly: isAudio, caption: block.text);
+    return MediaPlayerView(playlist: uris, blockId: block.id, audioOnly: isAudio, caption: block.text, cues: block.cues);
   }
 }
 

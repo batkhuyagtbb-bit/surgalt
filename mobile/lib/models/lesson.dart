@@ -10,6 +10,8 @@ class Quiz {
     required this.left,
     required this.right,
     required this.points,
+    this.hintN = 0,
+    this.blanks = 0,
   });
 
   factory Quiz.fromJson(Json j) {
@@ -23,10 +25,12 @@ class Quiz {
       left: asStringList(j['left']),
       right: asStringList(j['right']),
       points: asInt(j['points']),
+      hintN: asInt(j['hint_n']),
+      blanks: asInt(j['blanks']),
     );
   }
 
-  /// single | multi | text | match | image
+  /// single | multi | text | match | image | order (дараалал) | fill (нөхөх) | group (ангилах)
   final String kind;
   final String question;
   final String image;
@@ -35,7 +39,13 @@ class Quiz {
   final List<String> right;
   final int points;
 
-  bool get nativeSupported => kind == 'single' || kind == 'multi' || kind == 'text' || kind == 'match';
+  /// Сэжүүрийн тоо (сэжүүр нь буруу хариулах бүрт серверээс нэг нэгээр ирнэ).
+  final int hintN;
+
+  /// fill: хоосон зайн тоо (асуултын текстэд `[[ ]]` болж ирнэ).
+  final int blanks;
+
+  bool get nativeSupported => const {'single', 'multi', 'text', 'match', 'order', 'fill', 'group'}.contains(kind);
 }
 
 /// POST .../quiz/{bid} хариу.
@@ -49,6 +59,12 @@ class QuizResult {
     required this.quizTotal,
     required this.quizCorrect,
     required this.mastered,
+    this.order = const [],
+    this.fills = const [],
+    this.groups = const [],
+    this.hint = '',
+    this.hintsLeft = 0,
+    this.retry = false,
   });
 
   factory QuizResult.fromJson(Json j) => QuizResult(
@@ -60,7 +76,23 @@ class QuizResult {
         quizTotal: asInt(j['quiz_total']),
         quizCorrect: asInt(j['quiz_correct']),
         mastered: asBool(j['mastered']),
+        order: asIntList(j['order']),
+        fills: asStringList(j['fills']),
+        groups: asIntList(j['groups']),
+        hint: asString(j['hint']),
+        hintsLeft: asInt(j['hints_left']),
+        retry: asBool(j['retry']),
       );
+
+  /// order: зөв дараалал (харагдаж буй индексүүдээр). fill: хоосон зай бүрийн зөв үг. group: зүйл бүрийн зөв ангилал.
+  final List<int> order;
+  final List<String> fills;
+  final List<int> groups;
+
+  /// Сэжүүртэй асуултад буруу хариулсан: зөв хариу ирээгүй, [hint]-ийг үзүүлээд дахин оролдуулна.
+  final String hint;
+  final int hintsLeft;
+  final bool retry;
 
   final bool correct;
   final String explain;
@@ -78,6 +110,15 @@ class QuizResult {
   final bool mastered;
 }
 
+/// Видеон доторх асуулт: видео [at] секундэд зогсож асууна; хариултыг энгийн асуултын адил /quiz/{id}-ээр шалгана.
+class Cue {
+  Cue({required this.id, required this.at, required this.quiz});
+  factory Cue.fromJson(Json j) => Cue(id: asString(j['id']), at: asInt(j['at']), quiz: Quiz.fromJson(asMap(j['quiz'])));
+  final String id;
+  final int at;
+  final Quiz quiz;
+}
+
 /// Хичээлийн агуулгын нэг хэсэг (models.go:269).
 class Block {
   Block({
@@ -93,7 +134,14 @@ class Block {
     required this.parts,
     required this.download,
     required this.max,
+    this.cues = const [],
+    this.showIfBlock = '',
+    this.showIfWhen = '',
   });
+
+  /// Видеон доторх асуултыг асуултын хэсэг шиг харуулахад.
+  factory Block.forQuiz(String id, Quiz quiz) => Block(
+      id: id, type: 'quiz', text: '', html: '', url: '', name: '', size: 0, quiz: quiz, height: 0, parts: const [], download: false, max: 0);
 
   factory Block.fromJson(Json j) => Block(
         id: asString(j['id']),
@@ -108,6 +156,12 @@ class Block {
         parts: asStringList(j['parts']),
         download: asBool(j['download']),
         max: asInt(j['max']),
+        cues: [
+          for (final c in (j['cues'] is List ? j['cues'] as List : const []))
+            if (c is Map && c['quiz'] is Map) Cue.fromJson(asMap(c)),
+        ],
+        showIfBlock: j['show_if'] is Map ? asString(asMap(j['show_if'])['block']) : '',
+        showIfWhen: j['show_if'] is Map ? asString(asMap(j['show_if'])['when']) : '',
       );
 
   final String id;
@@ -126,6 +180,13 @@ class Block {
   final List<String> parts;
   final bool download;
   final int max;
+
+  /// Видеон доторх асуултууд (цагаар эрэмбэлэгдсэн).
+  final List<Cue> cues;
+
+  /// Салаалсан хэсэг: [showIfBlock] асуултад [showIfWhen] (right | wrong) хариулсан үед л харагдана. Хоосон бол үргэлж.
+  final String showIfBlock;
+  final String showIfWhen;
 
   /// Тоглуулах хэсгүүд: parts байвал тэд, эс бөгөөс url.
   List<String> get playlist => parts.isNotEmpty ? parts : (url.isEmpty ? const [] : [url]);
