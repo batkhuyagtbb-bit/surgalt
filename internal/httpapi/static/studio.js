@@ -2185,7 +2185,7 @@ async function courseEditor(id) {
             <button role="tab" data-view="journal" aria-selected="${view === "journal"}">${ico("users", 16)}Журнал</button>
             <button role="tab" data-view="people" aria-selected="${view === "people"}">${ico("target", 16)}Суралцагч бүрээр</button>
             <button role="tab" data-view="notes" aria-selected="${view === "notes"}">${ico("edit", 16)}Тэмдэглэл</button></div>` : ""}
-          <div id="gpView">${view === "notes" && lessons.length ? `<div class="ns" id="notesStats"><div class="loader"></div></div>` : view === "journal" && lessons.length ? `<div class="jr" id="journal"><div class="loader"></div></div>` : view === "people" && lessons.length ? `<div class="pp" id="people"><div class="loader"></div></div>` : view === "outline" && (lessons.length || pending.length) ? outlineHTML() : feedHTML()}</div>
+          <div id="gpView">${view === "notes" && lessons.length ? `<div class="ns" id="notesStats"><div class="loader"></div></div>` : view === "journal" && lessons.length ? `<div class="jr" id="journal"><div class="loader"></div></div>` : view === "people" && lessons.length ? `<div class="ppl" id="people"><div class="loader"></div></div>` : view === "outline" && (lessons.length || pending.length) ? outlineHTML() : feedHTML()}</div>
         </div></div>
       <div class="modal" id="gpRosterModal" data-course-id="${esc(c.id)}"><div class="modal-card" style="width:min(580px,100%)"><button class="icon-btn modal-x" data-close aria-label="Хаах">${ico("x", 18)}</button>
         <h3 class="h3">Суралцагчид <span class="chip">${rosterTotal}</span></h3>
