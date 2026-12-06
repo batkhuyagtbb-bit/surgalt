@@ -80,6 +80,11 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Text(name.isEmpty ? 'Нүүр' : 'Сайн байна уу, $name', maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            tooltip: 'QR уншуулах — багшийн профайл, сургалт руу орох',
+            icon: const Icon(Icons.qr_code_scanner),
+            onPressed: () => context.push('/scan'),
+          ),
+          IconButton(
             tooltip: 'Виртуал лаборатори',
             icon: const Icon(Icons.science_outlined),
             onPressed: () => openWeb(context, '/lab', title: 'Виртуал лаборатори'),

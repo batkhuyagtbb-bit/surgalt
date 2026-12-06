@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- API, WebSocket, WebView, видео -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Push мэдэгдэл (Android 13+ дээр апп нэвтэрсний дараа асууна) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

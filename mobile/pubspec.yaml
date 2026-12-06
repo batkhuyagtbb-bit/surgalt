@@ -32,6 +32,8 @@ dependencies:
   webview_flutter_wkwebview: 3.27.2
   url_launcher: 6.3.3
   file_selector: 1.1.0
+  # QR уншуулах (багшийн профайл, сургалтын QR) — камер
+  mobile_scanner: 6.0.2
   # Push мэдэгдэл (FCM). Тохиргоо нь --dart-define-from-file=firebase.json — байхгүй бол push унтраалттай.
   firebase_core: 5.2.0
   firebase_messaging: 17.1.0

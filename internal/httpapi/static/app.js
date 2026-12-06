@@ -1495,6 +1495,54 @@ function mountClouds(root, base, viewOnly = false, dry = false) {
 
 // Видеон доторх асуулт: видео заасан секундэд зогсож, асуултыг тоглуулагч дээр харуулна; хариулсны дараа үргэлжилнэ.
 // Өмнө нь хариулсан асуулт дахин зогсоохгүй. Тоглуулагчийн төрлөөс үл хамаарна (guardVideos-ийн _sgNow, _sgPause).
+// QR уншуулах: багшийн профайл, сургалтын QR кодыг камераар (эсвэл зургаас) уншаад тэр хуудас руу шилжинэ.
+// Хөтөч BarcodeDetector-тэй бол түүгээр, үгүй бол өөрийн сервер дээрх jsQR-ээр тайлна. Зөвхөн энэ сайтын холбоосыг нээнэ.
+async function qrScan() {
+  $("#qrModal")?.remove();
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal" id="qrModal"><div class="modal-card" style="width:min(460px,100%)"><button class="icon-btn modal-x" data-close aria-label="Хаах">${icon("x", 18)}</button>
+    <h3 class="h3">📷 QR уншуулах</h3><p class="muted small">Багшийн профайл эсвэл сургалтын QR кодыг камерт харуулна уу — тэр хуудас руу шууд орно.</p>
+    <div class="qr-cam"><video playsinline muted></video><i class="qr-frame"></i></div><p class="qr-msg muted small" role="status">Камер нээж байна…</p>
+    <label class="btn btn-glass btn-sm">🖼 Зургаас унших<input type="file" accept="image/*" hidden></label></div></div>`);
+  const m = $("#qrModal"), v = $("video", m), msg = $(".qr-msg", m); openModal(m);
+  let stream = null, done = false, timer = 0, det = null, jsqr = null;
+  const close = () => { done = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); m.remove(); };
+  m.addEventListener("click", (e) => { if (e.target.closest("[data-close]") || e.target === m) close(); });
+  try { if ("BarcodeDetector" in window) det = new BarcodeDetector({ formats: ["qr_code"] }); } catch {}
+  if (!det) { try { await loadScript("/static/vendor/jsqr-1.4.0.js"); jsqr = window.jsQR; } catch {} }
+  const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+  const read = async (src, w, h) => {
+    if (det) { try { const r = await det.detect(src); return r[0]?.rawValue || ""; } catch { return ""; } }
+    if (!jsqr || !w || !h) return "";
+    const k = Math.min(1, 720 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    cx.drawImage(src, 0, 0, cv.width, cv.height);
+    return jsqr(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height)?.data || "";
+  };
+  const found = (text) => {
+    let u = null; try { u = new URL(text, location.origin); } catch {}
+    const ours = u && (u.origin === location.origin || /(^|\.)surgalt\.mn$/i.test(u.hostname)) && /^\/(c|t|b)\/[^/]+/.test(u.pathname);
+    if (!ours) { msg.textContent = "Энэ нь Surgalt-ын QR код биш байна — багшийн профайл эсвэл сургалтын QR-ыг уншуулна уу."; return false; }
+    close(); toast("✓ QR уншигдлаа"); location.href = u.pathname + u.search + u.hash; return true;
+  };
+  $("input[type=file]", m).onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try { const bmp = await createImageBitmap(file), t = await read(bmp, bmp.width, bmp.height); if (!t) msg.textContent = "Зургаас QR код олдсонгүй — илүү тод, ойроос авсан зураг сонгоно уу."; else found(t); }
+    catch { msg.textContent = "Зургийг уншиж чадсангүй."; }
+  };
+  if (!det && !jsqr) { msg.textContent = "QR уншигчийг ачаалж чадсангүй — интернэт холболтоо шалгана уу."; return; }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); }
+  catch { msg.textContent = "Камер нээгдсэнгүй — хөтчийн камерын зөвшөөрлөө шалгах эсвэл «Зургаас унших»-ыг ашиглана уу."; return; }
+  if (done) { stream.getTracks().forEach((t) => t.stop()); return; }
+  v.srcObject = stream; await v.play().catch(() => {});
+  msg.textContent = "QR кодыг хүрээн дотор байрлуулна уу…";
+  const tick = async () => {
+    if (done) return;
+    const t = v.readyState >= 2 ? await read(v, v.videoWidth, v.videoHeight) : "";
+    if (done || (t && found(t))) return;
+    timer = setTimeout(tick, 250);
+  };
+  tick();
+}
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-qr-scan]")) { e.preventDefault(); qrScan(); } });
 // AI туслах багш: хичээлийн агуулга дээр тулгуурлан асуултад хариулна (сервер тохируулаагүй бол товч гарахгүй).
 // Яриа зөвхөн энэ хуудсанд хадгалагдана — хичээлээс гарахад арилна.
 let tutorOn = null;
@@ -5744,7 +5792,7 @@ async function homePage() {
   // «Сурах» хуудас багш, суралцагч хоёрт яг ижил (багш ч бусдын сургалтад суралцана; багшлах хэсэг нь дээд цэсний «Багшлах»).
   const parts = [`<div class="dash-head">${avatarHTML(u, "avatar-md")}<div class="grow"><h1>${hello}, <span id="stuName">${esc(u.display_name)}</span></h1>
       <p>${h.courses.length ? `Танд ${h.courses.length} сургалт${h.meetings.length ? `, ${h.meetings.length} шууд хичээл` : ""} байна.` : "Багшийнхаа профайлаас анхны сургалтаа сонгоорой."}</p></div>
-      <button class="btn" data-student-settings>Профайл засах</button></div>`,
+      <button class="btn btn-gold" data-qr-scan>📷 QR уншуулах</button><button class="btn" data-student-settings>Профайл засах</button></div>`,
     `<div class="tiles">
       <a class="tile" href="#my-courses"><em>${icon("courses")}</em><b>${h.courses.length}</b><span>Миний сургалт</span></a>
       <a class="tile" href="#my-lessons"><em>${icon("play")}</em><b>${h.lessons.length}</b><span>Авсан хичээл</span></a>

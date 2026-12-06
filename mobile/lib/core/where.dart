@@ -31,6 +31,8 @@ WhereReport whereOf(Uri loc) {
     case 'chats':
     case 'chat':
       return const WhereReport('/me', hash: '#chat');
+    case 'scan':
+      return const WhereReport('/search');
     case 'cards':
       return const WhereReport('/', act: 'cards');
     case 'course':

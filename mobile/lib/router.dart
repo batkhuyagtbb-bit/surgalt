@@ -11,6 +11,7 @@ import 'features/home/home_screen.dart';
 import 'features/lesson/lesson_screen.dart';
 import 'features/notifications/notifications_screen.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/home/qr_scan_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/shell/home_shell.dart';
 import 'features/teacher/teacher_screens.dart';
@@ -43,6 +44,7 @@ GoRouter buildRouter(Session session) {
           StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())]),
         ],
       ),
+      GoRoute(path: '/scan', builder: (_, _) => const QrScanScreen()),
       GoRoute(
         path: '/course/:id',
         builder: (_, s) => CourseScreen(key: ValueKey('c-${s.pathParameters['id']}'), courseId: s.pathParameters['id']!),
