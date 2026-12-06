@@ -4365,7 +4365,7 @@ async function wallet() {
 async function learning() {
   const h = await api("/api/me/home");
   main.innerHTML = panel(`<div class="panel-head"><h2>Миний сургалтууд</h2><a class="btn btn-ghost btn-sm" href="/">Нүүр хуудас</a></div><div class="course-grid">${h.courses.map((c, i) => `
-    <a class="course-card tilt" href="/c/${esc(c.course.id)}" style="--h:${hueOfName(c.course.title)}"><div class="course-art"><span class="course-num">${String(i + 1).padStart(2, "0")}</span><span class="glare"></span></div>
+    <a class="course-card tilt" href="/c/${esc(c.course.id)}" style="--h:${hueOfName(c.course.title)}"><div class="course-art${c.course.cover && SG.coverKind(c.course.cover) !== "embed" ? " has-cv" : ""}">${SG.coverKind(c.course.cover) === "embed" ? "" : SG.coverHTML(c.course.cover, true)}<span class="course-num">${String(i + 1).padStart(2, "0")}</span><span class="glare"></span></div>
     <div class="course-body"><h3>${esc(c.course.title)}</h3><div class="course-meta"><span>${c.course.lesson_count} хичээл</span><span class="price free">▶ Үргэлжлүүлэх</span></div></div></a>`).join("") || `<div class="empty">Та одоогоор сургалтад элсээгүй байна</div>`}</div>`);
 }
 

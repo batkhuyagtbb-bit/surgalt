@@ -1,6 +1,6 @@
 {{define "pfCourseCard"}}{{$c := .C}}{{$paid := sub $c.LessonCount $c.FreeLessonCount}}
           <a class="course-card tilt reveal" href="/c/{{$c.ID}}{{if $c.Locked}}#unlock{{end}}" style="--h:{{hue $c.Title}};--d:{{.I}}" data-course="{{$c.ID}}" data-free="{{$c.FreeLessonCount}}" data-paid="{{if or $c.Price $paid}}1{{else}}0{{end}}">
-            <div class="course-art"><div class="course-flags">{{if $c.Locked}}<span class="flag flag-lock">🔒 Нууц үгтэй</span>{{end}}{{if eq $c.ID .Top}}<span class="flag">Эрэлттэй</span>{{end}}{{if recent $c.CreatedAt}}<span class="flag flag-new">Шинэ</span>{{end}}</div><span class="course-num">{{printf "%02d" (inc .I)}}</span><span class="glare"></span></div>
+            {{$cv := and $c.Cover (ne (coverKind $c.Cover) "embed")}}<div class="course-art{{if $cv}} has-cv{{end}}">{{if $cv}}<img class="cv-img" src="{{coverSrc $c.Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{end}}<div class="course-flags">{{if $c.Locked}}<span class="flag flag-lock">🔒 Нууц үгтэй</span>{{end}}{{if eq $c.ID .Top}}<span class="flag">Эрэлттэй</span>{{end}}{{if recent $c.CreatedAt}}<span class="flag flag-new">Шинэ</span>{{end}}</div><span class="course-num">{{printf "%02d" (inc .I)}}</span><span class="glare"></span></div>
             <div class="course-body">
               <h3>{{$c.Title}}</h3>
               <p class="clamp muted">{{$c.Description}}</p>

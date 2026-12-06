@@ -208,6 +208,13 @@ class CourseCover extends StatelessWidget {
         grad,
         SvgPicture.network(url, fit: BoxFit.cover, placeholderBuilder: (_) => const SizedBox.shrink()),
       ]);
+    } else if (cover.isNotEmpty && !cover.startsWith('embed:')) {
+      // Багшийн оруулсан зураг (холбоос эсвэл /files/…); ачаалагдахгүй бол градиент үлдэнэ.
+      final url = context.read<AppConfig>().resolve(cover).toString();
+      child = Stack(fit: StackFit.expand, children: [
+        grad,
+        Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+      ]);
     }
     return ExcludeSemantics(
       child: ClipRRect(

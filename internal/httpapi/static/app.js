@@ -353,6 +353,7 @@ function ripples() {
 const COVER_RE = /^t(0[1-9]|[1-9][0-9]|1[01][0-9]|120)$/;
 const coverKind = (c) => (!c ? "" : COVER_RE.test(c) ? "tpl" : c.startsWith("embed:") ? "embed" : "img");
 // coverHTML: толгойд оруулах элемент (зураг эсвэл sandbox iframe); embed нь холбоос бол шууд iframe src, HTML бол /embed-frame.
+const cardCover = (c) => (coverKind(c) && coverKind(c) !== "embed" ? coverHTML(c, true) : ""); // сургалтын картад: зураг/загвар (embed-ийг картад ачаалахгүй)
 function coverHTML(c, lazy) {
   const k = coverKind(c); if (!k) return "";
   if (k !== "embed") return `<img class="cv-img" src="${esc(k === "tpl" ? "/static/covers/" + c + ".svg" : c)}" alt="" referrerpolicy="no-referrer"${lazy ? ' loading="lazy"' : ""}>`;
@@ -5630,7 +5631,7 @@ async function homePage() {
   const SEC_ICO = { "my-gifts": "medal", "my-study": "chart", "my-tasks": "exam", "my-pending": "money", "my-live": "live", "my-courses": "courses", "my-lessons": "play", "my-teachers": "teacher", "my-chats": "chat" };
   const sec = (id, title, body, extra = "") => `<section class="dash-sec" id="${id}"><header><h2>${SEC_ICO[id] ? `<span class="sec-ico">${icon(SEC_ICO[id], 17)}</span>` : ""}${title}</h2>${extra}</header>${body}</section>`;
   const courseCard = (c, i) => `<a class="course-card tilt" href="/c/${esc(c.course.id)}" style="--h:${hueOfName(c.course.title)}">
-    <div class="course-art"><div class="course-flags"><span class="flag flag-own">✓ ${c.access === "lessons" ? c.owned_lessons + " хичээл" : accessLabel[c.access]}</span></div><span class="course-num">${String(i + 1).padStart(2, "0")}</span><span class="glare"></span></div>
+    <div class="course-art${cardCover(c.course.cover) ? " has-cv" : ""}">${cardCover(c.course.cover)}<div class="course-flags"><span class="flag flag-own">✓ ${c.access === "lessons" ? c.owned_lessons + " хичээл" : accessLabel[c.access]}</span></div><span class="course-num">${String(i + 1).padStart(2, "0")}</span><span class="glare"></span></div>
     <div class="course-body"><h3>${esc(c.course.title)}</h3>${c.teacher ? `<div class="course-by">${avatarHTML(c.teacher)}${esc(c.teacher.display_name)}</div>` : ""}
     <div class="course-meta"><span>${c.course.lesson_count} хичээл</span><span class="price free">▶ Үргэлжлүүлэх</span></div></div></a>`;
 
