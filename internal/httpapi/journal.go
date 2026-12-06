@@ -142,6 +142,7 @@ func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 	v := journalPage(jr, metas, journalFilter{
 		q:        strings.ToLower(strings.TrimSpace(qv.Get("q"))),
 		group:    journalName(qv.Get("group")),
+		parent:   journalName(qv.Get("parent")),
 		noGroup:  qv.Get("nogroup") == "1",
 		archived: qv.Get("archived") == "1",
 	}, journalStudents)
@@ -177,9 +178,21 @@ type journalAgg struct {
 	built    time.Time   // тооцоо эхэлсэн мөч — үүнээс хойш өгөгдөл нь устсан суралцагчийн мөр хуучирсан
 }
 
+// journalGroupSep — бүлгийн нэр дэх дээд бүлгийн тусгаарлагч: «10-р анги / 1.12» → дээд бүлэг «10-р анги», бүлэг «1.12».
+const journalGroupSep = " / "
+
+// journalParent — бүлгийн нэрийн дээд бүлэг (байхгүй бол "").
+func journalParent(group string) string {
+	if i := strings.Index(group, journalGroupSep); i > 0 {
+		return group[:i]
+	}
+	return ""
+}
+
 // journalFilter — журналын хуудасны шүүлт (бүгд AND). q нь жижиг үсгээр.
 type journalFilter struct {
 	q, group          string
+	parent            string // дээд бүлэг: «Дээд / Бүлэг» нэртэй бүлгүүдийн эхний хэсэг
 	noGroup, archived bool
 }
 
@@ -230,7 +243,7 @@ func journalPage(jr *journalAgg, metas map[string]store.CourseStudentMeta, f jou
 				groups[k] = &grp{name: m.Group, n: 1}
 			}
 		}
-		if m.Archived != f.archived || (f.group != "" && !strings.EqualFold(m.Group, f.group)) || (f.noGroup && m.Group != "") {
+		if m.Archived != f.archived || (f.group != "" && !strings.EqualFold(m.Group, f.group)) || (f.noGroup && m.Group != "") || (f.parent != "" && !strings.EqualFold(journalParent(m.Group), f.parent)) {
 			continue
 		}
 		if f.q != "" {

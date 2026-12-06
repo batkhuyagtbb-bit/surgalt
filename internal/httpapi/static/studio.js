@@ -2235,12 +2235,17 @@ async function courseEditor(id) {
   const jrLow = (v) => String(v || "").toLowerCase();
   const jrQ = () => $("#journal .jr-search input")?.value || "";
   const jrGroups = () => [...(jrCnt?.groups || [])].sort((a, b) => a.name.localeCompare(b.name, "mn"));
+  // Дээд бүлэг: бүлгийн нэр «Дээд / Бүлэг» хэлбэртэй бол эхний хэсэг нь дээд бүлэг — хэд хэдэн бүлгийг нэгтгэнэ (сервер: journalParent).
+  const JR_SEP = " / ";
+  const jrSplit = (name) => { const s = name || "", i = s.indexOf(JR_SEP); return i > 0 ? [s.slice(0, i), s.slice(i + JR_SEP.length)] : ["", s]; };
+  const jrParents = () => { const m = new Map(); for (const g of jrGroups()) { const p = jrSplit(g.name)[0]; if (!p) continue; const k = jrLow(p), x = m.get(k) || { name: p, count: 0, groups: [] }; x.count += g.count; x.groups.push(g.name); m.set(k, x); } return [...m.values()]; };
+  const jrInParent = (group, parent) => jrLow(jrSplit(group)[0]) === jrLow(parent);
   const jrGroupOpts = () => jrGroups().map((g) => `<option value="${esc(g.name)}"></option>`).join("");
   const jrSetCnt = (d, k) => { if (Array.isArray(d?.groups) && k >= jrCntSeq) { jrCntSeq = k; jrCnt = { groups: d.groups, ungrouped: +d.ungrouped || 0, archived: +d.archived || 0 }; } };
   const jrURL = (p) => {
     const u = new URLSearchParams();
     if (p.archived) u.set("archived", "1");
-    if (p.none) u.set("nogroup", "1"); else if (p.group) u.set("group", p.group);
+    if (p.none) u.set("nogroup", "1"); else if (p.group) u.set("group", p.group); else if (p.parent) u.set("parent", p.parent);
     if (p.q) u.set("q", p.q);
     const s = u.toString(); return `/api/me/courses/${c.id}/journal${s ? "?" + s : ""}`;
   };
@@ -2249,7 +2254,7 @@ async function courseEditor(id) {
   const jrViewData = async (q = "") => {
     q = q.trim();
     if (jrView.archived) { jrArc ||= await jrGet({ archived: true }); return capped() && q ? jrGet({ archived: true, q }) : jrArc; }
-    return capped() && (jrView.group || jrView.none || q) ? jrGet({ group: jrView.group, none: jrView.none, q }) : jrAll;
+    return capped() && (jrView.group || jrView.none || jrView.parent || q) ? jrGet({ group: jrView.group, none: jrView.none, parent: jrView.parent, q }) : jrAll;
   };
   const loadJournal = async () => {
     if (!$("#journal")) return;
@@ -2260,7 +2265,7 @@ async function courseEditor(id) {
       jrAll = all; jrArc = null;
       // Алга болсон бүлэг, хоосорсон архив дээр байсан бол «Бүгд» рүү буцна.
       const gs = jrCnt?.groups || [], g = jrView.group && gs.find((x) => jrLow(x.name) === jrLow(jrView.group));
-      if ((jrView.archived && !jrCnt?.archived) || (jrView.none && !gs.length) || (jrView.group && !g)) jrView = { group: null, none: false, archived: false };
+      if ((jrView.archived && !jrCnt?.archived) || (jrView.none && !gs.length) || (jrView.group && !g) || (jrView.parent && !jrParents().some((p) => jrLow(p.name) === jrLow(jrView.parent)))) jrView = { group: null, none: false, archived: false };
       else if (g) jrView.group = g.name;
       const d = await jrViewData(q); if (t !== jrTok) return;
       jr = d;
@@ -2271,25 +2276,29 @@ async function courseEditor(id) {
     }
     drawJournal(q);
   };
-  const jrInView = (s) => !!s.archived === jrView.archived && (jrView.archived || (jrView.none ? !s.group : !jrView.group || jrLow(s.group) === jrLow(jrView.group)));
+  const jrInView = (s) => !!s.archived === jrView.archived && (jrView.archived || (jrView.none ? !s.group : jrView.group ? jrLow(s.group) === jrLow(jrView.group) : !jrView.parent || jrInParent(s.group, jrView.parent)));
   const jrMatch = (s, ql) => !ql || [s.name, s.account_name, s.username, s.alias].some((v) => jrLow(v).includes(ql));
   // Хоёр дахь мөр: @нэр, журналд өөр нэр өгсөн бол бүртгэлийн нэр, архивласан огноо.
   const jrSub = (s) => [s.enrolled ? (s.username ? "@" + s.username : "") : "элсээгүй · үнэгүй хичээл", s.alias && s.account_name && s.alias !== s.account_name ? s.account_name : "", s.archived && s.archived_at ? "архивласан " + fmtDay(s.archived_at) : ""].filter(Boolean).join(" · ");
   const jrNameHTML = (s) => `<span class="jr-who">${s.recent ? `<i class="jr-live" title="Сүүлийн 7 хоногт хичээллэсэн"></i>` : ""}${esc(s.name)}</span><small>${esc(jrSub(s))}</small>`;
-  const jrRowHTML = (s, L, C, nVis) => `<tr data-uid="${esc(s.user_id)}"><th class="jr-name" data-jr-student tabindex="0" title="Нэрийг засах бол хоёр товшино уу">${jrNameHTML(s)}</th><td class="jr-g" data-jr-group tabindex="0" title="Бүлгийн нэрээ бичээд Enter дарна уу — дараагийн суралцагч руу шилжинэ">${esc(s.group || "")}</td>
+  const jrRowHTML = (s, L, C, nVis) => `<tr data-uid="${esc(s.user_id)}"><th class="jr-name" data-jr-student draggable="true" tabindex="0" title="Нэрийг засах бол хоёр товшино уу · өөр бүлэгт оруулах бол бүлгийн мөр, товч руу чирнэ">${jrNameHTML(s)}</th><td class="jr-g" data-jr-group tabindex="0" title="Бүлгийн нэрээ бичээд Enter дарна уу — дараагийн суралцагч руу шилжинэ">${esc(s.group || "")}</td>
       ${L.map((l) => { const [t, k] = jrCell(l, C[s.user_id]?.[l.id]); return `<td class="jr-c ${k}" data-lid="${esc(l.id)}">${t}</td>`; }).join("")}
       <td class="jr-sum">${s.done ?? 0}/${nVis}</td><td class="jr-sum">${s.avg || "—"}</td><td class="jr-rank" title="${+s.rank?.points || 0} оноо">${esc(s.rank?.insignia || "")} ${esc(s.rank?.name || "")}</td></tr>`;
-  const jrGrpHTML = (name, n, span) => `<tr class="jr-grp"><th class="jr-name" scope="rowgroup">${name ? esc(name) : "Бүлэггүй"}<small>${n}</small></th><td colspan="${span}"></td></tr>`;
+  const jrGrpHTML = (name, n, span) => `<tr class="jr-grp" data-jr-drop="${esc(name)}"${name ? ` draggable="true" data-jr-dragg="${esc(name)}"` : ""}><th class="jr-name" scope="rowgroup" title="${name ? "Суралцагчийг энд чирж оруулна · бүлгийг дээд бүлгийн товч руу чирнэ" : "Суралцагчийг энд чирвэл бүлгээс гарна"}">${name ? esc(jrSplit(name)[1]) : "Бүлэггүй"}<small>${n}</small></th><td colspan="${span}"></td></tr>`;
+  const jrParHTML = (name, n, span) => `<tr class="jr-grp jr-par" data-jr-pdrop="${esc(name)}"><th class="jr-name" scope="rowgroup" title="Бүлгийг энд чирж оруулна">${esc(name)}<small>${n}</small></th><td colspan="${span}"></td></tr>`;
   // Шүүлтүүр: Бүгд, бүлэг бүр (идэвхтэйд нь нэр солих, тараах), Бүлэггүй (бүлэг байвал), Архив (архивласан байвал).
   const jrChipsHTML = () => {
     if (!jrCnt) return "";
     const v = jrView, gs = jrGroups(), hint = `<span class="muted small jr-hint">Анги, бүлгээр ялгах бол «Бүлэг» нүдэнд нэрийг нь бичээд Enter дарна уу — дараагийн суралцагч руу шилжинэ.</span>`;
-    const chip = (kind, label, n, on, g) => `<button type="button" class="jr-chip"${g != null ? ` data-jr-g="${esc(g)}"` : ""} data-jr-chip="${kind}" aria-pressed="${on}">${label} <span>(${n})</span></button>`;
+    const ps = jrParents(), curP = v.archived ? "" : v.parent || (v.group ? jrSplit(v.group)[0] : "");
+    const short = (name) => (curP ? jrSplit(name)[1] : name);
+    const chip = (kind, label, n, on, g) => `<button type="button" class="jr-chip"${kind === "g" ? ` draggable="true" title="Суралцагчийг энд чирж оруулна · бүлгийг дээд бүлэг рүү чирнэ"` : ""}${g != null ? ` data-jr-g="${esc(g)}"` : ""} data-jr-chip="${kind}" aria-pressed="${on}">${label} <span>(${n})</span></button>`;
     const isOn = (name) => !v.archived && !!v.group && jrLow(v.group) === jrLow(name);
-    const acts = (name) => `<button type="button" class="jr-chip-act" data-jr-grename title="Нэр солих" aria-label="«${esc(name)}» бүлгийн нэр солих">${ico("edit", 14)}<span>Нэр солих</span></button><button type="button" class="jr-chip-act" data-jr-gdel title="Бүлгийг тараах" aria-label="«${esc(name)}» бүлгийг тараах">${ico("x", 14)}<span>Бүлгийг тараах</span></button>`;
-    const list = gs.map((g) => isOn(g.name) ? `<span class="jr-chip-on">${chip("g", esc(g.name), g.count, true, g.name)}${acts(g.name)}</span>` : chip("g", esc(g.name), g.count, false, g.name));
+    const acts = (name) => `<button type="button" class="jr-chip-act" data-jr-grename title="Нэр солих" aria-label="«${esc(name)}» бүлгийн нэр солих">${ico("edit", 14)}<span>Нэр солих</span></button><button type="button" class="jr-chip-act" data-jr-gparent title="Дээд бүлэгт оруулах / гаргах" aria-label="«${esc(name)}» бүлгийг дээд бүлэгт оруулах">${ico("users", 14)}<span>Дээд бүлэг</span></button><button type="button" class="jr-chip-act" data-jr-gdel title="Бүлгийг тараах" aria-label="«${esc(name)}» бүлгийг тараах">${ico("x", 14)}<span>Бүлгийг тараах</span></button>`;
+    const list = gs.filter((g) => !curP || jrInParent(g.name, curP)).map((g) => isOn(g.name) ? `<span class="jr-chip-on">${chip("g", esc(short(g.name)), g.count, true, g.name)}${acts(g.name)}</span>` : chip("g", esc(short(g.name)), g.count, false, g.name));
+    const prow = gs.length ? `<div class="jr-parents"><span class="muted small">Дээд бүлэг:</span>${ps.map((p) => { const on = !!curP && jrLow(curP) === jrLow(p.name), b = `<button type="button" class="jr-chip jr-chip-p${on ? " has" : ""}" data-jr-chip="p" data-jr-p="${esc(p.name)}" aria-pressed="${on && !v.group}" title="Бүлгийг энд чирж оруулна">${esc(p.name)} <span>(${p.count})</span></button>`; return on ? `<span class="jr-chip-on">${b}<button type="button" class="jr-chip-act" data-jr-prename title="Дээд бүлгийн нэр солих / тараах" aria-label="«${esc(p.name)}» дээд бүлгийн нэр солих">${ico("edit", 14)}<span>Нэр солих</span></button></span>` : b; }).join("")}<button type="button" class="jr-chip jr-chip-new" data-jr-padd title="Бүлгийн товчийг энд чирж шинэ дээд бүлэг үүсгэнэ">+ Дээд бүлэг</button><span class="muted small">Суралцагчийг нэрээр нь бүлэг рүү, бүлгийг дээд бүлэг рүү чирж зөөнө.</span></div>` : "";
     if (v.group && !v.archived && !gs.some((g) => isOn(g.name))) list.push(`<span class="jr-chip-on">${chip("g", esc(v.group), 0, true, v.group)}</span>`); // сүүлчийн суралцагч нь гарсан бүлэг
-    return `<div class="jr-chips" role="group" aria-label="Бүлгээр шүүх">${chip("all", "Бүгд", gs.reduce((n, g) => n + g.count, 0) + jrCnt.ungrouped, !v.archived && !v.group && !v.none)}${list.join("")}${gs.length ? chip("none", "Бүлэггүй", jrCnt.ungrouped, !v.archived && v.none) : ""}${jrCnt.archived || v.archived ? chip("arc", `${ico("files", 14)}Архив`, jrCnt.archived, v.archived) : ""}${gs.length ? "" : hint}</div>`;
+    return `<div class="jr-chips" role="group" aria-label="Бүлгээр шүүх">${prow}${chip("all", "Бүгд", gs.reduce((n, g) => n + g.count, 0) + jrCnt.ungrouped, !v.archived && !v.group && !v.none)}${list.join("")}${gs.length ? chip("none", "Бүлэггүй", jrCnt.ungrouped, !v.archived && v.none) : ""}${jrCnt.archived || v.archived ? chip("arc", `${ico("files", 14)}Архив`, jrCnt.archived, v.archived) : ""}${gs.length ? "" : hint}</div>`;
   };
   // Дахин зурахад гол (focus) буцаж очих элемент: хайлт, нэр/бүлгийн нүд, шүүлтүүр, товч.
   const jrFocusSel = (a) => {
@@ -2318,14 +2327,14 @@ async function courseEditor(id) {
     if (grouped) {
       for (const g of jrCnt.groups) gl.set(jrLow(g.name), { name: g.name, n: g.count });
       for (const s of S) if (s.group && !gl.has(jrLow(s.group))) gl.set(jrLow(s.group), { name: s.group, n: S.filter((x) => jrLow(x.group) === jrLow(s.group)).length });
-      const ord = new Map([...gl.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, "mn")).map(([k], i) => [k, i]));
+      const ord = new Map([...gl.entries()].sort((x, y) => (!jrSplit(x[1].name)[0] - !jrSplit(y[1].name)[0]) || x[1].name.localeCompare(y[1].name, "mn")).map(([k], i) => [k, i]));
       const at = (s) => (s.group ? ord.get(jrLow(s.group)) : ord.size);
       S.sort((x, y) => at(x) - at(y));
     }
     jrShown = S;
-    const rows = []; let prev = null;
+    const rows = []; let prev = null, prevP = null;
     for (const s of S) {
-      if (grouped && jrLow(s.group) !== prev) { prev = jrLow(s.group); const g = gl.get(prev); rows.push(jrGrpHTML(g?.name || "", g ? g.n : jrCnt.ungrouped, L.length + 4)); }
+      if (grouped && jrLow(s.group) !== prev) { prev = jrLow(s.group); const g = gl.get(prev), gp = jrSplit(g?.name || "")[0]; if (jrLow(gp) !== prevP) { prevP = jrLow(gp); const pp = gp && jrParents().find((x) => jrLow(x.name) === prevP); if (gp) rows.push(jrParHTML(pp?.name || gp, pp?.count ?? "", L.length + 4)); } rows.push(jrGrpHTML(g?.name || "", g ? g.n : jrCnt.ungrouped, L.length + 4)); }
       rows.push(jrRowHTML(s, L, C, nVis));
     }
     const nRecent = V.filter((s) => s.recent).length;
@@ -2336,8 +2345,8 @@ async function courseEditor(id) {
     const foot = `<tfoot><tr><th class="jr-name">Дууссан</th><td></td>${L.map((l) => { const n = S.filter((s) => { const x = C[s.user_id]?.[l.id]; return l.kind === "exam" ? x?.exam?.passed : l.kind === "assignment" ? x?.asg : x?.done; }).length; return `<td>${S.length ? n + "/" + S.length : ""}</td>`; }).join("")}<td colspan="3"></td></tr></tfoot>`;
     // Тоо: бүлэг/архивын тоолол (бүх суралцагчаар) байвал түүгээр; хуудас хязгаарлагдсан бол хэлнэ.
     const gc = jrView.group && jrGroups().find((g) => jrLow(g.name) === jrLow(jrView.group));
-    const tot = !jrCnt ? jrAll?.students_total ?? jr.students.length : jrView.archived ? jrCnt.archived : jrView.none ? jrCnt.ungrouped : jrView.group ? gc?.count ?? V.length : jrCnt.groups.reduce((n, g) => n + g.count, 0) + jrCnt.ungrouped;
-    const what = jrView.archived ? "архивласан суралцагч" : jrView.none ? "бүлэггүй суралцагч" : jrView.group ? `суралцагч «${esc(jrView.group)}» бүлэгт` : "суралцагч";
+    const tot = !jrCnt ? jrAll?.students_total ?? jr.students.length : jrView.archived ? jrCnt.archived : jrView.none ? jrCnt.ungrouped : jrView.group ? gc?.count ?? V.length : jrView.parent ? jrParents().find((p) => jrLow(p.name) === jrLow(jrView.parent))?.count ?? V.length : jrCnt.groups.reduce((n, g) => n + g.count, 0) + jrCnt.ungrouped;
+    const what = jrView.archived ? "архивласан суралцагч" : jrView.none ? "бүлэггүй суралцагч" : jrView.group ? `суралцагч «${esc(jrView.group)}» бүлэгт` : jrView.parent ? `суралцагч «${esc(jrView.parent)}» дээд бүлэгт` : "суралцагч";
     const more = (jr.students_total ?? 0) > jr.students.length && !ql;
     box.innerHTML = `<div class="jr-head"><div><h2>Журнал</h2><span class="muted small">${tot} ${what}${more ? ` (сүүлд идэвхтэй ${V.length}-г харуулж байна — бусдыг нэрээр хайна уу)` : ""}${nRecent ? ` · <b class="jr-live-n"><i class="jr-live"></i>${nRecent} идэвхтэй</b>` : ""} · ${L.length} хичээл · нүдийг дарж дэлгэрэнгүйг харна уу</span></div>
         <div class="jr-sort" role="group" aria-label="Эрэмбэлэх"><button type="button" data-jr-sort="active" aria-pressed="${jrSort !== "name"}">${ico("chart", 14)}Идэвхээр</button><button type="button" data-jr-sort="name" aria-pressed="${jrSort === "name"}">А–Я</button></div>
@@ -2505,6 +2514,64 @@ async function courseEditor(id) {
     } catch (e) { toast(e.message, true); if (e.status !== 404) return; }
     loadJournal();
   };
+  // Бүлгийг дээд бүлэгт оруулах/гаргах: нэрийг нь «Дээд / Бүлэг» болгож солино (PUT …/journal/groups). parent == null бол асууна.
+  const jrGroupRename = async (from, to) => { const k = ++jrSeq, r = await api(`/api/me/courses/${c.id}/journal/groups`, { method: "PUT", body: { from, to } }); jrSetCnt(r, k); return r; };
+  const jrParentName = (v) => jrNorm(String(v).replaceAll("/", " "));
+  const jrGroupParent = async (from, parent) => {
+    if (!from) return;
+    const [p0, short] = jrSplit(from);
+    if (parent == null) { const v = prompt(`«${short}» бүлгийг аль дээд бүлэгт оруулах вэ? (жишээ: 10-р анги)\nХоосон үлдээвэл дээд бүлгээс гарна.`, p0); if (v == null) return; parent = v; }
+    parent = jrParentName(parent);
+    const ex = jrParents().find((p) => jrLow(p.name) === jrLow(parent)); if (ex) parent = ex.name;
+    const to = parent ? parent + JR_SEP + short : short;
+    if (to === from) return;
+    if (jrGroups().some((g) => g.name !== from && jrLow(g.name) === jrLow(to)) && !confirm(`«${to}» бүлэг аль хэдийн байна. Хоёр бүлгийг нэгтгэх үү?`)) return;
+    try {
+      await jrGroupRename(from, to);
+      if (jrView.group) jrView = { group: to, none: false, archived: false };
+      toast(parent ? `«${short}» бүлэг «${parent}» дээд бүлэгт орлоо ✓` : `«${short}» бүлэг дээд бүлгээс гарлаа`);
+    } catch (e) { toast(e.message, true); if (e.status !== 404) return; }
+    loadJournal();
+  };
+  const jrParentRename = async () => {
+    const cur = jrView.parent || jrSplit(jrView.group || "")[0], p = jrParents().find((x) => jrLow(x.name) === jrLow(cur)); if (!p) return;
+    const v = prompt(`«${p.name}» дээд бүлгийн шинэ нэр:\nХоосон үлдээвэл дээд бүлэг тарж, бүлгүүд нь хэвээр үлдэнэ.`, p.name); if (v == null) return;
+    const to = jrParentName(v); if (to === p.name) return;
+    try {
+      for (const g of p.groups) await jrGroupRename(g, to ? to + JR_SEP + jrSplit(g)[1] : jrSplit(g)[1]);
+      jrView = { group: null, none: false, archived: false, parent: to || null };
+      toast(to ? `Дээд бүлгийн нэр «${to}» боллоо ✓` : `«${p.name}» дээд бүлэг тарлаа — бүлгүүд хэвээр`);
+    } catch (e) { toast(e.message, true); }
+    loadJournal();
+  };
+  // Чирж зөөх: суралцагчийн нэр → бүлгийн мөр/товч (бүлэг нь солигдоно; «Бүлэггүй» рүү бол гарна); бүлгийн мөр/товч → дээд бүлгийн товч/мөр.
+  let jrDrag = null;
+  const jrDropAt = (t) => {
+    if (!jrDrag || !t?.closest) return null;
+    if (jrDrag.uid) {
+      const r = t.closest("#journal tr[data-jr-drop]"); if (r) return { el: r, group: r.dataset.jrDrop };
+      const ch = t.closest('#journal [data-jr-g], #journal [data-jr-chip="none"]'); return ch ? { el: ch, group: ch.dataset.jrG || "" } : null;
+    }
+    const p = t.closest("#journal [data-jr-p], #journal tr[data-jr-pdrop], #journal [data-jr-padd]");
+    return p ? { el: p, parent: p.dataset.jrP ?? p.dataset.jrPdrop ?? null } : null;
+  };
+  const jrDragClear = () => $$("#journal .jr-over").forEach((x) => x.classList.remove("jr-over"));
+  const onDragStart = (e) => {
+    const t = e.target; if (!t.closest?.("#journal") || jrEd) return;
+    const th = t.closest("th[data-jr-student]"), g = t.closest("[data-jr-dragg], .jr-chip[data-jr-g]");
+    jrDrag = th ? { uid: th.closest("tr").dataset.uid } : g ? { group: g.dataset.jrDragg || g.dataset.jrG } : null;
+    if (!jrDrag) return;
+    e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", jrDrag.uid || jrDrag.group);
+    $("#journal").classList.add(jrDrag.uid ? "jr-drag-s" : "jr-drag-g");
+  };
+  const onDragOver = (e) => { if (!jrDrag) return; const d = jrDropAt(e.target); jrDragClear(); if (!d) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; d.el.classList.add("jr-over"); };
+  const onDragEnd = () => { if (!jrDrag) return; jrDragClear(); $("#journal")?.classList.remove("jr-drag-s", "jr-drag-g"); jrDrag = null; };
+  const onDrop = (e) => {
+    const d = jrDropAt(e.target), drag = jrDrag; onDragEnd(); if (!d || !drag) return; e.preventDefault();
+    if (!drag.uid) return jrGroupParent(drag.group, d.parent);
+    const s = jrFind(drag.uid); if (!s || jrLow(s.group) === jrLow(d.group)) return;
+    jrSave(drag.uid, { group: d.group }).then(() => toast(d.group ? `${s.name} → «${jrSplit(d.group)[1]}» бүлэг ✓` : `${s.name} бүлгээс гарлаа`)).catch((x) => toast(x.message, true));
+  };
   const jrCellModal = (uid, lid) => {
     const s = jrFind(uid), l = jr.lessons.find((x) => x.id === lid), x = jrCellsOf(uid)[lid] || {};
     if (!s || !l) return;
@@ -2619,7 +2686,7 @@ async function courseEditor(id) {
   const jrClose = (m) => { SG.closeModal(m); setTimeout(() => m.remove(), 300); };
   // CSV (Excel): одоо харагдаж буй мөрүүд (эсвэл өгсөн суралцагчид). Томьёо болж ажиллахаас сэргийлж = + - @ (таб, CR)-ээр
   // эхэлсэн нүдний өмнө ' залгана.
-  const jrCSV = (list = jrShown, tag = jrView.archived ? "архив" : jrView.none ? "бүлэггүй" : jrView.group || "") => {
+  const jrCSV = (list = jrShown, tag = jrView.archived ? "архив" : jrView.none ? "бүлэггүй" : jrView.group || jrView.parent || "") => {
     const L = jr.lessons, n = L.filter((l) => !l.hidden).length;
     const cell = (v) => { let x = String(v ?? ""); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
     // «@»-ээр эхэлсэн гарчгийг Excel томьёо гэж уншдаг тул «Хэрэглэгчийн @нэр».
@@ -2883,7 +2950,10 @@ async function courseEditor(id) {
         return;
       }
       const ch = t.closest("[data-jr-chip]");
-      if (ch) { const k = ch.dataset.jrChip, on = ch.getAttribute("aria-pressed") === "true"; return jrSwitch(on || k === "all" ? {} : k === "none" ? { none: true } : k === "arc" ? { archived: true } : { group: ch.dataset.jrG }); }
+      if (ch) { const k = ch.dataset.jrChip, on = ch.getAttribute("aria-pressed") === "true"; return jrSwitch(on || k === "all" ? {} : k === "none" ? { none: true } : k === "arc" ? { archived: true } : k === "p" ? { parent: ch.dataset.jrP } : { group: ch.dataset.jrG }); }
+      if (t.closest("[data-jr-gparent]")) return jrGroupParent(jrView.group);
+      if (t.closest("[data-jr-prename]")) return jrParentRename();
+      if (t.closest("[data-jr-padd]")) return jrView.group ? jrGroupParent(jrView.group) : toast("Бүлгээ сонгоод «Дээд бүлэг» товчийг дарна уу, эсвэл бүлгийн товчийг энд чирж оруулна уу");
       if (t.closest("[data-jr-grename]")) return jrGroupOp(false);
       if (t.closest("[data-jr-gdel]")) return jrGroupOp(true);
       if (t.closest("[data-jr-csv]")) return jrCSV();
@@ -3035,7 +3105,7 @@ async function courseEditor(id) {
     } catch (err) { if (errBox) errBox.textContent = err.message; toast(err.message, true); }
   };
   const onEdInput = (e) => { const pe = e.target.closest?.(".post-editor"); if (pe) pe.dataset.dirty = "1"; }; // хадгалаагүй өөрчлөлт
-  const evs = [["click", onClick], ["dblclick", onJrDblClick], ["change", onChange], ["submit", onSubmit], ["pointerdown", onPointerDown], ["keydown", onKeyDown], ["focusout", onFocusOut], ["input", onEdInput]];
+  const evs = [["click", onClick], ["dblclick", onJrDblClick], ["change", onChange], ["submit", onSubmit], ["pointerdown", onPointerDown], ["keydown", onKeyDown], ["focusout", onFocusOut], ["input", onEdInput], ["dragstart", onDragStart], ["dragover", onDragOver], ["drop", onDrop], ["dragend", onDragEnd]];
   evs.forEach(([n, f]) => main.addEventListener(n, f));
   cleanup = () => { evs.forEach(([n, f]) => main.removeEventListener(n, f)); onPointerUp(); };
   render();

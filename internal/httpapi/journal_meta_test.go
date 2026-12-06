@@ -1648,3 +1648,35 @@ func TestJournalResetRequiresArchiveAndConfirm(t *testing.T) {
 		t.Fatal("гишүүн бишид мөр бичигдлээ")
 	}
 }
+
+// Дээд бүлэг: «Дээд / Бүлэг» нэртэй бүлгүүдийг ?parent=-ээр хамтад нь шүүнэ; богино нэрээр бичихэд ганц таарах
+// бүлэгт орно (шинэ бүлэг үүсэхгүй).
+func TestJournalParentGroups(t *testing.T) {
+	srv, _ := newTestServer(t)
+	defer srv.Close()
+	tt, _ := register(t, srv, "jpteach", "teacher")
+	cid := jmCourse(t, srv, tt, `{"title":"Түүх","price":0,"published":true}`)
+	jmLesson(t, srv, tt, cid, `{"title":"1","is_free":true}`)
+	var ids []string
+	for _, n := range []string{"jpa", "jpb", "jpc", "jpd"} {
+		st, uid := register(t, srv, n, "student")
+		jmEnroll(t, srv, st, cid)
+		ids = append(ids, uid)
+	}
+	for i, g := range []string{"10-р анги / 1.12", "10-р анги / 1.34", "3.12"} {
+		if code, r := jmPut(t, srv, tt, cid, ids[i], `{"group":"`+g+`"}`); code != 200 {
+			t.Fatalf("бүлэг: %d %v", code, r)
+		}
+	}
+	code, r := jmPut(t, srv, tt, cid, ids[3], `{"group":"1.12"}`)
+	if st, _ := r["student"].(map[string]any); code != 200 || st["group"] != "10-р анги / 1.12" {
+		t.Fatalf("богино нэрээр байгаа бүлэгт орох ёстой: %d %v", code, r)
+	}
+	_, d := call(t, srv, "GET", "/api/me/courses/"+cid+"/journal?parent=10-%D1%80%20%D0%B0%D0%BD%D0%B3%D0%B8", tt, "")
+	if n := len(d["students"].([]any)); n != 3 {
+		t.Fatalf("дээд бүлгээр шүүхэд 3 суралцагч гарах ёстой: %d", n)
+	}
+	if n := len(d["groups"].([]any)); n != 3 {
+		t.Fatalf("бүлгийн тоо шүүлтээс үл хамаарна: %d", n)
+	}
+}

@@ -100,6 +100,7 @@ func journalGroupName(name, uid string, all map[string]store.CourseStudentMeta) 
 		return "", nil
 	}
 	seen := map[string]bool{}
+	short := map[string]string{} // дээд бүлэгтэй бүлгүүдээс богино нэр нь таарах нь (жижиг үсгээр → бүтэн нэр)
 	for id, m := range all {
 		if id == uid || m.Group == "" {
 			continue
@@ -108,6 +109,14 @@ func journalGroupName(name, uid string, all map[string]store.CourseStudentMeta) 
 			return m.Group, nil
 		}
 		seen[strings.ToLower(m.Group)] = true
+		if p := journalParent(m.Group); p != "" && strings.EqualFold(m.Group[len(p)+len(journalGroupSep):], name) {
+			short[strings.ToLower(m.Group)] = m.Group
+		}
+	}
+	if len(short) == 1 { // «1.12» гэж бичихэд «10-р анги / 1.12» ганц байвал тэр бүлэг
+		for _, g := range short {
+			return g, nil
+		}
 	}
 	if len(seen) >= journalGroupsMax {
 		return "", apiError(http.StatusBadRequest, "нэг сургалтад 100 хүртэл бүлэг үүсгэх боломжтой", nil)
