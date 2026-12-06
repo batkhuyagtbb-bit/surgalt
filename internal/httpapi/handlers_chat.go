@@ -489,9 +489,16 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	client := chat.NewClient()
+	wasOnline := s.online(c.UID)
 	s.hub.Subscribe(client, keys...)
-	defer s.hub.Unsubscribe(client, keys...)
-	defer s.seen.left(c.UID) // «сүүлд идэвхтэй» — профайлын онлайн төлөвт
+	if !wasOnline {
+		s.presenceChanged(c.UID, false) // чатын жагсаалтад нь харсан хүмүүст: онлайн боллоо
+	}
+	defer func() {
+		s.seen.left(c.UID) // «сүүлд идэвхтэй» — профайлын онлайн төлөвт
+		s.hub.Unsubscribe(client, keys...)
+		s.wentOffline(c.UID)
+	}()
 
 	// Клиентээс ирэх жижиг мессеж: нэмэлт суваг (ж: нээлттэй хичээлийн үүлэн үг) — {"t":"sub"|"unsub", ...}.
 	// Клиент хаах эсвэл буруу мессеж илгээхэд ctx цуцлагдана.

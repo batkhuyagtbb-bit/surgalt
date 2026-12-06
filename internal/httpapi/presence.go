@@ -47,7 +47,14 @@ const watchTTL = 50 * time.Second
 type watchBook struct{ m sync.Map } // uid -> *watching
 
 func (b *watchBook) set(uid string, w *watching) { w.at = time.Now(); b.m.Store(uid, w) }
-func (b *watchBook) clear(uid string)            { b.m.Delete(uid) }
+
+// clear — бичлэгийг арилгаж, хэнд харагдаж байсныг (багш нар) буцаана.
+func (b *watchBook) clear(uid string) []string {
+	if v, ok := b.m.LoadAndDelete(uid); ok {
+		return v.(*watching).teachers
+	}
+	return nil
+}
 
 // touch — beat ирлээ: бичлэгийг сунгана. Сервер дахин ассаны дараа бичлэг байхгүй бол сессээс сэргээнэ.
 func (b *watchBook) touch(sess *store.StudySession) {
@@ -84,6 +91,7 @@ func (b *watchBook) get(uid, viewer string) *watching {
 type contactBook struct {
 	mu    sync.Mutex
 	m     map[string]*contactSet
+	rev   map[string]map[string]struct{} // id -> түүнийг жагсаалтдаа харсан хүмүүс (төлөв өөрчлөгдөхөд хэнд мэдэгдэх)
 	prune time.Time
 }
 
@@ -108,10 +116,18 @@ func (b *contactBook) add(uid string, ids ...string) {
 	if b.m == nil {
 		b.m = map[string]*contactSet{}
 	}
+	if b.rev == nil {
+		b.rev = map[string]map[string]struct{}{}
+	}
 	if now.Sub(b.prune) > 10*time.Minute {
 		b.prune = now
 		for k, cs := range b.m {
 			if now.Sub(cs.at) > contactTTL {
+				for id := range cs.ids {
+					if delete(b.rev[id], k); len(b.rev[id]) == 0 {
+						delete(b.rev, id)
+					}
+				}
 				delete(b.m, k)
 			}
 		}
@@ -125,8 +141,50 @@ func (b *contactBook) add(uid string, ids ...string) {
 	for _, id := range ids {
 		if id != "" && id != uid && len(cs.ids) < maxContacts {
 			cs.ids[id] = struct{}{}
+			if b.rev[id] == nil {
+				b.rev[id] = map[string]struct{}{}
+			}
+			b.rev[id][uid] = struct{}{}
 		}
 	}
+}
+
+// viewers — id-г жагсаалтдаа харсан хүмүүс; studentsOnly бол зөвхөн түүнийг суралцагчаа гэж харсан багш нар.
+func (b *contactBook) viewers(id string, studentsOnly bool) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]string, 0, len(b.rev[id]))
+	for v := range b.rev[id] {
+		if studentsOnly {
+			if cs := b.m[v]; cs == nil || cs.stu == nil {
+				continue
+			} else if _, ok := cs.stu[id]; !ok {
+				continue
+			}
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// Төлөв өөрчлөгдөхөд сонирхсон хүмүүсийн нээлттэй холболт руу хоосон дохио түлхэнэ: клиент /api/me/presence-ээс
+// дахин уншина (хэнд юу харагдах дүрэм ганц тэнд). Дохио өөрөө ямар ч мэдээлэл агуулахгүй.
+var presenceEvent = map[string]string{"type": "presence"}
+
+// presenceChanged — uid онлайн/офлайн болсон (studentsOnly=false) эсвэл өөр хэсэгт шилжсэн (true: багш нарт нь л).
+func (s *Server) presenceChanged(uid string, studentsOnly bool) {
+	s.hub.SendUsers(s.seen.book.viewers(uid, studentsOnly), presenceEvent)
+}
+
+// offlineGrace — хуудас солих бүрт холболт хоромхон тасардаг тул «гарлаа» гэж мэдэгдэхээс өмнө хүлээх хугацаа.
+const offlineGrace = 4 * time.Second
+
+func (s *Server) wentOffline(uid string) {
+	time.AfterFunc(offlineGrace, func() {
+		if !s.online(uid) {
+			s.presenceChanged(uid, false)
+		}
+	})
 }
 
 // addStudents — багшийн суралцагчдын жагсаалтаас: харилцагч + «миний суралцагч» тэмдэг.
@@ -270,7 +328,10 @@ func (s *Server) handleMyWhere(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "зам хэт урт")
 		return
 	}
-	s.where.Store(c.UID, s.whereLabel(r.Context(), in.Path, in.Hash, in.Act))
+	label := s.whereLabel(r.Context(), in.Path, in.Hash, in.Act)
+	if old, _ := s.where.Swap(c.UID, label); old != label {
+		s.presenceChanged(c.UID, true)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

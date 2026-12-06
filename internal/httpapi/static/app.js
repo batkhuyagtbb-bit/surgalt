@@ -788,7 +788,7 @@ function chatRail() {
   });
   // Багш Meet-ийн холбоосыг бичих талбарт шууд буулгавал ч мөн «Илгээх» бэлэн болно.
   form.addEventListener("paste", (e) => { if (meetConv && !meetUrl && meetFrom(e.clipboardData?.getData("text"))) e.preventDefault(); });
-  // Онлайн төлөв: жагсаалтын хүмүүсээс хэн одоо сайтад байгааг 30 секунд тутам асууна (таб нуугдсан үед асуухгүй).
+  // Онлайн төлөв: жагсаалтын хүмүүсээс хэн одоо сайтад байгааг сервер өөрчлөгдөх бүрт шууд мэдэгдэнэ (таб нуугдсан үед асуухгүй).
   // Сервер зөвхөн жагсаалтад тань харагдсан хүмүүсийнхийг өгдөг тул жагсаалт ачаалсны дараа асууна.
   let presT = 0;
   const pollPresence = async () => {
@@ -802,8 +802,10 @@ function chatRail() {
       if (changed) draw();
       if (curConv && cur === curConv.id && !thread.hidden) $("#railWho").innerHTML = whoHTML(curConv);
     } catch {}
-    presT = setTimeout(pollPresence, 30000); // 30 сек тутам (жагсаалт ~200 хүнээр хязгаартай, санах ойгоос)
+    presT = setTimeout(pollPresence, 120000); // нөөц асуулга: өөрчлөлтийг сервер WebSocket-оор шууд мэдэгддэг (type: presence)
   };
+  let presPush = 0; // олон өөрчлөлт зэрэг ирэхэд 1 секундэд нэг л удаа уншина
+  Live.on((d) => { if (d.type === "presence" && !presPush) presPush = setTimeout(() => { presPush = 0; pollPresence(); }, 1000); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollPresence(); });
   // Сайтын яг аль хэсэгт байгаагаа мэдэгдэнэ (хуудас нээх, таб солих, flash card зэрэг цонх нээх бүрт) — багш нь чатын
   // жагсаалтаас харна. act — замд тусдаггүй үйлдлийн түлхүүр (бичвэрийг сервер өгнө). Багш ч өөр багшийн суралцагч байж болно.

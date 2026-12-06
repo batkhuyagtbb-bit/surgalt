@@ -72,6 +72,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
   StreamSubscription<Json>? _sub;
   final _presence = ValueNotifier<Presence>(Presence.empty);
   Timer? _presT;
+  Timer? _presPush;
+  Future<void> Function()? _pollPresence;
   bool _knowStudents = false;
 
   @override
@@ -80,6 +82,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
     _sub = context.read<Realtime>().events.listen((e) {
       final t = e['type'];
       if (t == 'message' || t == '_reconnected') _key.currentState?.reload();
+      // Сервер: жагсаалтын хэн нэгний төлөв өөрчлөгдлөө — шууд дахин уншина (олон дохиог 1 секундэд нэгтгэнэ).
+      if (t == 'presence' && _pollPresence != null) {
+        _presPush ??= Timer(const Duration(seconds: 1), () {
+          _presPush = null;
+          _pollPresence?.call();
+        });
+      }
     });
   }
 
@@ -87,6 +96,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   void dispose() {
     _sub?.cancel();
     _presT?.cancel();
+    _presPush?.cancel();
     _presence.dispose();
     super.dispose();
   }
@@ -126,10 +136,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
     return mergeChats(student, teacher);
   }
 
-  /// Багш: суралцагчид онлайн эсэх, яг одоо юу хийж байгааг 30 сек тутам шинэчилнэ (вэбийн чатын самбартай адил).
+  /// Багш: суралцагчид онлайн эсэх, яг одоо юу хийж байгааг сервер өөрчлөгдөх бүрт WebSocket-оор мэдэгдэнэ
+  /// (`presence` үйл явдал); 2 минут тутмын асуулга нь зөвхөн нөөц (вэбийн чатын самбартай адил).
   void _watchPresence(bool on) {
     _presT?.cancel();
     _presT = null;
+    _pollPresence = null;
     if (!on || !mounted) return;
     final api = context.read<SurgaltApi>();
     Future<void> poll() async {
@@ -143,8 +155,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
       } catch (_) {} // төлөв заавал биш
     }
 
+    _pollPresence = poll;
     poll();
-    _presT = Timer.periodic(const Duration(seconds: 30), (_) => poll());
+    _presT = Timer.periodic(const Duration(minutes: 2), (_) => poll());
   }
 
   @override

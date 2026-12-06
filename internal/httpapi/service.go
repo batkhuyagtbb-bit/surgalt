@@ -140,6 +140,7 @@ func (s *Server) StartActivity(ctx context.Context, uid, fallbackName, ip, cours
 	if !teaches(course, uid) { // багш нарт: энэ суралцагч одоо энэ хичээлийг үзэж байна
 		s.watch.set(uid, &watching{CourseID: course.ID, LessonID: l.ID, Course: course.Title, Lesson: l.Title, Kind: kind,
 			teachers: append([]string{course.TeacherID}, course.Teachers...)})
+		s.hub.SendUsers(append([]string{course.TeacherID}, course.Teachers...), presenceEvent)
 	}
 	s.reviewDueChanged(uid) // давтах popup: хичээлд эргэж орлоо
 	done, err := s.lessonActiveSec(ctx, uid, l.ID)
@@ -188,7 +189,7 @@ func (s *Server) RecordBeat(ctx context.Context, uid string, in BeatInput) (int,
 		return 0, apiError(http.StatusConflict, "сесс дууссан", nil)
 	}
 	if in.End != "" {
-		s.watch.clear(uid)
+		s.hub.SendUsers(s.watch.clear(uid), presenceEvent)
 	} else if sess.TeacherID != uid {
 		s.watch.touch(sess)
 	}
