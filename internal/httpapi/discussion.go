@@ -94,7 +94,7 @@ func (s *Server) discussionData(ctx context.Context, uid string, course *store.C
 			avatars[u.ID] = u.AvatarURL
 		}
 	}
-	isTeacher := teaches(course, uid)
+	isTeacher := tutors(ctx, course, uid)
 	view := func(cm store.Comment) commentView {
 		return commentView{ID: cm.ID, UserID: cm.UserID, UserName: cm.UserName, AvatarURL: avatars[cm.UserID], Teacher: teaches(course, cm.UserID),
 			Mine: cm.UserID == uid, Body: cm.Body, CreatedAt: cm.CreatedAt, Likes: likeCounts[cm.ID], Liked: likedMine[cm.ID], CanDelete: isTeacher || cm.UserID == uid}
@@ -190,7 +190,7 @@ func (s *Server) handleDeleteComment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "сэтгэгдэл олдсонгүй")
 		return
 	}
-	if cm.UserID != c.UID && !teaches(course, c.UID) {
+	if cm.UserID != c.UID && !tutors(r.Context(), course, c.UID) {
 		writeErr(w, http.StatusForbidden, "та зөвхөн өөрийн сэтгэгдлийг устгах боломжтой")
 		return
 	}

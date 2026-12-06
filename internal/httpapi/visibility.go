@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -26,8 +27,8 @@ func visibleLessons(ls []store.Lesson, owner bool) []store.Lesson {
 }
 
 // hiddenFrom — хичээл энэ хэрэглэгчээс нуугдсан эсэх (багш өөрийн хичээлийг үргэлж харна).
-func hiddenFrom(l *store.Lesson, course *store.Course, uid string) bool {
-	return l.Hidden && !teaches(course, uid)
+func hiddenFrom(ctx context.Context, l *store.Lesson, course *store.Course, uid string) bool {
+	return l.Hidden && !tutors(ctx, course, uid)
 }
 
 var errLessonHidden = apiError(http.StatusNotFound, "хичээл олдсонгүй", nil)

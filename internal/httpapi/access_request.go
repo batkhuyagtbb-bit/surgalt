@@ -89,7 +89,7 @@ func (s *Server) userDripState(ctx context.Context, uid string, course *store.Co
 		return LessonState{}, err
 	}
 	enrolled, _ := s.store.IsEnrolled(ctx, uid, course.ID)
-	return dripState(course, lessons, l, progress, fullAccess(course, uid, enrolled), time.Now(), s.dripFacts(ctx, uid, course.ID, lessons)), nil
+	return dripState(course, lessons, l, progress, fullAccess(ctx, course, uid, enrolled), time.Now(), s.dripFacts(ctx, uid, course.ID, lessons)), nil
 }
 
 // courseTeachers — эзэмшигч ба хамтран заагчид (давхардалгүй).
@@ -131,7 +131,7 @@ func (s *Server) handleAccessRequest(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, r, err) {
 		return
 	}
-	if !course.Published && !teaches(course, c.UID) { // байхгүй сургалттай адил
+	if !course.Published && !tutors(r.Context(), course, c.UID) { // байхгүй сургалттай адил
 		writeErr(w, http.StatusNotFound, "мэдээлэл олдсонгүй — устгагдсан байж магадгүй")
 		return
 	}
@@ -142,7 +142,7 @@ func (s *Server) handleAccessRequest(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "энэ сургалтад нууц үг тавиагүй байна")
 			return
 		}
-		if teaches(course, c.UID) {
+		if tutors(r.Context(), course, c.UID) {
 			open()
 			return
 		}
@@ -157,7 +157,7 @@ func (s *Server) handleAccessRequest(w http.ResponseWriter, r *http.Request) {
 		if s.storeErr(w, r, err) {
 			return
 		}
-		if hiddenFrom(l, course, c.UID) {
+		if hiddenFrom(r.Context(), l, course, c.UID) {
 			s.apiErr(w, r, errLessonHidden)
 			return
 		}
@@ -165,7 +165,7 @@ func (s *Server) handleAccessRequest(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "энэ хичээлийг багш гараар нээдэггүй")
 			return
 		}
-		if teaches(course, c.UID) {
+		if tutors(r.Context(), course, c.UID) {
 			open()
 			return
 		}

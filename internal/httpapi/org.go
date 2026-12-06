@@ -856,3 +856,40 @@ func (s *Server) handleSwitchOrg(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("удирдагч байгууллага руу шилжив", "user", c.UID, "org", org.ID)
 	s.issue(w, http.StatusOK, org)
 }
+
+// ---- Суралцах горим ----
+//
+// Багш өөрийн сургалтыг суралцагчийн замаар (нүүр хуудасны «Миний сургалтууд», сургалтын нийтийн хуудас, апп) нээхэд
+// клиент `X-Learn: 1` толгой илгээнэ: тэр үед багш ямар ч давуу эрхгүй — бусдын адил элсэж, төлбөрөө төлж, нууц
+// үгээ оруулж, дараалсан нээлт, анхаарлын хяналт, хугацаа бүгд үйлчилнэ; явц, асуулт, видео нь суралцагчийнх шиг
+// хадгалагдана. Толгойгүй бол (студи, `?view=teacher`, хуучин апп) хуучин хэвээр багшийн эрхтэй.
+
+type learnKey struct{}
+
+// learnPaths — суралцах горим зөвхөн суралцах замын API-д үйлчилнэ (удирдлагын /api/me/… хүсэлтэд нөлөөлөхгүй).
+var learnPaths = []string{"/api/courses/", "/api/activity/", "/api/me/home", "/api/me/reviews"}
+
+func (s *Server) learnMW(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Learn") == "1" {
+			for _, p := range learnPaths {
+				if strings.HasPrefix(r.URL.Path, p) {
+					r = r.WithContext(context.WithValue(r.Context(), learnKey{}, true))
+					break
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// learning — энэ хүсэлт суралцах горимд ирсэн эсэх.
+func learning(ctx context.Context) bool {
+	v, _ := ctx.Value(learnKey{}).(bool)
+	return v
+}
+
+// tutors — суралцах замд багшийн эрх эдлэх эсэх: сургалтыг заадаг БӨГӨӨД суралцах горимд биш.
+func tutors(ctx context.Context, c *store.Course, uid string) bool {
+	return teaches(c, uid) && !learning(ctx)
+}

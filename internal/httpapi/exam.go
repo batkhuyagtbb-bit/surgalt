@@ -137,7 +137,7 @@ func (s *Server) handleExamStart(w http.ResponseWriter, r *http.Request) {
 		}
 		s.finishAttempt(r, a, l, course, nil, store.AttemptExpired, "хугацаа дууссан")
 	}
-	if allowed := l.Exam.Attempts + s.reopenCount(r, c.UID, l.ID); l.Exam.Attempts > 0 && len(atts) >= allowed && !teaches(course, c.UID) {
+	if allowed := l.Exam.Attempts + s.reopenCount(r, c.UID, l.ID); l.Exam.Attempts > 0 && len(atts) >= allowed && !tutors(r.Context(), course, c.UID) {
 		writeErr(w, http.StatusConflict, fmt.Sprintf("боломжит бүх оролдлогоо (%d) ашигласан байна — нэмэлт оролдлого хэрэгтэй бол багшдаа хандана уу", allowed))
 		return
 	}

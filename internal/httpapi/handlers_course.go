@@ -449,7 +449,7 @@ func (s *Server) handleReorderLessons(w http.ResponseWriter, r *http.Request) {
 // lessonAccess: үнэгүй, багш, дангаар худалдаж авсан, эсвэл үнэтэй багцад элссэн.
 // Нууц үгтэй сургалт: зөвхөн багш болон одоогийн нууц үгийг оруулсан хүн (өмнө нь элссэн ч) — үнэгүй хичээл ч түгжээтэй.
 func (s *Server) lessonAccess(ctx context.Context, uid string, course *store.Course, l *store.Lesson) (bool, error) {
-	if teaches(course, uid) {
+	if tutors(ctx, course, uid) {
 		return true, nil
 	}
 	if course.Locked {
@@ -619,8 +619,8 @@ func dripState(course *store.Course, lessons []store.Lesson, l *store.Lesson, pr
 }
 
 // fullAccess: багш, эсвэл үнэтэй багцад элссэн бөгөөд сургалт "багц төлсөн бол бүгд нээлттэй" тохиргоотой.
-func fullAccess(course *store.Course, uid string, enrolled bool) bool {
-	return teaches(course, uid) || (course.UnlockAllPaid && enrolled && course.Price > 0)
+func fullAccess(ctx context.Context, course *store.Course, uid string, enrolled bool) bool {
+	return tutors(ctx, course, uid) || (course.UnlockAllPaid && enrolled && course.Price > 0)
 }
 
 // handleCompleteLesson: суралцагч хичээлээ дууссан гэж тэмдэглэнэ (явцын хэсэгт харагдана).
@@ -637,7 +637,7 @@ func (s *Server) handleCompleteLesson(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, r, err) {
 		return
 	}
-	if hiddenFrom(l, course, c.UID) {
+	if hiddenFrom(r.Context(), l, course, c.UID) {
 		s.apiErr(w, r, errLessonHidden)
 		return
 	}
@@ -649,17 +649,17 @@ func (s *Server) handleCompleteLesson(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "танд энэ хичээлийг үзэх эрх байхгүй")
 		return
 	}
-	if l.Exam != nil && !teaches(course, c.UID) {
+	if l.Exam != nil && !tutors(r.Context(), course, c.UID) {
 		writeErr(w, http.StatusConflict, "энэ хичээл шалгалтад тэнцсэнээр дуусна")
 		return
 	}
-	if l.Assignment != nil && !teaches(course, c.UID) {
+	if l.Assignment != nil && !tutors(r.Context(), course, c.UID) {
 		if _, err := s.store.SubmissionFor(r.Context(), c.UID, l.ID); err != nil {
 			writeErr(w, http.StatusConflict, "энэ хичээл даалгаврын хариугаа илгээснээр дуусна")
 			return
 		}
 	}
-	if l.ActiveMin > 0 && !teaches(course, c.UID) {
+	if l.ActiveMin > 0 && !tutors(r.Context(), course, c.UID) {
 		done, err := s.lessonActiveSec(r.Context(), c.UID, l.ID)
 		if s.storeErr(w, r, err) {
 			return
@@ -693,7 +693,7 @@ func (s *Server) handleBuyLesson(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, r, err) {
 		return
 	}
-	if hiddenFrom(l, course, c.UID) {
+	if hiddenFrom(r.Context(), l, course, c.UID) {
 		s.apiErr(w, r, errLessonHidden)
 		return
 	}
@@ -867,7 +867,7 @@ func (s *Server) handleCourseAccess(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, r, err) {
 		return
 	}
-	owner := teaches(course, c.UID)
+	owner := tutors(r.Context(), course, c.UID)
 	if owner && r.URL.Query().Get("view") == "student" {
 		s.studentPreviewAccess(w, r, course)
 		return
@@ -891,7 +891,7 @@ func (s *Server) handleCourseAccess(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, r, err) {
 		return
 	}
-	full := fullAccess(course, c.UID, enrolled)
+	full := fullAccess(r.Context(), course, c.UID, enrolled)
 	facts := s.dripFacts(r.Context(), c.UID, course.ID, lessons)
 	states := make(map[string]LessonState, len(lessons))
 	done := 0
@@ -915,7 +915,8 @@ func (s *Server) handleCourseAccess(w http.ResponseWriter, r *http.Request) {
 	codeOK, _ := s.codeUnlocked(r.Context(), c.UID, course)
 	w.Header().Set("Cache-Control", "private, no-store")
 	// all: бүх хичээл төлбөрийн хувьд нээлттэй (багш, үнэтэй багц худалдаж авсан, эсвэл нууц үгээр нээсэн).
-	writeJSON(w, http.StatusOK, map[string]any{"enrolled": enrolled, "owner": owner,
+	// teaches: энэ сургалтыг заадаг (суралцах горимд owner=false ч) — клиент «Багшаар орох» холбоос харуулна.
+	writeJSON(w, http.StatusOK, map[string]any{"enrolled": enrolled, "owner": owner, "teaches": teaches(course, c.UID),
 		"all": owner || (course.Locked && codeOK) || (!course.Locked && enrolled && course.Price > 0), "lessons": bought, "need_code": course.Locked && !owner && !codeOK,
 		"states": states, "progress": progress, "done": done, "total": len(lessons),
 		"ranks": rankBy, "rank": rank, "rank_total": total, "rank_awarded": awarded,
@@ -934,7 +935,7 @@ func (s *Server) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, r, err) {
 		return
 	}
-	if !teaches(course, c.UID) && !course.Published {
+	if !tutors(r.Context(), course, c.UID) && !course.Published {
 		writeErr(w, http.StatusNotFound, "мэдээлэл олдсонгүй — устгагдсан байж магадгүй")
 		return
 	}
@@ -942,7 +943,7 @@ func (s *Server) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, r, err) {
 		return
 	}
-	if hiddenFrom(l, course, c.UID) {
+	if hiddenFrom(r.Context(), l, course, c.UID) {
 		s.apiErr(w, r, errLessonHidden)
 		return
 	}
@@ -955,7 +956,7 @@ func (s *Server) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Дараалсан нээлт: өмнөх хичээлээ үзсэн, хүлээх хугацаа нь өнгөрсөн байх ёстой (үнэгүй хичээл үргэлж нээлттэй).
-	if course.Drip && !l.AlwaysOpen && !l.IsFree && !teaches(course, c.UID) {
+	if course.Drip && !l.AlwaysOpen && !l.IsFree && !tutors(r.Context(), course, c.UID) {
 		lessons, err := s.store.LessonsByCourse(r.Context(), course.ID)
 		if s.storeErr(w, r, err) {
 			return
@@ -966,7 +967,7 @@ func (s *Server) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		enrolled, _ := s.store.IsEnrolled(r.Context(), c.UID, course.ID)
-		if st := dripState(course, lessons, l, progress, fullAccess(course, c.UID, enrolled), time.Now(), s.dripFacts(r.Context(), c.UID, course.ID, lessons)); !st.Open {
+		if st := dripState(course, lessons, l, progress, fullAccess(r.Context(), course, c.UID, enrolled), time.Now(), s.dripFacts(r.Context(), c.UID, course.ID, lessons)); !st.Open {
 			msg := "Эхлээд «" + st.PrevTitle + "» хичээлийг үзнэ үү"
 			if st.Reason == "quiz" {
 				msg = fmt.Sprintf("Эхлээд «%s» хичээлийн асуултуудад бүгдэд нь зөв хариулна уу (%d/%d үлдсэн)", st.PrevTitle, st.QuizLeft, st.QuizTotal)
@@ -995,7 +996,7 @@ func (s *Server) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 		s.apiErr(w, r, blockedErr(b))
 		return
 	}
-	if !teaches(course, c.UID) {
+	if !tutors(r.Context(), course, c.UID) {
 		_ = s.store.MarkLessonViewed(r.Context(), c.UID, course.ID, l.ID)
 		// Хичээл үзсэнийг багшид мэдэгдэнэ (нэгтгэж, хэн үзсэнийг нэрээр нь): үнэгүй ч, төлбөртэй ч.
 		viewer, kind := "", viewPaidLesson
@@ -1005,7 +1006,9 @@ func (s *Server) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 		if l.IsFree {
 			kind = NotifLessonView
 		}
-		s.trackView(r, viewer, course.TeacherID, kind, l.ID, l.Title, "/c/"+cid)
+		if !teaches(course, c.UID) { // суралцах горимд өөрийн сургалтаа үзэж буй багшид өөрт нь мэдэгдэл явуулахгүй
+			s.trackView(r, viewer, course.TeacherID, kind, l.ID, l.Title, "/c/"+cid)
+		}
 	}
 	// ?include=highlights,discussion — хичээл нээхэд тодруулга, хэлэлцүүлгийг нэг хүсэлтээр (тус бүр эрх шалгадаг
 	// тусдаа 2 хүсэлтийн оронд).
@@ -1052,7 +1055,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "мэдээлэл олдсонгүй — устгагдсан байж магадгүй")
 		return
 	}
-	if teaches(course, c.UID) {
+	if tutors(r.Context(), course, c.UID) {
 		writeErr(w, http.StatusBadRequest, "өөрийн сургалтыг худалдан авах боломжгүй")
 		return
 	}
@@ -1076,8 +1079,10 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.rosterChanged(course.TeacherID)
-		s.notify(r.Context(), &store.Notification{UserID: course.TeacherID, Type: NotifEnroll, Count: 1, ActorID: c.UID,
-			Title: "🎓 Шинэ суралцагч элслээ", Body: c.Name + " — " + course.Title, Link: "/c/" + course.ID})
+		if c.UID != course.TeacherID { // багш өөрийн сургалтад суралцагчаар элсэхэд өөрт нь мэдэгдэхгүй
+			s.notify(r.Context(), &store.Notification{UserID: course.TeacherID, Type: NotifEnroll, Count: 1, ActorID: c.UID,
+				Title: "🎓 Шинэ суралцагч элслээ", Body: c.Name + " — " + course.Title, Link: "/c/" + course.ID})
+		}
 		writeJSON(w, http.StatusCreated, map[string]any{"enrolled": true})
 		return
 	}

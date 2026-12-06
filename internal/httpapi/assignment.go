@@ -194,7 +194,7 @@ func (s *Server) dueFor(r *http.Request, uid string, course *store.Course, l *st
 	case l.Assignment != nil:
 		d = l.Assignment.Due
 	}
-	if teaches(course, uid) {
+	if tutors(r.Context(), course, uid) {
 		return DueState{StartAt: d.StartAt, At: d.At, Policy: d.Late, Open: true, EntryFee: d.Fee}
 	}
 	lp, fp := s.passes(r, uid, course.ID, l.ID)
@@ -319,7 +319,7 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "энэ хичээл даалгавар биш")
 		return
 	}
-	if teaches(course, c.UID) {
+	if tutors(r.Context(), course, c.UID) {
 		writeErr(w, http.StatusBadRequest, "багш өөрийн даалгаварт хариу илгээх боломжгүй")
 		return
 	}

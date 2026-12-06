@@ -157,9 +157,21 @@ const Auth = {
   clear() { store.set("sg_token", null); store.set("sg_user", null); },
 };
 
+// Суралцах горим: нүүр хуудас («Миний сургалтууд») ба сургалтын хуудсыг хүн бүр — багш өөрийн сургалтад ч — суралцагчийн
+// эрхээр нээнэ (X-Learn: давуу эрхгүй; төлбөр, нууц үг, дараалал, хяналт бүгд үйлчилнэ, явц хадгалагдана). Багшийн эрхээр
+// орох бол ?view=teacher (студийн холбоосууд), «Суралцагчаар үзэх» урьдчилан харах бол ?view=student — эдгээрт толгойгүй.
+let LEARN = (() => {
+  if (page === "home") return true;
+  if (page !== "course") return false;
+  const v = new URLSearchParams(location.search).get("view");
+  if (v === "teacher" || v === "student") return false;
+  try { if (sessionStorage.getItem("sg_sv:" + decodeURIComponent(location.pathname.split("/")[2] || "")) === "1") return false; } catch {}
+  return true;
+})();
 async function api(path, { method = "GET", body, token = Auth.token, raw } = {}) {
   const headers = {};
   if (token) headers.Authorization = "Bearer " + token;
+  if (LEARN) headers["X-Learn"] = "1";
   if (body !== undefined && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
   const res = await fetch(path, { method, headers, body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined });
   if (raw) return res;
@@ -5818,13 +5830,24 @@ async function coursePage() {
   }
   const svURL = (on) => { const u = new URL(location.href); if (on) u.searchParams.set("view", "student"); else u.searchParams.delete("view"); return u.pathname + u.search + u.hash; };
   const enterPreview = () => { try { sessionStorage.setItem(svKey, "1"); } catch {} location.assign(svURL(true)); };
+  const viewURL = (v) => { const u = new URL(location.href); if (v) u.searchParams.set("view", v); else u.searchParams.delete("view"); return u.pathname + u.search + u.hash; };
   const exitPreview = () => { // багшийн эрхээр дахин ачаална (хуудас бүхэлдээ — түгжээ, товчнууд багшийнхаар)
     try { sessionStorage.removeItem(svKey); } catch {}
-    const u = svURL(false); if (u.split("#")[0] === location.pathname + location.search) location.reload(); else location.replace(u);
+    location.replace(viewURL("teacher"));
+  };
+  // Суралцах горимд байгаа багшид: «давуу эрхгүй үзэж байна» зурвас — нэг товчоор багшийн эрх рүү (хэсгээ хадгална).
+  const learnBar = () => {
+    if ($("#lmBar") || $("#svBar")) return;
+    const b = document.createElement("div"); b.id = "lmBar"; b.className = "svp-bar lm-bar"; b.setAttribute("role", "region"); b.setAttribute("aria-label", "Суралцах горим");
+    b.innerHTML = `<span class="svp-ico" aria-hidden="true">🎓</span><p class="svp-txt"><b>Та энэ сургалтын багш</b> <span>— одоо бусад суралцагчийн адил, давуу эрхгүй суралцаж байна</span> <small>· Явц хадгалагдана</small></p>
+      <button type="button" class="btn btn-sm svp-x" data-lm-teach>Багшаар орох</button>`;
+    document.body.append(b); document.documentElement.classList.add("svp-on");
+    b.addEventListener("click", (e) => { if (e.target.closest("[data-lm-teach]")) location.assign(viewURL("teacher")); });
   };
   // Сервер урьдчилан харахыг зөвшөөрөөгүй (багш биш): чимээгүй унтраана — бодит эрхээрээ үргэлжилнэ.
   const dropPreview = () => {
     svWant = false; preview = false; try { sessionStorage.removeItem(svKey); } catch {}
+    LEARN = true; // багш биш: ердийн суралцагч
     $("#svBar")?.remove(); document.documentElement.classList.remove("svp-on");
     if (new URLSearchParams(location.search).has("view")) history.replaceState(history.state, "", svURL(false));
   };
@@ -5957,7 +5980,11 @@ async function coursePage() {
       const b = document.createElement("button"); b.type = "button"; b.id = "svEnter"; b.className = "btn btn-glass btn-lg svp-enter";
       b.title = "Сургалтаа шинэ суралцагчийн нүдээр шалгах — юу ч хадгалагдахгүй"; b.textContent = "👁 Суралцагчаар үзэх";
       b.onclick = enterPreview; buy.after(b);
+      const g = document.createElement("a"); g.id = "lmEnter"; g.className = "btn btn-glass btn-lg svp-enter"; g.href = viewURL("");
+      g.title = "Өөрийн сургалтад бусадтай адил суралцах — давуу эрхгүй, явц хадгалагдана"; g.textContent = "🎓 Өөрөө суралцах";
+      b.after(g);
     }
+    if (!preview && a.teaches && !a.owner) learnBar();
     if (a.all) unlockAll(); a.lessons.forEach(unlockLesson);
     if (mode === "free" && a.enrolled && !locked) buy.textContent = "✓ Та элссэн — үзэж эхлэх";
     if (locked && a.need_code && location.hash === "#unlock") askCode(); // картан дээрх 🔒-оос ирсэн
@@ -6452,7 +6479,7 @@ async function coursePage() {
     const tHref = $(".teacher-chip")?.getAttribute("href") || "", tUser = tHref.startsWith("/t/") ? tHref.slice(3) : "";
     // Багш эсэх: сервер (access.owner — хамтран заадаг багш ч) эсвэл (access ирээгүй бол) багшийн холбоосоор.
     // Урьдчилан харах үед багш суралцагч шиг (isOwner=false), харин бодит өгөгдөлд бичих хэсэгт хуурай горимоор.
-    const teacher = !!access?.owner || (!!Auth.user?.username && tHref === "/t/" + Auth.user.username), isOwner = teacher && !preview;
+    const teacher = !!access?.owner || (!LEARN && !!Auth.user?.username && tHref === "/t/" + Auth.user.username), isOwner = teacher && !preview;
     // «Багшаас асуух»: урьдчилан харахад илгээхгүй (ctx.self — тайлбартай урьдчилсан харагдац).
     stopMarker = Auth.token && !l.exam ? lessonMarker(body, `/api/courses/${id}/lessons/${lid}/highlights`, { teacher: tUser, self: preview || (!!tUser && Auth.user?.username === tUser), title: l.title, preload: l._highlights }) : null;
     const modal = $("#lessonModal");

@@ -31,7 +31,7 @@ func (s *Server) codeUnlocked(ctx context.Context, uid string, course *store.Cou
 	switch {
 	case uid == "":
 		return false, nil
-	case uid == course.TeacherID:
+	case uid == course.TeacherID && !learning(ctx):
 		return true, nil
 	case !course.Locked:
 		return false, nil
@@ -61,7 +61,7 @@ func (s *Server) handleUnlockCourse(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "энэ сургалтад нууц үг тавиагүй байна")
 		return
 	}
-	if teaches(course, c.UID) {
+	if tutors(ctx, course, c.UID) {
 		writeJSON(w, http.StatusOK, map[string]any{"enrolled": true})
 		return
 	}

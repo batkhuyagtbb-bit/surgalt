@@ -90,7 +90,7 @@ func (s *Server) reviewsDue(ctx context.Context, uid string, now time.Time, only
 	kept := cand[:0]
 	for _, it := range cand {
 		c, l := courses[it.CourseID], lessons[it.LessonID]
-		if c == nil || l == nil || l.CourseID != c.ID || !c.Published || hiddenFrom(l, c, uid) || teaches(c, uid) {
+		if c == nil || l == nil || l.CourseID != c.ID || !c.Published || hiddenFrom(ctx, l, c, uid) || teaches(c, uid) {
 			continue
 		}
 		kept = append(kept, it)
@@ -216,7 +216,7 @@ func (s *Server) handleReviewDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	open := false
-	if course.Published && !hiddenFrom(l, course, c.UID) {
+	if course.Published && !hiddenFrom(ctx, l, course, c.UID) {
 		if open, err = s.lessonAccess(ctx, c.UID, course, l); s.storeErr(w, r, err) {
 			return
 		}

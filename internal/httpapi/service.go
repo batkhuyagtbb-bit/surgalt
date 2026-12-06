@@ -54,14 +54,14 @@ func (s *Server) lessonFor(ctx context.Context, uid, cid, lid string, ignoreBloc
 	if err != nil {
 		return nil, nil, err
 	}
-	if !course.Published && !teaches(course, uid) {
+	if !course.Published && !tutors(ctx, course, uid) {
 		return nil, nil, apiError(http.StatusNotFound, "мэдээлэл олдсонгүй — устгагдсан байж магадгүй", nil)
 	}
 	l, err := s.store.LessonByID(ctx, cid, lid)
 	if err != nil {
 		return nil, nil, err
 	}
-	if hiddenFrom(l, course, uid) {
+	if hiddenFrom(ctx, l, course, uid) {
 		return nil, nil, errLessonHidden
 	}
 	has, err := s.lessonAccess(ctx, uid, course, l)
@@ -79,7 +79,7 @@ func (s *Server) lessonFor(ctx context.Context, uid, cid, lid string, ignoreBloc
 	}
 	// Дараалсан нээлт: нэг нээгдсэн хичээл (явц зөвхөн урагшилдаг) 10 минут кэштэй — хичээлийн хүсэлт бүрт бүх
 	// хичээл, явц, сесс, шалгалтыг дахин уншихгүй.
-	if course.Drip && !l.AlwaysOpen && !teaches(course, uid) && !s.dripOpenCached(uid, l.ID) {
+	if course.Drip && !l.AlwaysOpen && !tutors(ctx, course, uid) && !s.dripOpenCached(uid, l.ID) {
 		lessons, err := s.store.LessonsByCourse(ctx, course.ID)
 		if err != nil {
 			return nil, nil, err
@@ -90,7 +90,7 @@ func (s *Server) lessonFor(ctx context.Context, uid, cid, lid string, ignoreBloc
 			return nil, nil, err
 		}
 		enrolled, _ := s.store.IsEnrolled(ctx, uid, course.ID)
-		if st := dripState(course, lessons, l, progress, fullAccess(course, uid, enrolled), time.Now(), s.dripFacts(ctx, uid, course.ID, lessons)); !st.Open {
+		if st := dripState(course, lessons, l, progress, fullAccess(ctx, course, uid, enrolled), time.Now(), s.dripFacts(ctx, uid, course.ID, lessons)); !st.Open {
 			return nil, nil, apiError(http.StatusLocked, "энэ хичээл хараахан нээгдээгүй байна", map[string]any{"state": st})
 		}
 		s.dripOpen.Set(uid+"|"+l.ID, true)
@@ -154,7 +154,7 @@ func (s *Server) StartActivity(ctx context.Context, uid, fallbackName, ip, cours
 		SessionID: sess.ID,
 		Watermark: map[string]string{"name": name, "id": tail(uid, 6), "ip": sess.IP},
 		Policy: ActivityPolicy{Camera: camera, PingSec: 300, PingAnswerSec: 30, IdleSec: 120, BeatSec: 15,
-			ActiveMin: l.ActiveMin, ActiveDoneSec: done, Owner: teaches(course, uid), MaxWarn: maxWarnings(course)},
+			ActiveMin: l.ActiveMin, ActiveDoneSec: done, Owner: tutors(ctx, course, uid), MaxWarn: maxWarnings(course)},
 	}, nil
 }
 

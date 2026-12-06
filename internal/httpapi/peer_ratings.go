@@ -746,7 +746,7 @@ func (s *Server) handleRatePeer(w http.ResponseWriter, r *http.Request) {
 			s.storeErr(w, r, err)
 			return
 		}
-		if l == nil || hiddenFrom(l, course, c.UID) {
+		if l == nil || hiddenFrom(r.Context(), l, course, c.UID) {
 			writeErr(w, http.StatusNotFound, msgPeerLesson)
 			return
 		}

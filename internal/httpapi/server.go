@@ -574,7 +574,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /embed-frame", s.pageEmbedFrame)
 	mux.HandleFunc("POST /api/csp-report", s.handleCSPReport)
 
-	return s.recoverMW(s.logMW(s.limitMW(s.maintMW(s.cspMW(compressMW(s.notFoundMW(mux)))))))
+	return s.learnMW(s.recoverMW(s.logMW(s.limitMW(s.maintMW(s.cspMW(compressMW(s.notFoundMW(mux))))))))
 }
 
 // ---- middleware ----

@@ -204,7 +204,8 @@ class _CourseBody extends StatelessWidget {
     final c = pc.course;
     final cs = Theme.of(context).colorScheme;
     final me = context.read<Session>().user;
-    final isOwner = a.owner || (me != null && me.id == c.teacherId);
+    final isOwner = a.owner; // суралцах горим: багш өөрийн сургалтад ч суралцагчийн адил (сервер owner=false өгнө)
+    final teachesIt = a.teaches || (me != null && me.id == c.teacherId);
     final member = a.enrolled || a.all || a.lessons.isNotEmpty || isOwner;
     final progress = a.total > 0 ? a.done / a.total : 0.0;
     return CustomScrollView(
@@ -279,7 +280,7 @@ class _CourseBody extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 16),
-                _actions(context, isOwner, member),
+                _actions(context, isOwner, member, teachesIt),
               ]),
             ),
           ),
@@ -312,7 +313,7 @@ class _CourseBody extends StatelessWidget {
     );
   }
 
-  Widget _actions(BuildContext context, bool isOwner, bool member) {
+  Widget _actions(BuildContext context, bool isOwner, bool member, bool teachesIt) {
     final c = pc.course;
     final buttons = <Widget>[];
     if (isOwner) {
@@ -336,6 +337,13 @@ class _CourseBody extends StatelessWidget {
         label: Text('Худалдаж авах · ${money(c.price)}'),
       ));
     }
+    if (teachesIt && !isOwner) {
+      buttons.add(OutlinedButton.icon(
+        onPressed: () => context.push('/teacher/course/${c.id}'),
+        icon: const Icon(Icons.dashboard_outlined),
+        label: const Text('Багшийн хэсэг'),
+      ));
+    }
     if (member) {
       buttons.add(OutlinedButton.icon(
         onPressed: () => context.push('/course/${c.id}/chat'),
@@ -343,7 +351,7 @@ class _CourseBody extends StatelessWidget {
         label: const Text('Бүлэг чат'),
       ));
     }
-    if (!isOwner && pc.teacher.username.isNotEmpty) {
+    if (!isOwner && !teachesIt && pc.teacher.username.isNotEmpty) {
       buttons.add(BusyButton(
         outlined: true,
         onPressed: () => _teacherChat(context),

@@ -120,6 +120,9 @@ class ApiClient {
     final token = auth ? tokenProvider?.call() : null;
     final req = http.Request(method, uri(path, query));
     req.headers['Accept'] = 'application/json';
+    // Суралцах горим: апп сургалт, хичээлийг үргэлж суралцагчийн эрхээр нээнэ — багш өөрийн сургалтад ч давуу эрхгүй
+    // (төлбөр, нууц үг, дараалал, хяналт бүгд үйлчилнэ; явц хадгалагдана). Сервер зөвхөн суралцах замын API-д тооцно.
+    req.headers['X-Learn'] = '1';
     if (token != null && token.isNotEmpty) req.headers['Authorization'] = 'Bearer $token';
     if (body != null) {
       req.headers['Content-Type'] = 'application/json; charset=utf-8';

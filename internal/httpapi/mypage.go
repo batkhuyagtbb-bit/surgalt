@@ -46,7 +46,7 @@ func (s *Server) myProgress(ctx context.Context, uid string, courses []HomeCours
 	now := time.Now()
 	for _, hc := range courses {
 		c := hc.Course
-		if teaches(&c, uid) { // багшийн өөрийн сургалт (урьдчилан үзсэн) эрэмбэ, даалгаварт орохгүй
+		if tutors(ctx, &c, uid) { // багшийн өөрийн сургалт (урьдчилан үзсэн) эрэмбэ, даалгаварт орохгүй
 			continue
 		}
 		lessons, err := s.store.LessonsByCourse(ctx, c.ID)
@@ -140,7 +140,7 @@ func (s *Server) myProgress(ctx context.Context, uid string, courses []HomeCours
 				continue
 			}
 			c, err := s.store.CourseByID(ctx, id)
-			if err != nil || teaches(c, uid) {
+			if err != nil || tutors(ctx, c, uid) {
 				continue
 			}
 			lessons, err := s.store.LessonsByCourse(ctx, c.ID)

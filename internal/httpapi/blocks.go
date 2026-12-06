@@ -100,7 +100,7 @@ func (s *Server) lessonBlocks(ctx context.Context, uid string, f store.ActivityF
 // (явц, үүлэн үг, тодруулга…) үүнийг шалгадаг тул 15 секунд кэшилнэ; хориг/цуцлалт бичигдэхэд шууд шинэчлэгдэнэ
 // (blocksChanged).
 func (s *Server) lessonBlocked(ctx context.Context, uid string, course *store.Course, lessonID string) *LessonBlock {
-	if uid == "" || teaches(course, uid) {
+	if uid == "" || tutors(ctx, course, uid) {
 		return nil
 	}
 	b, _ := s.blocks.GetOrLoad(ctx, uid+"|"+lessonID, func(ctx context.Context) (*LessonBlock, error) {

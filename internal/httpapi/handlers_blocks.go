@@ -221,11 +221,11 @@ func (s *Server) handleAnswerQuiz(w http.ResponseWriter, r *http.Request) {
 	if logged && !p.IsGuest() {
 		uid = p.UID
 	}
-	if hiddenFrom(l, course, uid) {
+	if hiddenFrom(r.Context(), l, course, uid) {
 		s.apiErr(w, r, errLessonHidden)
 		return
 	}
-	if !course.Published && !teaches(course, uid) {
+	if !course.Published && !tutors(r.Context(), course, uid) {
 		writeErr(w, http.StatusNotFound, "мэдээлэл олдсонгүй — устгагдсан байж магадгүй")
 		return
 	}
@@ -270,7 +270,7 @@ func (s *Server) handleAnswerQuiz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	correct := gradeQuiz(bid, q, in.QuizAnswer)
-	if uid != "" && !teaches(course, uid) { // багш (хамтран заагч ч) өөрийн сургалтын асуултад хариулбал бичихгүй
+	if uid != "" && !tutors(r.Context(), course, uid) { // багш (хамтран заагч ч) өөрийн сургалтын асуултад хариулбал бичихгүй
 		if err := s.store.SaveQuizResult(r.Context(), uid, course.ID, l.ID, bid, correct); s.storeErr(w, r, err) {
 			return
 		}
@@ -280,7 +280,7 @@ func (s *Server) handleAnswerQuiz(w http.ResponseWriter, r *http.Request) {
 	out := revealQuiz(bid, q)
 	out["correct"] = correct
 	// Хичээлийн бүх асуултад зөв хариулсан эсэх — дараагийн хичээл үүнээс хамаарч нээгдэнэ.
-	if uid != "" && !teaches(course, uid) {
+	if uid != "" && !tutors(r.Context(), course, uid) {
 		prog, err := s.store.LessonProgress(r.Context(), uid, course.ID)
 		if s.storeErr(w, r, err) {
 			return

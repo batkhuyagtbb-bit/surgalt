@@ -125,7 +125,7 @@ func (s *Server) handleSendCloud(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "үүлэн үгийн хэсэг олдсонгүй")
 		return
 	}
-	if teaches(course, c.UID) {
+	if tutors(r.Context(), course, c.UID) {
 		writeErr(w, http.StatusBadRequest, "багш өөрийн хичээлийн үүлэн үгэнд хариулахгүй, зөвхөн үр дүнг нь харна")
 		return
 	}

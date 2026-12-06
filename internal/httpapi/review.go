@@ -88,7 +88,7 @@ func (s *Server) sendReviews(ctx context.Context, now time.Time) (int, error) {
 	ok := due[:0]
 	for _, it := range due {
 		c, l := courses[it.CourseID], lessons[it.LessonID]
-		if c == nil || l == nil || !c.Published || hiddenFrom(l, c, it.UserID) || teaches(c, it.UserID) {
+		if c == nil || l == nil || !c.Published || hiddenFrom(ctx, l, c, it.UserID) || teaches(c, it.UserID) {
 			continue
 		}
 		if open, err := s.lessonAccess(ctx, it.UserID, c, l); err != nil || !open {

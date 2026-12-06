@@ -282,6 +282,7 @@ class CourseAccess {
     required this.total,
     required this.blocks,
     required this.maxWarnings,
+    this.teaches = false,
   });
 
   factory CourseAccess.fromJson(Json j) {
@@ -294,6 +295,7 @@ class CourseAccess {
     return CourseAccess(
       enrolled: asBool(j['enrolled']),
       owner: asBool(j['owner']),
+      teaches: asBool(j['teaches']),
       all: asBool(j['all']),
       lessons: asStringList(j['lessons']).toSet(),
       needCode: asBool(j['need_code']),
@@ -321,7 +323,12 @@ class CourseAccess {
       );
 
   final bool enrolled;
+
+  /// Багшийн эрхээр нээсэн (суралцах горимд үргэлж false — багш ч суралцагчийн адил).
   final bool owner;
+
+  /// Энэ сургалтыг заадаг: «Багшийн хэсэг» рүү орох товч харуулна (эрх өгөхгүй).
+  final bool teaches;
   final bool all;
   final Set<String> lessons;
   final bool needCode;
