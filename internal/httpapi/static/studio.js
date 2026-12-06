@@ -1969,7 +1969,7 @@ async function courseEditor(id) {
 
   // Бүлгүүд (модуль). Хоосон (хичээлгүй) бүлэг зөвхөн клиент дээр байна: хичээл чирж оруулмагц хадгалагдана.
   let pending = []; // [{name, at}] — хоосон бүлэг ба хөтөлбөр дээрх байр
-  let view = (() => { try { const v = localStorage.getItem("sg_course_view"); return v === "journal" || v === "notes" ? v : "outline"; } catch { return "outline"; } })();
+  let view = (() => { try { const v = localStorage.getItem("sg_course_view"); return v === "journal" || v === "notes" || v === "people" ? v : "outline"; } catch { return "outline"; } })();
   const groupsModel = () => {
     const out = [];
     for (const l of [...lessons].sort((a, b) => a.position - b.position)) {
@@ -2183,8 +2183,9 @@ async function courseEditor(id) {
           ${lessons.length || pending.length ? `<div class="view-tabs" role="tablist">
             <button role="tab" data-view="outline" aria-selected="${view === "outline"}">${ico("list", 16)}Хөтөлбөр</button>
             <button role="tab" data-view="journal" aria-selected="${view === "journal"}">${ico("users", 16)}Журнал</button>
+            <button role="tab" data-view="people" aria-selected="${view === "people"}">${ico("target", 16)}Суралцагч бүрээр</button>
             <button role="tab" data-view="notes" aria-selected="${view === "notes"}">${ico("edit", 16)}Тэмдэглэл</button></div>` : ""}
-          <div id="gpView">${view === "notes" && lessons.length ? `<div class="ns" id="notesStats"><div class="loader"></div></div>` : view === "journal" && lessons.length ? `<div class="jr" id="journal"><div class="loader"></div></div>` : view === "outline" && (lessons.length || pending.length) ? outlineHTML() : feedHTML()}</div>
+          <div id="gpView">${view === "notes" && lessons.length ? `<div class="ns" id="notesStats"><div class="loader"></div></div>` : view === "journal" && lessons.length ? `<div class="jr" id="journal"><div class="loader"></div></div>` : view === "people" && lessons.length ? `<div class="pp" id="people"><div class="loader"></div></div>` : view === "outline" && (lessons.length || pending.length) ? outlineHTML() : feedHTML()}</div>
         </div></div>
       <div class="modal" id="gpRosterModal" data-course-id="${esc(c.id)}"><div class="modal-card" style="width:min(580px,100%)"><button class="icon-btn modal-x" data-close aria-label="Хаах">${ico("x", 18)}</button>
         <h3 class="h3">Суралцагчид <span class="chip">${rosterTotal}</span></h3>
@@ -2205,12 +2206,45 @@ async function courseEditor(id) {
     hydrateBooks(main);
     const cf = $("#composerForm"); if (cf) { cf.dataset.course = c.id; mountBlockEditor(cf, lessonBlocks(null)); }
     if (view === "journal" && $("#journal")) loadJournal();
+    if (view === "people" && $("#people")) loadPeopleTab();
     if (view === "notes" && $("#notesStats")) loadNotesStats();
   };
 
   /* ---------- Тэмдэглэл: суралцагчид хэдэн тэмдэглэл хөтөлж, story-гоо хэдэн удаа үзсэн (агуулга биш, зөвхөн тоо) ---------- */
   const NS_KIND = [["text", "Текст тодруулга", "#1f3c8f"], ["time", "Видеоны мөч", "#e11d48"], ["page", "Хуудас, слайд", "#0f766e"], ["box", "Хүрээлсэн хэсэг", "#eaa02e"]];
   const NS_COL = [["y", "Чухал", "#ffd60a"], ["g", "Ойлгосон", "#34c759"], ["r", "Ойлгоогүй", "#ff453a"], ["b", "Нэр томьёо", "#0a84ff"]];
+  // «Суралцагч бүрээр» таб (журналын ард): суралцахуйн 8 хэмжүүр — ангийн дүр зураг бүх хичээлээр эсвэл сонгосон НЭГ хичээл дээр,
+  // доор нь суралцагч бүрийн үзүүлэлт; мөрийг дарахад тэр суралцагчийн 8 хэмжүүр ангийн дундажтай харьцуулж гарна.
+  let ppLesson = "", ppDays = 90, ppQ = "", ppDims = null;
+  const loadPeopleTab = async () => {
+    const box = $("#people"); if (!box) return;
+    if (ppLesson && !lessons.some((l) => l.id === ppLesson)) ppLesson = "";
+    const q = `course=${encodeURIComponent(c.id)}&days=${ppDays}` + (ppLesson ? `&lesson=${encodeURIComponent(ppLesson)}` : "");
+    let d; try { d = await api(`/api/me/analytics?${q}`); } catch (e) { if ($("#people")) box.innerHTML = `<p class="form-error">${esc(e.message)}</p>`; return; }
+    if (!$("#people")) return;
+    const t = d.data?.totals || {}, list = d.data?.students || [], sorted = [...lessons].sort((a, b) => a.position - b.position);
+    const pbar = (v) => `<span class="an-bar"><i style="width:${Math.max(0, Math.min(100, v || 0))}%;background:${v >= 70 ? "var(--teal)" : v >= 40 ? "var(--accent)" : "var(--coral)"}"></i></span><b>${v ?? 0}</b>`;
+    const mins = (s) => ((s || 0) < 3600 ? `${Math.round((s || 0) / 60)} мин` : `${Math.floor(s / 3600)} ц ${Math.round(s % 3600 / 60)} мин`);
+    ppQ = q; ppDims = t.dims || null;
+    box.innerHTML = `<div class="pp-head"><div><h2>Суралцагч бүрээр</h2><span class="muted small">${d.students_total ?? list.length} суралцагч · сүүлийн ${ppDays} хоног · мөрийг дарж тухайн суралцагчийн 8 хэмжүүрийг харна уу</span></div>
+        <label class="pp-pick">Хичээл<select id="ppLesson"><option value="">Бүх хичээл</option>${sorted.map((l) => `<option value="${esc(l.id)}" ${l.id === ppLesson ? "selected" : ""}>${String(l.position).padStart(2, "0")}. ${esc(l.title)}</option>`).join("")}</select></label>
+        <label class="pp-pick">Хугацаа<select id="ppDays">${[7, 30, 90].map((n) => `<option value="${n}" ${n === ppDays ? "selected" : ""}>${n} хоног</option>`).join("")}</select></label></div>
+      ${t.dims?.some((v) => v >= 0) ? `<section class="anx-card"><div class="anx-card-head"><h3>${ico("target", 18)}Суралцахуйн 8 хэмжүүр — ${ppLesson ? "энэ хичээл дээр" : "ангийн дүр зураг"}</h3><span class="muted small">${t.students ?? list.length} суралцагчийн дундаж</span></div>${dimsBlock(t.dims, null)}</section>` : `<p class="muted">${ppLesson ? "Энэ хичээл дээр" : "Энэ хугацаанд"} суралцсан бүртгэл алга.</p>`}
+      <section class="anx-card"><div class="an-table-wrap"><table class="tbl an-table anx-table"><thead><tr><th>Суралцагч</th><th>Идэвхтэй</th><th>Анхаарал</th><th>Суралцахуй</th><th>Зөрчил</th></tr></thead><tbody>
+        ${list.map((x) => `<tr class="an-row" data-pp-uid="${esc(x.user_id)}" tabindex="0"><td><b>${esc(x.name)}</b></td><td data-label="Идэвхтэй">${mins(x.active_sec)}</td><td data-label="Анхаарал">${pbar(x.attention)}</td><td data-label="Суралцахуй">${pbar(x.learn_score)}</td><td data-label="Зөрчил">${x.violations || 0}</td></tr>`).join("") || `<tr><td colspan="5"><p class="muted">Суралцагч алга.</p></td></tr>`}
+      </tbody></table></div></section>`;
+  };
+  const peopleDetail = async (uid) => {
+    let d; try { d = await api(`/api/me/analytics/students/${encodeURIComponent(uid)}?${ppQ}`); } catch (e) { return toast(e.message, true); }
+    const x = d.student; if (!x) return toast("Мэдээлэл алга");
+    $("#ppModal")?.remove();
+    document.body.insertAdjacentHTML("beforeend", `<div class="modal" id="ppModal"><div class="modal-card" style="width:min(820px,100%)"><button class="icon-btn modal-x" data-close aria-label="Хаах">${ico("x", 18)}</button>
+      <h3 class="h3">${esc(x.name)}</h3><p class="muted small">Будсан хэсэг — ${esc(x.name)}, тасархай шугам — ангийн дундаж${ppLesson ? " (сонгосон хичээл дээр)" : ""}.</p>
+      ${dimsBlock(x.dims, ppDims, x.name) || `<p class="muted">Энэ суралцагчид өгөгдөл алга.</p>`}
+      <p style="margin:12px 0 0"><a class="link" href="#analytics">Бүх дэлгэрэнгүйг «Хяналт ба статистик»-аас харах ${ico("chevron", 14)}</a></p></div></div>`);
+    const m = $("#ppModal"); SG.openModal(m);
+    m.addEventListener("click", (e) => { if (e.target.closest("[data-close], a") || e.target === m) m.remove(); });
+  };
   const loadNotesStats = async () => {
     const box = $("#notesStats"); if (!box) return;
     let d; try { d = await api(`/api/me/courses/${c.id}/notes-stats`); } catch (e) { box.innerHTML = `<p class="form-error">${esc(e.message)}</p>`; return; }
@@ -2997,6 +3031,7 @@ async function courseEditor(id) {
     render(); return true;
   };
   const onClick = async (e) => {
+    const ppRow = e.target.closest("[data-pp-uid]"); if (ppRow) return peopleDetail(ppRow.dataset.ppUid);
     const t = e.target;
     const openComposer = (preset, kind) => { if ($$(".post.editing, .ol-row.editing", main).length && !closeEditors()) return; const b = $("#composerBody"); if (preset !== undefined || kind) putEditor(b, null, preset, kind); $("#composerOpen").hidden = true; b.hidden = false; $("#composer").scrollIntoView({ behavior: "smooth", block: "start" }); $("#composerForm").title.focus(); };
     // Нэмэх товч → төрөл сонгох жижиг цэс: Хичээл / Шалгалт / Даалгавар.
@@ -3135,6 +3170,8 @@ async function courseEditor(id) {
     } catch (err) { if (ctl) ctl.checked = !hidden; toast(err.message, true); } finally { if (ctl) ctl.disabled = false; }
   };
   const onChange = async (e) => {
+    if (e.target.id === "ppLesson") { ppLesson = e.target.value; return loadPeopleTab(); }
+    if (e.target.id === "ppDays") { ppDays = +e.target.value || 90; return loadPeopleTab(); }
     const sv = e.target.closest("[data-sec-vis]");
     if (sv) { // модулийн бүх хичээлийг нэг дор (сервер нэг түгжээн дор) хамт нээх/хаах
       const sec = sv.closest(".ol-sec"), hidden = !sv.checked;
@@ -4186,7 +4223,7 @@ async function students() {
     }).join("")}</div></div>`;
   };
   // sq — серверээс нэрээр хайх (хүснэгт хязгаартай, олон мянган суралцагчтай үед); бусад үед хайлт хөтөч дээр.
-  const qs = () => `course=${encodeURIComponent(st.course)}&days=${st.days}` + (st.sq ? `&q=${encodeURIComponent(st.sq)}` : "");
+  const qs = () => `course=${encodeURIComponent(st.course)}&days=${st.days}` + (st.course && st.lesson ? `&lesson=${encodeURIComponent(st.lesson)}` : "") + (st.sq ? `&q=${encodeURIComponent(st.sq)}` : "");
   // Өдөр бүрийн идэвх: тэнхлэгтэй давхар багана (идэвхтэй — хар хөх, идэвхгүй — улбар шар).
   const chart2 = (daily) => {
     const tot = (d) => d.active_sec + d.inactive_sec, max = Math.max(0, ...daily.map(tot));

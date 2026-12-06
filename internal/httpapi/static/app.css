@@ -1452,6 +1452,8 @@ html.lbx-open{overflow:hidden}
 .be-opt:not(.be-pair)>input:first-child{width:20px;height:20px;accent-color:var(--teal);flex:none}
 .be-opt-t{flex:1;min-width:0}
 .be-qfoot{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pp{display:grid;gap:16px}.pp-head{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}.pp-head>div{flex:1 1 260px}.pp-head h2{margin:0}
+.pp-pick{display:grid;gap:4px;font-size:.8rem;font-weight:700;color:var(--muted)}.pp-pick select{min-width:150px;max-width:320px}
 .be-cond{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
 .be-cond select{width:auto;max-width:100%;margin:0 0 0 6px;padding:4px 8px;font-size:.82rem}
 .be-cues{display:grid;gap:8px;margin-top:8px}.be-cue-list{display:grid;gap:8px}

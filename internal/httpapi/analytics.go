@@ -328,8 +328,14 @@ type analyticsData struct {
 }
 
 func (s *Server) buildAnalytics(ctx context.Context, teacherID, courseID, userID string, days int) (*analyticsData, []store.StudySession, []store.ExamAttempt, error) {
+	return s.buildAnalyticsLesson(ctx, teacherID, courseID, userID, "", days)
+}
+
+// buildAnalyticsLesson — lessonID хоосон биш бол зөвхөн тэр хичээлийн өгөгдлөөр (сесс, асуулт, эргэцүүлэл, видео, шалгалт,
+// явц): «энэ хичээл дээр анги ямар байна» гэдгийг харуулна. Хамтын ажиллагааны рейтинг сургалтын хэмжээнд хэвээр.
+func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, userID, lessonID string, days int) (*analyticsData, []store.StudySession, []store.ExamAttempt, error) {
 	since := time.Now().AddDate(0, 0, -days)
-	f := store.ActivityFilter{TeacherID: teacherID, CourseID: courseID, UserID: userID, Since: since}
+	f := store.ActivityFilter{TeacherID: teacherID, CourseID: courseID, UserID: userID, LessonID: lessonID, Since: since}
 	// Багш нар өөрсдөө урьдчилан үзсэн нь тоологдохгүй: эзэмшигч ба (байгууллагын сургалтад) холбосон багш нар.
 	skip := map[string]bool{teacherID: true}
 	if courseID != "" {
@@ -343,7 +349,7 @@ func (s *Server) buildAnalytics(ctx context.Context, teacherID, courseID, userID
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	atts, err := s.store.ExamAttempts(ctx, store.ActivityFilter{TeacherID: teacherID, CourseID: courseID, UserID: userID, Since: since})
+	atts, err := s.store.ExamAttempts(ctx, store.ActivityFilter{TeacherID: teacherID, CourseID: courseID, UserID: userID, LessonID: lessonID, Since: since})
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -366,6 +372,14 @@ func (s *Server) buildAnalytics(ctx context.Context, teacherID, courseID, userID
 	watches, err := s.store.VideoWatches(ctx, f)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if lessonID != "" { // сан шүүлтийг дэмжээгүй байсан ч зөв: энд дахин шүүнэ
+		ss = slices.DeleteFunc(ss, func(x store.StudySession) bool { return x.LessonID != lessonID })
+		atts = slices.DeleteFunc(atts, func(x store.ExamAttempt) bool { return x.LessonID != lessonID })
+		evs = slices.DeleteFunc(evs, func(x store.ActivityEvent) bool { return x.LessonID != lessonID })
+		quizLogs = slices.DeleteFunc(quizLogs, func(x store.QuizLog) bool { return x.LessonID != lessonID })
+		refs = slices.DeleteFunc(refs, func(x store.Reflection) bool { return x.LessonID != lessonID })
+		watches = slices.DeleteFunc(watches, func(x store.VideoWatch) bool { return x.LessonID != lessonID })
 	}
 	by := map[string]*StudentStat{}
 	focus := map[string][2]float64{}
@@ -438,6 +452,18 @@ func (s *Server) buildAnalytics(ctx context.Context, teacherID, courseID, userID
 	}
 	// Асуулттай хичээл бүрт: эхэлсэн үү, бүх асуултад зөв хариулж дуусгасан уу (явцаас).
 	scope := s.scopeCourses(ctx, teacherID, courseID)
+	if lessonID != "" { // хуулбар дээр: кэштэй жагсаалтыг өөрчлөхгүй
+		scope = slices.Clone(scope)
+		for i := range scope {
+			var ls []store.Lesson
+			for _, l := range scope[i].lessons {
+				if l.ID == lessonID {
+					ls = append(ls, l)
+				}
+			}
+			scope[i].lessons = ls
+		}
+	}
 	s.addBoardStats(ctx, scope, teacherID, userID, since, get)
 	// Бүлэг чатын харилцан үнэлгээ: сургалт бүрийн хамтын ажиллагааны рейтинг (хугацаанаас үл хамаарна — сүүлийн үнэлгээ).
 	for i := range scope {
@@ -849,8 +875,12 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	course, days := r.URL.Query().Get("course"), analyticsDays(r)
-	data, err := s.analyticsAgg.GetOrLoad(r.Context(), tid+"|"+course+"|"+strconv.Itoa(days), func(ctx context.Context) (*analyticsData, error) {
-		d, _, _, err := s.buildAnalytics(ctx, tid, course, "", days)
+	lesson := r.URL.Query().Get("lesson")
+	if course == "" || !blockIDRe.MatchString(strings.ToLower(lesson)) && len(lesson) > 64 {
+		lesson = "" // хичээлээр шүүх нь нэг сургалтын хүрээнд л
+	}
+	data, err := s.analyticsAgg.GetOrLoad(r.Context(), tid+"|"+course+"|"+lesson+"|"+strconv.Itoa(days), func(ctx context.Context) (*analyticsData, error) {
+		d, _, _, err := s.buildAnalyticsLesson(ctx, tid, course, "", lesson, days)
 		return d, err
 	})
 	if s.storeErr(w, r, err) {
@@ -931,7 +961,11 @@ func (s *Server) handleStudentAnalytics(w http.ResponseWriter, r *http.Request) 
 	uid := r.PathValue("uid")
 	days := analyticsDays(r)
 	courseID := r.URL.Query().Get("course")
-	data, ss, atts, err := s.buildAnalytics(r.Context(), tid, courseID, uid, days)
+	lessonID := ""
+	if courseID != "" && len(r.URL.Query().Get("lesson")) <= 64 {
+		lessonID = r.URL.Query().Get("lesson") // «Суралцагч бүрээр» таб: нэг хичээл дээрх үзүүлэлт
+	}
+	data, ss, atts, err := s.buildAnalyticsLesson(r.Context(), tid, courseID, uid, lessonID, days)
 	if s.storeErr(w, r, err) {
 		return
 	}
