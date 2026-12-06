@@ -60,12 +60,23 @@ func validateBlocks(bs []store.Block, teacherID string) string {
 		return "агуулгын хэсэг хэт олон байна (дээд тал нь 120)"
 	}
 	seen := map[string]bool{}
+	quizIDs := map[string]bool{} // өмнө нь тааралдсан асуултууд (хэсгийн нөхцөл зөвхөн өмнөх асуултыг заана)
 	total := 0
 	for i := range bs {
 		b := &bs[i]
 		b.Parts = nil                 // сервер тооцоолдог талбар
 		b.ID = fixBlockID(b.ID, seen) // буруу ID-тай хуучин хичээлийг ч хадгалж болно
 		seen[b.ID] = true
+		if b.Type != "video" {
+			b.Cues = nil
+		}
+		if b.ShowIf != nil {
+			if b.ShowIf.Block == "" {
+				b.ShowIf = nil
+			} else if !quizIDs[b.ShowIf.Block] || (b.ShowIf.When != "right" && b.ShowIf.When != "wrong") {
+				return "хэсгийг харуулах нөхцөл буруу — өмнөх асуултаа, мөн «зөв» эсвэл «буруу»-г сонгоно уу"
+			}
+		}
 		if !store.BlockTypes[b.Type] {
 			return "агуулгын төрөл буруу: " + b.Type
 		}
@@ -155,6 +166,23 @@ func validateBlocks(bs []store.Block, teacherID string) string {
 			if utf8.RuneCountInString(b.Text) > 500 {
 				return "тайлбар 500 тэмдэгтээс хэтрэхгүй байх ёстой"
 			}
+			if len(b.Cues) > maxCues {
+				return "нэг видеонд 10 хүртэл асуулт оруулах боломжтой"
+			}
+			for k := range b.Cues {
+				cu := &b.Cues[k]
+				cu.ID = fixBlockID(cu.ID, seen)
+				seen[cu.ID] = true
+				if cu.At < 0 || cu.At > 6*3600 || cu.Quiz == nil {
+					return "видеон доторх асуултын цаг эсвэл асуулт буруу байна"
+				}
+				if msg := validateQuiz(cu.Quiz, teacherID); msg != "" {
+					return msg
+				}
+				quizIDs[cu.ID] = true
+				total += quizBytes(cu.Quiz)
+			}
+			slices.SortStableFunc(b.Cues, func(x, y store.Cue) int { return x.At - y.At })
 		case "quiz":
 			b.URL, b.Text = "", ""
 			if b.Quiz == nil {
@@ -163,19 +191,44 @@ func validateBlocks(bs []store.Block, teacherID string) string {
 			if msg := validateQuiz(b.Quiz, teacherID); msg != "" {
 				return msg
 			}
+			quizIDs[b.ID] = true
 		}
 		total += len(b.Text) + len(b.HTML) + len(b.Name) + len(b.URL)
 		if b.Quiz != nil {
-			total += len(b.Quiz.Question) + len(b.Quiz.Explain)
-			for _, o := range slices.Concat(b.Quiz.Options, b.Quiz.Answers, b.Quiz.Left, b.Quiz.Right) {
-				total += len(o)
-			}
+			total += quizBytes(b.Quiz)
 		}
 	}
 	if total > maxBlocksTotalB {
 		return "хичээлийн агуулга хэт их — хоёр хичээл болгон хуваана уу"
 	}
 	return ""
+}
+
+// maxCues — нэг видеон доторх асуултын дээд тоо.
+const maxCues = 10
+
+// quizBytes — асуултын текстийн хэмжээ (хичээлийн нийт хэмжээний хязгаарт).
+func quizBytes(q *store.Quiz) int {
+	n := len(q.Question) + len(q.Explain)
+	for _, o := range slices.Concat(q.Options, q.Answers, q.Left, q.Right, q.Hints) {
+		n += len(o)
+	}
+	return n
+}
+
+// lessonQuiz — хичээлийн асуулт: асуултын хэсэг эсвэл видеон доторх асуулт (ID-гаар).
+func lessonQuiz(l *store.Lesson, id string) *store.Quiz {
+	for _, b := range l.Blocks {
+		if b.ID == id && b.Quiz != nil {
+			return b.Quiz
+		}
+		for _, cu := range b.Cues {
+			if cu.ID == id && cu.Quiz != nil {
+				return cu.Quiz
+			}
+		}
+	}
+	return nil
 }
 
 // viewerBlocks: суралцагчид харуулах хуулбар — хувийн файлын холбоосыг гарын үсэгтэй болгож,
@@ -198,6 +251,13 @@ func (s *Server) viewerBlocks(bs []store.Block) []store.Block {
 		}
 		if b.Quiz != nil {
 			b.Quiz = s.viewerQuiz(b.ID, b.Quiz)
+		}
+		if len(b.Cues) > 0 {
+			cues := make([]store.Cue, len(b.Cues))
+			for k, cu := range b.Cues {
+				cues[k] = store.Cue{ID: cu.ID, At: cu.At, Quiz: s.viewerQuiz(cu.ID, cu.Quiz)}
+			}
+			b.Cues = cues
 		}
 		b.HTML = s.richMedia(b.HTML)
 		out[i] = b
@@ -243,13 +303,8 @@ func (s *Server) handleAnswerQuiz(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var q *store.Quiz
 	bid := r.PathValue("bid")
-	for _, b := range l.Blocks {
-		if b.ID == bid && b.Quiz != nil {
-			q = b.Quiz
-		}
-	}
+	q := lessonQuiz(l, bid)
 	if q == nil {
 		writeErr(w, http.StatusNotFound, "асуулт олдсонгүй")
 		return
@@ -261,6 +316,8 @@ func (s *Server) handleAnswerQuiz(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		QuizAnswer
 		Ms int `json:"ms"` // асуулт харагдсанаас хариулах хүртэл (таамаглалыг илрүүлэхэд)
+		// Tries — энэ удаад өмнө нь хэдэн удаа буруу хариулсан (сэжүүрийг дараалан өгөхөд).
+		Tries int `json:"tries"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -277,7 +334,13 @@ func (s *Server) handleAnswerQuiz(w http.ResponseWriter, r *http.Request) {
 		s.store.AddQuizLog(r.Context(), store.QuizLog{UserID: uid, UserName: s.displayName(r.Context(), uid, ""), CourseID: course.ID, LessonID: l.ID, TeacherID: course.TeacherID, BlockID: bid,
 			Question: short(q.Question), Correct: correct, Ms: min(max(in.Ms, 0), 3600_000)})
 	}
-	out := revealQuiz(bid, q)
+	// Сэжүүртэй асуулт: буруу хариулахад зөв хариуг харуулахгүй, дараагийн сэжүүрийг өгч дахин оролдуулна.
+	out := map[string]any{}
+	if !correct && in.Tries >= 0 && in.Tries < len(q.Hints) {
+		out["hint"], out["hints_left"], out["retry"] = q.Hints[in.Tries], len(q.Hints)-in.Tries-1, true
+	} else {
+		out = revealQuiz(bid, q)
+	}
 	out["correct"] = correct
 	// Хичээлийн бүх асуултад зөв хариулсан эсэх — дараагийн хичээл үүнээс хамаарч нээгдэнэ.
 	if uid != "" && !tutors(r.Context(), course, uid) {

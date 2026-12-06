@@ -1309,7 +1309,7 @@ function blockHTML(b) {
     case "text": return `<div class="rb-text" data-bid="${esc(b.id || "")}">${b.html || richHTML(b.text)}</div>`; // html: сервер цэвэрлэсэн Word шиг агуулга
     case "image": return `<figure class="rb-fig"><img src="${esc(b.url)}" alt="${esc(b.text || "")}" loading="lazy">${cap}</figure>`;
     case "audio": return `<figure class="rb-audio" data-bid="${esc(b.id || "")}"><span class="rb-audio-ico">${icon("headphones", 22)}</span><div><b>${esc(b.name || "Дуу бичлэг")}</b><audio src="${esc(b.url)}" controls preload="metadata" controlslist="nodownload"></audio></div>${cap}</figure>`;
-    case "video": return `<figure class="rb-video" data-bid="${esc(b.id)}" ${b.parts?.length > 1 ? `data-parts="${esc(JSON.stringify(b.parts))}"` : ""}><div class="player">${mediaHTML(b.url, b.name)}</div>${b.parts?.length > 1 ? `<div class="vparts" aria-label="Видеоны хэсгүүд">${b.parts.map((_, i) => `<button type="button" data-vpart="${i}" class="${i ? "" : "on"}">${i + 1}-р хэсэг</button>`).join("")}<span class="muted small">6 минутын ${b.parts.length} хэсэг · дараалан тоглоно</span></div>` : ""}${cap}</figure>`;
+    case "video": return `<figure class="rb-video" data-bid="${esc(b.id)}" ${b.cues?.length ? `data-cues="${esc(JSON.stringify(b.cues))}" ` : ""}${b.parts?.length > 1 ? `data-parts="${esc(JSON.stringify(b.parts))}"` : ""}><div class="player">${mediaHTML(b.url, b.name)}</div>${b.parts?.length > 1 ? `<div class="vparts" aria-label="Видеоны хэсгүүд">${b.parts.map((_, i) => `<button type="button" data-vpart="${i}" class="${i ? "" : "on"}">${i + 1}-р хэсэг</button>`).join("")}<span class="muted small">6 минутын ${b.parts.length} хэсэг · дараалан тоглоно</span></div>` : ""}${cap}</figure>`;
     case "file": {
       const meta = esc([extOf(b.url).slice(1).toUpperCase(), fmtBytes(b.size)].filter(Boolean).join(" · ")) + (b.text ? " · " + esc(b.text) : "");
       const kind = docKind(b.url);
@@ -1342,19 +1342,21 @@ const BOARD_ART = `<svg viewBox="0 0 150 112" width="150" height="112"><rect x="
   <circle cx="113" cy="76" r="12" fill="none" stroke="#e11d48" stroke-width="3.5"/>
   <path d="M56 85h26m-6-6 7 6-7 6" fill="none" stroke="#16a34a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M58 98v9M92 98v9" stroke="#cbd2e1" stroke-width="4" stroke-linecap="round"/></svg>`;
-const blocksHTML = (bs) => `<div class="rb">${(bs || []).map(blockHTML).join("")}</div>`;
+const blocksHTML = (bs) => `<div class="rb">${(bs || []).map((b) => (b.show_if?.block ? `<div class="rb-cond" data-if="${esc(b.show_if.block)}" data-when="${esc(b.show_if.when)}">${blockHTML(b)}</div>` : blockHTML(b))).join("")}</div>`;
 // Асуулт: 5 төрөл. exam=true бол "Шалгах" товчгүй (шалгалтыг нэг дор илгээнэ).
-const QKIND_HINT = { single: "Нэг зөв хариулттай", multi: "Хэд хэдэн зөв хариулттай", text: "Хариултаа бичнэ", match: "Зүүн талыг баруун талтай нь харгалзуулна", image: "Зураг дээр дарж хариулна" };
+const QKIND_HINT = { single: "Нэг зөв хариулттай", multi: "Хэд хэдэн зөв хариулттай", text: "Хариултаа бичнэ", match: "Зүүн талыг баруун талтай нь харгалзуулна", image: "Зураг дээр дарж хариулна", order: "Сумаар зөөж зөв дараалалд нь оруулна", fill: "Хоосон зайг нөхөж бичнэ", group: "Зүйл бүрийг ангилалд нь оруулна" };
 function quizFormHTML(b, exam, n) {
   const q = b.quiz || {}, kind = q.kind || (q.multi ? "multi" : "single");
   let body = "";
   if (kind === "single" || kind === "multi") body = `<div class="rq-opts">${(q.options || []).map((o, i) => `<label class="rq-opt"><input type="${kind === "multi" ? "checkbox" : "radio"}" name="a" value="${i}"><span>${esc(o)}</span></label>`).join("")}</div>`;
   else if (kind === "text") body = `<input class="rq-text" name="text" maxlength="200" autocomplete="off" placeholder="Хариултаа бичнэ үү">`;
   else if (kind === "match") body = `<div class="rq-match">${(q.left || []).map((l, i) => `<div class="rq-pair"><span>${esc(l)}</span><span class="rq-arrow">⇄</span><select name="m${i}" aria-label="${esc(l)}-ийн хос"><option value="">— сонгох —</option>${(q.right || []).map((r, j) => `<option value="${j}">${esc(r)}</option>`).join("")}</select></div>`).join("")}</div>`;
+  else if (kind === "order") body = `<ol class="rq-order">${(q.options || []).map((o, i) => `<li data-i="${i}"><span>${esc(o)}</span><span class="rq-ord-btns"><button type="button" data-ord="-1" aria-label="Дээш зөөх">▲</button><button type="button" data-ord="1" aria-label="Доош зөөх">▼</button></span></li>`).join("")}</ol>`;
+  else if (kind === "group") body = `<div class="rq-match">${(q.options || []).map((o, i) => `<div class="rq-pair"><span>${esc(o)}</span><span class="rq-arrow">→</span><select name="g${i}" aria-label="${esc(o)}-ийн ангилал"><option value="">— ангилал —</option>${(q.left || []).map((c, j) => `<option value="${j}">${esc(c)}</option>`).join("")}</select></div>`).join("")}</div>`;
   else if (kind === "image") body = `<div class="rq-spotwrap" data-pick><img src="${esc(q.image)}" alt="" draggable="false"><i class="rq-pt" hidden></i><i class="rq-spot" hidden></i></div>`;
   return `<form class="rb-quiz ${exam ? "exam-q" : ""}" data-quiz="${esc(b.id)}" data-kind="${kind}">
-    <div class="rq-head"><span class="rq-badge">${exam ? `${n}.` : "❓ Асуулт"}</span><small>${QKIND_HINT[kind]}</small>${exam && q.points > 1 ? `<small class="rq-points">${q.points} оноо</small>` : ""}<span class="rq-prev" hidden></span></div>
-    <p class="rq-q">${esc(q.question)}</p>${q.image && kind !== "image" ? `<img class="rq-img" src="${esc(q.image)}" alt="" draggable="false">` : ""}
+    <div class="rq-head"><span class="rq-badge">${exam ? `${n}.` : "❓ Асуулт"}</span><small>${QKIND_HINT[kind] || ""}</small>${!exam && q.hint_n ? `<small class="rq-hintn">💡 ${q.hint_n} сэжүүртэй</small>` : ""}${exam && q.points > 1 ? `<small class="rq-points">${q.points} оноо</small>` : ""}<span class="rq-prev" hidden></span></div>
+    <p class="rq-q">${kind === "fill" ? esc(q.question).split("[[ ]]").map((p, i, a) => p + (i < a.length - 1 ? `<input class="rq-fill" name="f${i}" maxlength="80" autocomplete="off" aria-label="${i + 1}-р хоосон зай">` : "")).join("") : esc(q.question)}</p>${q.image && kind !== "image" ? `<img class="rq-img" src="${esc(q.image)}" alt="" draggable="false">` : ""}
     ${body}
     ${exam ? "" : `<div class="rq-foot"><button class="btn btn-gold btn-sm">Шалгах</button><span class="rq-res" role="status"></span></div>`}
     <p class="rq-explain" hidden></p></form>`;
@@ -1366,6 +1368,9 @@ function quizAnswer(f) {
   if (k === "text") { const t = $(".rq-text", f).value.trim(); return t ? { text: t } : null; }
   if (k === "match") { const m = $$("select", f).map((x) => (x.value === "" ? -1 : +x.value)); return m.some((x) => x >= 0) ? { match: m } : null; }
   if (k === "image") return f.dataset.px ? { point: [+f.dataset.px, +f.dataset.py] } : null;
+  if (k === "order") return { order: $$(".rq-order li", f).map((li) => +li.dataset.i) };
+  if (k === "fill") { const v = $$(".rq-fill", f).map((i) => i.value.trim()); return v.some(Boolean) ? { fills: v } : null; }
+  if (k === "group") { const g = $$("select", f).map((x) => (x.value === "" ? -1 : +x.value)); return g.some((x) => x >= 0) ? { groups: g } : null; }
   return null;
 }
 function quizReveal(f, r, correct) {
@@ -1375,6 +1380,9 @@ function quizReveal(f, r, correct) {
   if (k === "text" && r.answers) { $(".rq-text", f).classList.add(correct ? "ok" : "bad"); if (!correct) $(".rq-text", f).insertAdjacentHTML("afterend", `<p class="rq-correct">Зөв хариулт: <b>${r.answers.map(esc).join(" / ")}</b></p>`); }
   if (k === "match" && r.match) $$(".rq-pair", f).forEach((p, i) => { const sel = $("select", p), ok = +sel.value === r.match[i]; p.classList.add(ok ? "ok" : "bad"); if (!ok) p.insertAdjacentHTML("beforeend", `<small class="rq-correct">→ ${esc(sel.options[r.match[i] + 1]?.textContent || "")}</small>`); });
   if (k === "image" && r.spot) { const sp = $(".rq-spot", f); Object.assign(sp.style, { left: r.spot.x + "%", top: r.spot.y + "%", width: r.spot.r * 2 + "%", height: r.spot.r * 2 + "%" }); sp.hidden = false; }
+  if (k === "order" && r.order) { const lis = $$(".rq-order li", f); lis.forEach((li, p) => li.classList.add(+li.dataset.i === r.order[p] ? "ok" : "bad")); if (!correct) $(".rq-order", f).insertAdjacentHTML("afterend", `<p class="rq-correct">Зөв дараалал: ${r.order.map((i) => esc(lis.find((li) => +li.dataset.i === i)?.firstElementChild.textContent || "")).join(" → ")}</p>`); }
+  if (k === "fill" && r.fills) $$(".rq-fill", f).forEach((inp, i) => { const ok = correct || inp.value.trim().toLowerCase() === String(r.fills[i] || "").toLowerCase(); inp.classList.add(ok ? "ok" : "bad"); if (!ok) inp.insertAdjacentHTML("afterend", `<small class="rq-correct">${esc(r.fills[i] || "")}</small>`); });
+  if (k === "group" && r.groups) $$(".rq-pair", f).forEach((p, i) => { const sel = $("select", p), ok = sel.value !== "" && +sel.value === r.groups[i]; p.classList.add(ok ? "ok" : "bad"); if (!ok) p.insertAdjacentHTML("beforeend", `<small class="rq-correct">→ ${esc(sel.options[r.groups[i] + 1]?.textContent || "")}</small>`); });
   if (r.explain) { const ex = $(".rq-explain", f); ex.hidden = false; ex.textContent = "💡 " + r.explain; }
 }
 function quizReset(f) {
@@ -1388,6 +1396,14 @@ function quizReset(f) {
 function bindQuizPicks(box) {
   if (box._picks) return; box._picks = true;
   box.addEventListener("click", (e) => {
+    const ob = e.target.closest("[data-ord]");
+    if (ob) { // дараалалд оруулах: зүйлийг дээш/доош нэг алхам зөөнө
+      const li = ob.closest("li"), qf = ob.closest(".rb-quiz"); if (qf.classList.contains("locked")) return;
+      if (qf.classList.contains("answered")) quizReset(qf);
+      const up = +ob.dataset.ord < 0, sib = up ? li.previousElementSibling : li.nextElementSibling;
+      if (sib) { up ? sib.before(li) : sib.after(li); ob.focus(); }
+      return;
+    }
     const w = e.target.closest(".rq-spotwrap[data-pick]"); if (!w) return;
     const f = w.closest(".rb-quiz"); if (f.classList.contains("answered") || f.classList.contains("locked")) return;
     const r = w.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
@@ -1477,6 +1493,36 @@ function mountClouds(root, base, viewOnly = false, dry = false) {
   });
 }
 
+// Видеон доторх асуулт: видео заасан секундэд зогсож, асуултыг тоглуулагч дээр харуулна; хариулсны дараа үргэлжилнэ.
+// Өмнө нь хариулсан асуулт дахин зогсоохгүй. Тоглуулагчийн төрлөөс үл хамаарна (guardVideos-ийн _sgNow, _sgPause).
+function mountCues(box, results = {}) {
+  $$(".rb-video[data-cues]", box).forEach((fig) => {
+    if (fig._cues) return; fig._cues = true;
+    let cues; try { cues = JSON.parse(fig.dataset.cues); } catch { return; }
+    const done = new Set(cues.filter((c) => results[c.id] !== undefined).map((c) => c.id)), player = $(".player", fig);
+    const el = () => $("video, iframe[data-yt]", fig);
+    const pause = () => { const v = el(); try { v?.pause?.(); v?._sgPause?.(); } catch {} };
+    let open = false;
+    const t = setInterval(() => {
+      if (!fig.isConnected) return clearInterval(t);
+      const v = el(); if (!v || !player) return;
+      if (open) { if (v.tagName !== "VIDEO" || !v.paused) pause(); return; }
+      const now = v._sgNow ? v._sgNow() : v.currentTime || 0;
+      const cue = now > 0 && cues.find((c) => !done.has(c.id) && now >= c.at);
+      if (!cue) return;
+      open = true; pause();
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      player.insertAdjacentHTML("beforeend", `<div class="vq-over"><div class="vq-card">${quizFormHTML({ id: cue.id, quiz: cue.quiz }, false)}<button type="button" class="btn btn-gold vq-go" hidden>▶ Видеог үргэлжлүүлэх</button></div></div>`);
+      const ov = $(".vq-over", player), f = $(".rb-quiz", ov), go = $(".vq-go", ov);
+      f.dataset.shown = Date.now(); $(".rq-badge", f).textContent = "⏸ Видеоны асуулт";
+      f.addEventListener("change", () => { if (f.classList.contains("answered")) quizReset(f); });
+      const mo = new MutationObserver(() => { if (f.classList.contains("answered")) go.hidden = false; });
+      mo.observe(f, { attributes: true, attributeFilter: ["class"] });
+      go.onclick = () => { mo.disconnect(); done.add(cue.id); ov.remove(); open = false; try { el()?.play?.()?.catch?.(() => {}); } catch {} };
+      ov.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, 400);
+  });
+}
 function mountQuizzes(box, base, results = {}) {
   bindQuizPicks(box);
   // Асуулт хэзээ нүдэнд харагдсаныг тэмдэглэнэ — хариулах хугацааг (ms) үүнээс тоолж, хэт хурдан
@@ -1490,6 +1536,10 @@ function mountQuizzes(box, base, results = {}) {
     f.addEventListener("change", () => { if (f.classList.contains("answered")) quizReset(f); });
     if (io) io.observe(f); else f.dataset.shown = Date.now();
   });
+  // Салаалсан хэсэг: заасан асуултад зөв/буруу хариулсан үед л харагдана (өмнөх хариултаар анхны төлөв).
+  const condShow = (id, ok) => $$(".rb-cond", box).forEach((c) => { if (c.dataset.if === id && c.dataset.when === (ok ? "right" : "wrong")) c.hidden = false; });
+  $$(".rb-cond", box).forEach((c) => { const p = results[c.dataset.if]; c.hidden = !(p !== undefined && c.dataset.when === (p ? "right" : "wrong")); });
+  mountCues(box, results);
   box.onsubmit = async (e) => { // onsubmit: хичээлийг дахин нээхэд давхардахгүй
     const f = e.target.closest(".rb-quiz"); if (!f) return;
     e.preventDefault();
@@ -1497,9 +1547,18 @@ function mountQuizzes(box, base, results = {}) {
     const ans = quizAnswer(f);
     if (!ans) { toast("Хариултаа сонгоно уу"); return; }
     ans.ms = f.dataset.shown ? Date.now() - +f.dataset.shown : 0;
+    ans.tries = +f.dataset.tries || 0;
     const btn = $(".rq-foot button", f); btn.disabled = true;
     try {
       const r = await api(`${base}/quiz/${encodeURIComponent(f.dataset.quiz)}`, { method: "POST", body: ans });
+      condShow(f.dataset.quiz, r.correct);
+      if (r.retry) { // сэжүүртэй асуулт: зөв хариуг харуулахгүй, сэжүүр өгч дахин оролдуулна
+        f.dataset.tries = ans.tries + 1; f.classList.add("is-bad");
+        const ex = $(".rq-explain", f); ex.hidden = false; ex.textContent = "💡 Сэжүүр: " + r.hint;
+        $(".rq-res", f).textContent = "✗ Буруу — сэжүүрийг уншаад дахин оролдоорой" + (r.hints_left ? ` (өөр ${r.hints_left} сэжүүр бий)` : "");
+        return;
+      }
+      delete f.dataset.tries; f.classList.remove("is-bad");
       quizReveal(f, r, r.correct);
       // Хичээлийн асуулгын явц: бүгдэд нь зөв хариулбал дараагийн хичээл нээгдэнэ.
       const prog = r.quiz_total ? ` · Асуулт ${r.quiz_correct}/${r.quiz_total}` : "";
@@ -2940,7 +2999,7 @@ function runExam({ base, courseId, lessonId, title, data, onClose }) {
     try { sessionStorage.removeItem(key); } catch {}
     beatNow([], terminate ? "exam_terminated" : "closed");
     const a = res?.attempt;
-    $$(".rb-quiz", el).forEach((f) => { f.classList.add("locked"); $$("input,select", f).forEach((x) => (x.disabled = true)); if (a?.results) { const ok = a.results[f.dataset.quiz]; f.classList.add(ok ? "is-ok" : "is-bad"); } if (res?.reveal?.[f.dataset.quiz]) quizReveal(f, res.reveal[f.dataset.quiz], a.results[f.dataset.quiz]); });
+    $$(".rb-quiz", el).forEach((f) => { f.classList.add("locked"); $$("input,select,[data-ord]", f).forEach((x) => (x.disabled = true)); if (a?.results) { const ok = a.results[f.dataset.quiz]; f.classList.add(ok ? "is-ok" : "is-bad"); } if (res?.reveal?.[f.dataset.quiz]) quizReveal(f, res.reveal[f.dataset.quiz], a.results[f.dataset.quiz]); });
     $(".exam-bar [data-exam-submit]", el).remove();
     $(".exam-submit", el)?.remove();
     if (a?.results) forms.forEach((f, i) => { navBtns[i]?.classList.remove("done"); navBtns[i]?.classList.add(a.results[f.dataset.quiz] ? "ok" : "bad"); });

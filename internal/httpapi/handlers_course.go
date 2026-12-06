@@ -496,7 +496,7 @@ func quizBlockIDs(l *store.Lesson) []string {
 	}
 	var ids []string
 	for _, b := range l.Blocks {
-		if b.Type == "quiz" && b.Quiz != nil {
+		if b.Type == "quiz" && b.Quiz != nil && b.ShowIf == nil { // нөхцөлт (салаалсан) хэсгийн асуулт заавал биш
 			ids = append(ids, b.ID)
 		}
 	}

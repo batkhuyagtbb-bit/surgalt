@@ -3,6 +3,7 @@ package httpapi
 import (
 	"hash/fnv"
 	"math/rand/v2"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -18,9 +19,34 @@ type QuizAnswer struct {
 	Text   string    `json:"text,omitempty"`   // text: бичсэн хариулт
 	Match  []int     `json:"match,omitempty"`  // match: зүүн мөр бүрт сонгосон баруун (харагдаж буй дарааллын) индекс
 	Point  []float64 `json:"point,omitempty"`  // image: дарсан цэг [x, y] хувиар
+	Order  []int     `json:"order,omitempty"`  // order: суралцагчийн байрлуулсан дараалал (харагдаж буй индексүүд)
+	Fills  []string  `json:"fills,omitempty"`  // fill: хоосон зай бүрт бичсэн үг
+	Groups []int     `json:"groups,omitempty"` // group: харагдаж буй зүйл бүрт сонгосон ангилал
 }
 
-var quizKinds = map[string]string{"single": "нэг сонголттой", "multi": "олон сонголттой", "text": "бичгээр хариулах", "match": "харгалзуулах", "image": "зурган дээр заах"}
+var quizKinds = map[string]string{"single": "нэг сонголттой", "multi": "олон сонголттой", "text": "бичгээр хариулах", "match": "харгалзуулах", "image": "зурган дээр заах",
+	"order": "дараалалд оруулах", "fill": "хоосон зай нөхөх", "group": "ангилах"}
+
+// fillRe — нөхөх асуултын хоосон зай: [[зөв хариулт|өөр зөв хувилбар]].
+var fillRe = regexp.MustCompile(`\[\[([^\[\]]*)\]\]`)
+
+// fillBlanks — хоосон зай бүрийн зөвд тооцох хариултууд.
+func fillBlanks(question string) [][]string {
+	var out [][]string
+	for _, m := range fillRe.FindAllStringSubmatch(question, -1) {
+		var alts []string
+		for _, a := range strings.Split(m[1], "|") {
+			if a = strings.TrimSpace(a); a != "" {
+				alts = append(alts, a)
+			}
+		}
+		out = append(out, alts)
+	}
+	return out
+}
+
+// shufflePerm — order/group төрлийн зүйлсийг суралцагчид холих тогтмол дараалал (matchPerm-ээс өөр үр).
+func shufflePerm(blockID string, n int) []int { return matchPerm(blockID+"~", n) }
 
 // validateQuiz нь асуултыг төрлөөр нь шалгаж цэвэрлэнэ.
 func validateQuiz(q *store.Quiz, teacherID string) string {
@@ -37,6 +63,8 @@ func validateQuiz(q *store.Quiz, teacherID string) string {
 		return "тайлбар 1000 тэмдэгтээс хэтрэхгүй байх ёстой"
 	case q.Points < 0 || q.Points > 100:
 		return "оноо 0-100 хооронд байх ёстой"
+	case len(q.Hints) > 3:
+		return name + ": 3 хүртэл сэжүүр бичих боломжтой"
 	case q.Image != "" && (len(q.Image) > maxBlockURL || (!validURL(q.Image) && !files.OwnedBy(q.Image, teacherID))):
 		return name + ": зургаа өөрийн файлын сангаас сонгох эсвэл http(s) холбоос оруулна уу"
 	}
@@ -49,7 +77,52 @@ func validateQuiz(q *store.Quiz, teacherID string) string {
 		}
 		return true
 	}
+	q.HintN, q.Blanks = 0, 0
+	hints := q.Hints[:0]
+	for _, h := range q.Hints {
+		if h = strings.TrimSpace(h); h != "" {
+			if utf8.RuneCountInString(h) > 300 {
+				return name + ": сэжүүр 300 тэмдэгтээс хэтрэхгүй байх ёстой"
+			}
+			hints = append(hints, h)
+		}
+	}
+	if q.Hints = hints; len(hints) == 0 {
+		q.Hints = nil
+	}
 	switch q.Kind {
+	case "order":
+		q.Correct, q.Answers, q.Left, q.Right, q.Spot, q.Multi = nil, nil, nil, nil, nil, false
+		if len(q.Options) < 2 || len(q.Options) > maxQuizOptions || !trimAll(q.Options, 300) {
+			return name + ": зөв дарааллаар нь 2-8 зүйл бичнэ үү"
+		}
+	case "fill":
+		q.Options, q.Correct, q.Answers, q.Left, q.Right, q.Spot, q.Multi = nil, nil, nil, nil, nil, nil, false
+		bl := fillBlanks(q.Question)
+		if len(bl) < 1 || len(bl) > 10 {
+			return name + ": нөхөх үгээ [[давхар хаалтанд]] бичнэ үү (1-10 хоосон зай)"
+		}
+		for _, alts := range bl {
+			if len(alts) == 0 {
+				return name + ": хоосон [[ ]] байна — дотор нь зөв хариултыг бичнэ үү"
+			}
+		}
+	case "group":
+		q.Answers, q.Right, q.Spot, q.Multi = nil, nil, nil, false
+		if len(q.Left) < 2 || len(q.Left) > 4 || !trimAll(q.Left, 100) {
+			return name + ": 2-4 ангилал бичнэ үү"
+		}
+		if len(q.Options) < 2 || len(q.Options) > 12 || !trimAll(q.Options, 200) {
+			return name + ": ангилах 2-12 зүйл бичнэ үү"
+		}
+		if len(q.Correct) != len(q.Options) {
+			return name + ": зүйл бүрийн ангиллыг сонгоно уу"
+		}
+		for _, c := range q.Correct {
+			if c < 0 || c >= len(q.Left) {
+				return name + ": зүйл бүрийн ангиллыг сонгоно уу"
+			}
+		}
 	case "single", "multi":
 		q.Multi = q.Kind == "multi"
 		q.Answers, q.Left, q.Right, q.Spot = nil, nil, nil, nil
@@ -151,13 +224,47 @@ func gradeQuiz(blockID string, q *store.Quiz, a QuizAnswer) bool {
 		}
 		dx, dy := a.Point[0]-q.Spot.X, a.Point[1]-q.Spot.Y
 		return dx*dx+dy*dy <= q.Spot.R*q.Spot.R
+	case "order":
+		perm := shufflePerm(blockID, len(q.Options))
+		if len(a.Order) != len(perm) {
+			return false
+		}
+		for k, j := range a.Order {
+			if j < 0 || j >= len(perm) || perm[j] != k {
+				return false
+			}
+		}
+		return true
+	case "fill":
+		bl := fillBlanks(q.Question)
+		if len(a.Fills) != len(bl) {
+			return false
+		}
+		for i, alts := range bl {
+			t := normText(a.Fills[i])
+			if t == "" || !slices.ContainsFunc(alts, func(x string) bool { return normText(x) == t }) {
+				return false
+			}
+		}
+		return true
+	case "group":
+		perm := shufflePerm(blockID, len(q.Options))
+		if len(a.Groups) != len(perm) || len(q.Correct) != len(perm) {
+			return false
+		}
+		for j, g := range a.Groups {
+			if g != q.Correct[perm[j]] {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }
 
 // answered — хоосон хариулт эсэх.
 func (a QuizAnswer) empty() bool {
-	return len(a.Answer) == 0 && strings.TrimSpace(a.Text) == "" && len(a.Match) == 0 && len(a.Point) == 0
+	return len(a.Answer) == 0 && strings.TrimSpace(a.Text) == "" && len(a.Match) == 0 && len(a.Point) == 0 && len(a.Order) == 0 && len(a.Fills) == 0 && len(a.Groups) == 0
 }
 
 // revealQuiz — хариулсны дараа харуулах зөв хариулт.
@@ -177,13 +284,48 @@ func revealQuiz(blockID string, q *store.Quiz) map[string]any {
 		out["match"] = m
 	case "image":
 		out["spot"] = q.Spot
+	case "order":
+		perm := shufflePerm(blockID, len(q.Options))
+		m := make([]int, len(perm))
+		for j, i := range perm {
+			m[i] = j
+		}
+		out["order"] = m
+	case "fill":
+		bl := fillBlanks(q.Question)
+		fs := make([]string, len(bl))
+		for i, alts := range bl {
+			if len(alts) > 0 {
+				fs[i] = alts[0]
+			}
+		}
+		out["fills"] = fs
+	case "group":
+		perm := shufflePerm(blockID, len(q.Options))
+		g := make([]int, len(perm))
+		for j, i := range perm {
+			if i < len(q.Correct) {
+				g[j] = q.Correct[i]
+			}
+		}
+		out["groups"] = g
 	}
 	return out
 }
 
 // viewerQuiz — суралцагчид илгээх хуулбар: зөв хариултгүй, баруун багана холилдсон.
 func (s *Server) viewerQuiz(blockID string, q *store.Quiz) *store.Quiz {
-	v := store.Quiz{Kind: q.QuizKind(), Question: q.Question, Options: slices.Clone(q.Options), Multi: q.QuizKind() == "multi", Left: slices.Clone(q.Left), Points: q.Points}
+	v := store.Quiz{Kind: q.QuizKind(), Question: q.Question, Options: slices.Clone(q.Options), Multi: q.QuizKind() == "multi", Left: slices.Clone(q.Left), Points: q.Points, HintN: len(q.Hints)}
+	switch v.Kind {
+	case "order", "group": // зүйлсийг холино (order-т зөв дараалал, group-т багшийн бичсэн бүлэглэл нь мэдэгдэхгүй)
+		perm := shufflePerm(blockID, len(q.Options))
+		for j, i := range perm {
+			v.Options[j] = q.Options[i]
+		}
+	case "fill": // зөв үгсийг хасаж, хоосон зайг [[ ]] болгоно
+		v.Blanks = len(fillBlanks(q.Question))
+		v.Question = fillRe.ReplaceAllString(q.Question, "[[ ]]")
+	}
 	if q.Image != "" {
 		v.Image = s.media(q.Image)
 	}

@@ -285,12 +285,32 @@ type Block struct {
 	Download bool `json:"download,omitempty"`
 	// Max — үүлэн үг (cloud) хэсэгт: нэг суралцагч хэдэн үг илгээх (1-3).
 	Max int `json:"max,omitempty"`
+	// Cues — видеон доторх асуултууд: видео At секундэд зогсож асуулт асууна, хариулсны дараа үргэлжилнэ.
+	Cues []Cue `json:"cues,omitempty"`
+	// ShowIf — салаалсан хичээл: энэ хэсэг заасан асуултад зөв/буруу хариулсан суралцагчид л харагдана.
+	ShowIf *ShowIf `json:"show_if,omitempty"`
+}
+
+// Cue — видеон доторх нэг асуулт. ID нь хичээлийн хэсгүүдийн ID-тай нэг орон зайд (давхардахгүй) — хариултыг
+// энгийн асуултын адил /quiz/{id}-ээр шалгана.
+type Cue struct {
+	ID   string `json:"id"`
+	At   int    `json:"at"` // секунд
+	Quiz *Quiz  `json:"quiz"`
+}
+
+// ShowIf — хэсгийг харуулах нөхцөл: Block (өмнөх асуултын ID)-д When = "right" | "wrong" хариулсан бол.
+type ShowIf struct {
+	Block string `json:"block"`
+	When  string `json:"when"`
 }
 
 // Quiz — нэг асуулт. Зөв хариулт (Correct, Answers, Spot, Right-ийн дараалал) ба Explain нь
 // суралцагчид хариулахаас өмнө илгээгдэхгүй.
 type Quiz struct {
-	// Kind: single (нэг сонголт), multi (олон сонголт), text (бичгээр), match (харгалзуулах), image (зурган дээр заах).
+	// Kind: single (нэг сонголт), multi (олон сонголт), text (бичгээр), match (харгалзуулах), image (зурган дээр заах),
+	// order (дараалалд оруулах: Options нь зөв дарааллаараа), fill (нөхөх: Question доторх [[зөв|өөр хувилбар]] нь хоосон зай),
+	// group (ангилах: Left — ангиллууд, Options — зүйлс, Correct[i] — i-р зүйлийн ангилал).
 	Kind     string   `json:"kind,omitempty"`
 	Question string   `json:"question"`
 	Image    string   `json:"image,omitempty"` // асуултын зураг; image төрөлд заавал
@@ -303,6 +323,12 @@ type Quiz struct {
 	Spot     *Spot    `json:"spot,omitempty"`    // image: зөв хэсэг (хувиар)
 	Points   int      `json:"points,omitempty"`  // шалгалтын оноо (0 = 1)
 	Explain  string   `json:"explain,omitempty"`
+	// Hints — сэжүүрүүд: буруу хариулах бүрт дараагийнх нь гарч, дахин оролдоно; дууссаны дараа л зөв хариу харагдана.
+	// Суралцагчид урьдчилж илгээгдэхгүй (HintN — хэдэн сэжүүртэйг л мэдэгдэнэ). Шалгалтад хэрэглэгдэхгүй.
+	Hints []string `json:"hints,omitempty"`
+	HintN int      `json:"hint_n,omitempty"`
+	// Blanks — fill төрлийг суралцагчид илгээхэд: хоосон зайн тоо (Question-д [[ ]] болж очно).
+	Blanks int `json:"blanks,omitempty"`
 }
 
 // Spot — зураг дээрх зөв хэсэг: төв (X, Y) ба радиус R, зургийн өргөн/өндрийн хувиар.

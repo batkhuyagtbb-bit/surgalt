@@ -704,7 +704,22 @@ function lessonBlocks(l) {
   return out.length ? out : [{ id: beId(), type: "text", text: "" }];
 }
 
-const QKINDS = [["single", "◉ Нэг сонголт"], ["multi", "☑ Олон сонголт"], ["text", "✎ Бичгээр"], ["match", "⇄ Харгалзуулах"], ["image", "🎯 Зураг дээр заах"]];
+const QKINDS = [["single", "◉ Нэг сонголт"], ["multi", "☑ Олон сонголт"], ["text", "✎ Бичгээр"], ["match", "⇄ Харгалзуулах"], ["image", "🎯 Зураг дээр заах"], ["order", "⇅ Дараалалд оруулах"], ["fill", "▭ Хоосон зай нөхөх"], ["group", "▦ Ангилах"]];
+// Видеон доторх асуулт (нэг сонголттой): цаг (м:сс), асуулт, 2-4 хариулт. Өөр төрлийн (API-аар оруулсан) асуултыг хөндөхгүй хадгална.
+const cueTime = (s) => `${Math.floor((+s || 0) / 60)}:${String(Math.floor((+s || 0) % 60)).padStart(2, "0")}`;
+const cueSec = (v) => { const p = String(v || "").trim().split(":").map((x) => parseInt(x, 10) || 0); return Math.max(0, p.length > 2 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length > 1 ? p[0] * 60 + p[1] : p[0]); };
+function cueHTML(cu) {
+  const q = cu.quiz || {}, kind = q.kind || (q.multi ? "multi" : "single"), id = cu.id || beId();
+  if (kind !== "single") return `<div class="be-cue" data-id="${esc(id)}" data-raw="${esc(JSON.stringify(q))}"><div class="be-cue-top"><input class="be-cue-at" value="${cueTime(cu.at)}" maxlength="8" aria-label="Цаг (м:сс)"><span class="muted small" style="flex:1">${esc(q.question || "")} — өөр төрлийн асуулт, хэвээр хадгалагдана</span><button type="button" class="icon-btn" data-cue-del aria-label="Асуултыг хасах">${ico("x", 14)}</button></div></div>`;
+  const opts = [...(q.options || [])]; while (opts.length < 4) opts.push("");
+  const ok = (q.correct || [0])[0] || 0;
+  return `<div class="be-cue" data-id="${esc(id)}"><div class="be-cue-top"><input class="be-cue-at" value="${cueTime(cu.at)}" maxlength="8" placeholder="1:30" title="Видео зогсох цаг (м:сс)" aria-label="Цаг (м:сс)"><input class="be-cue-q" maxlength="1000" placeholder="Асуулт — видео энэ цагт зогсож асууна" value="${esc(q.question || "")}"><button type="button" class="icon-btn" data-cue-del aria-label="Асуултыг хасах">${ico("x", 14)}</button></div>
+    <div class="be-cue-opts">${opts.slice(0, 4).map((o, i) => `<label class="be-opt"><input type="radio" name="cue-${esc(id)}" ${i === ok ? "checked" : ""} title="Зөв хариулт" aria-label="Зөв хариулт"><input class="be-cue-o" maxlength="300" placeholder="Хариулт ${i + 1}${i > 1 ? " (заавал биш)" : ""}" value="${esc(o)}"></label>`).join("")}</div>
+    <input class="be-cue-ex" maxlength="1000" placeholder="Тайлбар (заавал биш) — хариулсны дараа харагдана" value="${esc(q.explain || "")}"></div>`;
+}
+const cuesHTML = (b) => `<div class="be-cues"><div class="be-cue-list">${(b.cues || []).map(cueHTML).join("")}</div><div class="be-qfoot"><button type="button" class="btn btn-glass btn-sm" data-cue-add>${ico("plus", 15)}Видеон дотор асуулт нэмэх</button><span class="muted small">Видео заасан цагт зогсож асуулт асууна; суралцагч хариулсны дараа үргэлжилнэ.</span></div></div>`;
+// Салаалсан хичээл: хэсгийг өмнөх асуултад зөв/буруу хариулсан суралцагчид л харуулах нөхцөл (сонголтыг mountBlockEditor бөглөнө).
+const condHTML = (b) => `<div class="be-cond"><label class="muted small">Харуулах нөхцөл <select class="be-if" data-v="${esc(b.show_if?.block || "")}" aria-label="Аль асуултаас хамаарах"><option value="">Үргэлж харагдана</option>${b.show_if?.block ? `<option value="${esc(b.show_if.block)}" selected>сонгосон асуулт</option>` : ""}</select></label><select class="be-if-when" aria-label="Нөхцөл" ${b.show_if?.block ? "" : "hidden"}><option value="wrong" ${b.show_if?.when === "right" ? "" : "selected"}>-д буруу хариулсан бол (нэмэлт тайлбар)</option><option value="right" ${b.show_if?.when === "right" ? "selected" : ""}>-д зөв хариулсан бол (гүнзгийрүүлэх)</option></select></div>`;
 function quizBodyHTML(kind, id, q) {
   if (kind === "single" || kind === "multi") {
     const opts = q.options?.length ? q.options : ["", ""];
@@ -721,10 +736,21 @@ function quizBodyHTML(kind, id, q) {
     return `<div class="be-pairs">${L.map((l, i) => pairHTML(l, R[i] || "")).join("")}</div>
       <div class="be-qfoot"><button type="button" class="btn btn-glass btn-sm" data-pair-add>${ico("plus", 15)}Хос нэмэх</button><span class="muted small">Зүүн талын үгийг зөв хостой нь нэг мөрөнд бичнэ үү — суралцагчид баруун тал нь холилдсон дарааллаар харагдана.</span></div>`;
   }
+  if (kind === "order") {
+    const ans = q.options?.length ? q.options : ["", ""];
+    return `<div class="be-answers">${ans.map((a, i) => `<div class="be-opt"><span class="be-ok">${i + 1}</span><input class="be-ans" maxlength="300" placeholder="Дарааллын зүйл" value="${esc(a)}"><button type="button" class="icon-btn" data-row-del aria-label="Хасах">${ico("x", 14)}</button></div>`).join("")}</div>
+      <div class="be-qfoot"><button type="button" class="btn btn-glass btn-sm" data-ans-add>${ico("plus", 15)}Зүйл нэмэх</button><span class="muted small">Зөв дарааллаар нь дээрээс доош бичнэ үү (2-8) — суралцагчид холилдож харагдана.</span></div>`;
+  }
+  if (kind === "fill") return `<p class="muted small" style="margin:0">Нөхөх үгээ асуулт дотроо [[давхар дөрвөлжин хаалтанд]] бичнэ үү. Жишээ: «Монголын нийслэл [[Улаанбаатар|УБ]] хот». | тэмдгээр өөр зөв хувилбар нэмнэ; суралцагчид хаалтны оронд хоосон зай харагдана.</p>`;
+  if (kind === "group") {
+    const has = q.kind === "group" && q.options?.length, L = has ? q.options : ["", ""], R = L.map((_, i) => (has ? q.left?.[q.correct?.[i]] || "" : ""));
+    return `<div class="be-pairs">${L.map((l, i) => pairHTML(l, R[i], "Зүйл (ж: алим)", "Ангилал (ж: Жимс)")).join("")}</div>
+      <div class="be-qfoot"><button type="button" class="btn btn-glass btn-sm" data-pair-add>${ico("plus", 15)}Зүйл нэмэх</button><span class="muted small">Зүйл бүрийн баруун талд ангиллыг нь бичнэ үү (2-4 ангилал, ижил нэрээр) — суралцагч зүйл бүрийг ангилалд нь оруулна.</span></div>`;
+  }
   return `<label class="be-radius">Зөв хэсгийн хэмжээ<input type="range" class="be-r" min="2" max="40" value="${q.spot?.r || 8}"></label>
     <p class="muted small" style="margin:0">Дээрх зураг дээр зөв хариултын хэсгийг дарж тэмдэглэнэ үү.</p>`;
 }
-const pairHTML = (l, r) => `<div class="be-opt be-pair"><input class="be-l" maxlength="200" placeholder="Зүүн (ж: Япон)" value="${esc(l)}"><span>⇄</span><input class="be-rr" maxlength="200" placeholder="Баруун (ж: Токио)" value="${esc(r)}"><button type="button" class="icon-btn" data-row-del aria-label="Хасах">${ico("x", 14)}</button></div>`;
+const pairHTML = (l, r, pl = "Зүүн (ж: Япон)", pr = "Баруун (ж: Токио)") => `<div class="be-opt be-pair"><input class="be-l" maxlength="200" placeholder="${pl}" value="${esc(l)}"><span>⇄</span><input class="be-rr" maxlength="200" placeholder="${pr}" value="${esc(r)}"><button type="button" class="icon-btn" data-row-del aria-label="Хасах">${ico("x", 14)}</button></div>`;
 function qimgHTML(kind, url, spot) {
   if (!url) return `<button type="button" class="btn btn-glass btn-sm" data-qimg>${ico("image", 15)}${kind === "image" ? "Зураг оруулах (заавал)" : "Асуултад зураг нэмэх"}</button><div class="progress" hidden><i></i></div>`;
   const r = spot?.r || 8;
@@ -1078,13 +1104,14 @@ function beBlockHTML(b) {
       <input class="be-q" maxlength="1000" placeholder="Асуултаа бичнэ үү" value="${esc(q.question || "")}">
       <div class="be-qimg" data-url="${esc(stripQ(q.image || ""))}" data-preview="${esc(q.image || "")}" data-x="${q.spot?.x ?? ""}" data-y="${q.spot?.y ?? ""}">${qimgHTML(kind, q.image, q.spot)}</div>
       <div class="be-qbody">${quizBodyHTML(kind, b.id, q)}</div>
-      <input class="be-ex" maxlength="1000" placeholder="Тайлбар (заавал биш) — хариулсны дараа харагдана" value="${esc(q.explain || "")}">`;
+      <input class="be-ex" maxlength="1000" placeholder="Тайлбар (заавал биш) — хариулсны дараа харагдана" value="${esc(q.explain || "")}">
+      <input class="be-hints" maxlength="920" placeholder="💡 Сэжүүр (заавал биш) — буруу хариулахад зөв хариуг хэлэхгүй, сэжүүр өгч дахин оролдуулна. Хэд хэдэн бол | тэмдгээр тусгаарлана (3 хүртэл)" value="${esc((q.hints || []).join(" | "))}">`;
   } else body = `<div class="be-media" data-url="${esc(stripQ(b.url || ""))}" data-name="${esc(b.name || "")}" data-size="${b.size || 0}">${b.url ? beMediaPreview(b) : beDropHTML(b.type)}</div>
       <input class="be-cap" maxlength="500" placeholder="Тайлбар (заавал биш)" value="${esc(b.text || "")}" ${b.url ? "" : "hidden"}>
-      ${b.type === "file" ? `<label class="check small be-dl"><input type="checkbox" ${b.download ? "checked" : ""}> Суралцагч татаж авахыг зөвшөөрөх (анхдагч: зөвхөн үзнэ, PDF нь 3D номоор нээгдэнэ)</label>` : ""}`;
+      ${b.type === "file" ? `<label class="check small be-dl"><input type="checkbox" ${b.download ? "checked" : ""}> Суралцагч татаж авахыг зөвшөөрөх (анхдагч: зөвхөн үзнэ, PDF нь 3D номоор нээгдэнэ)</label>` : ""}${b.type === "video" ? cuesHTML(b) : ""}`;
   return `<div class="be-block" data-id="${esc(b.id)}" data-type="${b.type}">
     <div class="be-side"><button type="button" class="ol-handle" data-be-drag title="Чирж зөөх" aria-label="${label} хэсгийг зөөх (↑↓ товч)">${ico("grip", 18)}</button></div>
-    <div class="be-main"><span class="be-tag">${ico(icn, 14)}${label}</span>${body}</div>
+    <div class="be-main"><span class="be-tag">${ico(icn, 14)}${label}</span>${body}${condHTML(b)}</div>
     <div class="be-acts"><button type="button" class="icon-btn" data-be-del title="Устгах" aria-label="Устгах">${ico("x", 16)}</button>
       <button type="button" class="icon-btn" data-be-up title="Дээш зөөх" aria-label="Дээш зөөх">${ico("up", 16)}</button><button type="button" class="icon-btn" data-be-down title="Доош зөөх" aria-label="Доош зөөх">${ico("down", 16)}</button></div></div>`;
 }
@@ -1283,10 +1310,42 @@ function mountBlockEditor(f, blocks) {
     mr.start();
   };
 
+  // Харуулах нөхцөлийн сонголт: энэ хэсгээс ӨМНӨХ асуултууд (асуултын хэсэг, видеон доторх асуулт).
+  const condFill = (el) => {
+    const sel = $(".be-if", el); if (!sel) return;
+    const cur = sel.dataset.v || "", opts = [];
+    for (const b of $$(":scope > .be-block", list)) {
+      if (b === el) break;
+      if (b.dataset.type === "quiz") opts.push([b.dataset.id, "❓ " + ($(".be-q", b)?.value.trim().slice(0, 50) || "Асуулт")]);
+      $$(".be-cue", b).forEach((c) => opts.push([c.dataset.id, "🎬 " + ($(".be-cue-q", c)?.value.trim().slice(0, 50) || "Видеоны асуулт")]));
+    }
+    sel.innerHTML = `<option value="">Үргэлж харагдана</option>` + opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+    sel.value = opts.some(([v]) => v === cur) ? cur : "";
+    $(".be-if-when", el).hidden = !sel.value;
+  };
+  ["pointerdown", "focusin"].forEach((n) => box.addEventListener(n, (e) => { if (e.target.classList?.contains("be-if")) condFill(e.target.closest(".be-block")); }));
+  box.addEventListener("change", (e) => { if (e.target.classList?.contains("be-if")) { e.target.dataset.v = e.target.value; $(".be-if-when", e.target.closest(".be-block")).hidden = !e.target.value; } });
+  // Хадгалахад: хэсэг бүрт нөхцөл (show_if), видеонд доторх асуултууд (cues).
+  const beExtras = (el, o) => {
+    if (!o) return o;
+    condFill(el);
+    const sel = $(".be-if", el); if (sel?.value) o.show_if = { block: sel.value, when: $(".be-if-when", el).value };
+    if (o.type === "video") o.cues = $$(".be-cue", el).map((c) => {
+      const at = cueSec($(".be-cue-at", c).value);
+      if (c.dataset.raw) { try { return { id: c.dataset.id, at, quiz: JSON.parse(c.dataset.raw) }; } catch { return null; } }
+      const rows = $$(".be-cue-opts .be-opt", c).map((r) => ({ t: $(".be-cue-o", r).value.trim(), ok: $("input[type=radio]", r).checked })).filter((r) => r.t);
+      const question = $(".be-cue-q", c).value.trim(); if (!question && !rows.length) return null;
+      return { id: c.dataset.id, at, quiz: { kind: "single", question, options: rows.map((r) => r.t), correct: [Math.max(0, rows.findIndex((r) => r.ok))], explain: $(".be-cue-ex", c).value.trim() } };
+    }).filter(Boolean);
+    return o;
+  };
   // Асуултын одоогийн утгууд (төрлөөс хамаарна).
   const quizOf = (el) => {
     const kind = $(".be-qkind", el).value, qi = $(".be-qimg", el);
     const q = { kind, question: $(".be-q", el).value.trim(), points: +$(".be-points", el).value || 1, explain: $(".be-ex", el).value, image: qi.dataset.url || "" };
+    const hints = ($(".be-hints", el)?.value || "").split("|").map((h) => h.trim()).filter(Boolean).slice(0, 3); if (hints.length) q.hints = hints;
+    if (kind === "order") q.options = $$(".be-ans", el).map((i) => i.value);
+    if (kind === "group") { const R = $$(".be-rr", el).map((i) => i.value.trim()), cats = []; q.options = $$(".be-l", el).map((i) => i.value); q.correct = R.map((r) => { let k = cats.findIndex((c) => c.toLowerCase() === r.toLowerCase()); if (k < 0) { cats.push(r); k = cats.length - 1; } return k; }); q.left = cats; }
     if (kind === "single" || kind === "multi") { const opts = $$(".be-opts .be-opt", el); q.options = opts.map((o) => $(".be-opt-t", o).value); q.correct = opts.map((o, i) => ($("input", o).checked ? i : -1)).filter((i) => i >= 0); q.multi = kind === "multi"; }
     if (kind === "text") q.answers = $$(".be-ans", el).map((i) => i.value);
     if (kind === "match") { q.left = $$(".be-l", el).map((i) => i.value); q.right = $$(".be-rr", el).map((i) => i.value); }
@@ -1741,6 +1800,8 @@ function mountBlockEditor(f, blocks) {
       if (!/^https?:\/\/\S+$/.test(v)) return toast("Холбоос https://-ээр эхлэх ёстой", true);
       setMedia(el, { path: v, url: v, original_name: v.split("/").pop()?.split("?")[0] || N[ty] || "Холбоос" }); return;
     }
+    if (t.closest("[data-cue-add]")) { const cs = $(".be-cue-list", el); if (cs.children.length >= 10) return toast("Нэг видеонд 10 хүртэл асуулт"); cs.insertAdjacentHTML("beforeend", cueHTML({ id: beId(), at: 0, quiz: { options: ["", ""], correct: [0] } })); $(".be-cue-at", cs.lastElementChild).select(); return; }
+    if (t.closest("[data-cue-del]")) { t.closest(".be-cue").remove(); return; }
     if (t.closest("[data-opt-add]")) { const opts = $(".be-opts", el); if (opts.children.length >= 8) return toast("Дээд тал нь 8 хариулт"); opts.insertAdjacentHTML("beforeend", beOptHTML(el.dataset.id, $(".be-qkind", el).value === "multi", "", false)); opts.lastElementChild.querySelector(".be-opt-t").focus(); return; }
     if (t.closest("[data-opt-del]")) { const opts = $(".be-opts", el); if (opts.children.length <= 2) return toast("Дор хаяж 2 хариулт"); t.closest(".be-opt").remove(); }
     if (t.closest("[data-ans-add]")) { const a = $(".be-answers", el); if (a.children.length >= 10) return toast("Дээд тал нь 10"); a.insertAdjacentHTML("beforeend", `<div class="be-opt"><span class="be-ok">✓</span><input class="be-ans" maxlength="200" placeholder="Зөвд тооцох хариулт"><button type="button" class="icon-btn" data-row-del aria-label="Хасах">${ico("x", 14)}</button></div>`); a.lastElementChild.querySelector("input").focus(); return; }
@@ -1793,7 +1854,7 @@ function mountBlockEditor(f, blocks) {
       setTab(tb.closest(".rt-top"), nx.dataset.rtTab, true); nx.focus(); return;
     }
     if (e.target.closest("[contenteditable]") && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); exec("link", e.target.closest("[contenteditable]")); }
-    if (e.target.closest(".be-h, .be-q, .be-opt-t, .be-cap, .be-ex") && e.key === "Enter") e.preventDefault(); // маягт илгээгдэхгүй
+    if (e.target.closest(".be-h, .be-q, .be-opt-t, .be-cap, .be-ex, .be-hints, .be-cue input") && e.key === "Enter") e.preventDefault(); // маягт илгээгдэхгүй
     const rt = e.target.closest?.(".be-rt");
     if (rt && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "=" || e.code === "Equal")) { e.preventDefault(); eqOpen(rt, { key: true }); return; } // Alt+= — томьёо (Word шиг)
     if (rt && (e.key === "Delete" || e.key === "Backspace") && $("img.rt-sel", rt)) { e.preventDefault(); $("img.rt-sel", rt).remove(); syncBar(rt); return; }
@@ -1863,11 +1924,12 @@ function mountBlockEditor(f, blocks) {
     for (const file of fl) { const el = add(typeOfFile(file), after); upload(el, file); after = el; }
   });
 
+  $$(":scope > .be-block", list).forEach(condFill);
   mathInit(box); // хадгалсан томьёонууд → атом (hydrateBooks нь .be-rt доторхыг хөндөөгүй)
   f._be = {
     collect() {
       if (eq) eqCommit(); // «Оруулах» дараагүй бичсэн томьёо алдагдахгүй
-      return $$(":scope > .be-block", list).map((el) => {
+      return $$(":scope > .be-block", list).map((el) => beExtras(el, ((el) => {
         const id = el.dataset.id, type = el.dataset.type;
         if (type === "text") { const rt = $(".be-rt", el), html = rtHTML(rt), text = rtText(rt); return text || /<(img|table|hr)\b|class="rt-math/i.test(html) ? { id, type, html, text } : null; }
         if (type === "heading") { const text = $(".be-h", el).value.trim(); return text ? { id, type, text } : null; }
@@ -1881,7 +1943,7 @@ function mountBlockEditor(f, blocks) {
         }
         const m = $(".be-media", el); if (!m.dataset.url) return null;
         return { id, type, url: m.dataset.url, name: m.dataset.name, size: +m.dataset.size || 0, text: $(".be-cap", el).value.trim(), download: !!$(".be-dl input", el)?.checked };
-      }).filter(Boolean);
+      })(el))).filter(Boolean);
     },
     uploading: () => $$(".be-drop .progress:not([hidden])", box).length > 0 || !!$("img[data-up]", box),
   };
