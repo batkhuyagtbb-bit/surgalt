@@ -1468,7 +1468,17 @@ html.lbx-open{overflow:hidden}
 .be-img{max-width:100%;max-height:320px;border-radius:10px;display:block}
 .be-media-tools{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:6px}
 /* «Нэмэх» цэс: Word-ийн ribbon шиг табтай (текст засварлагчийн .rt-tab/.rt-grp/.rt-big загвартай), цонхны доод хэсэгт наалттай */
-.be-add{position:sticky;bottom:calc(var(--pe-foot-h,0px) + 10px);z-index:8;display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.97);backdrop-filter:blur(8px);box-shadow:0 12px 30px -12px rgba(15,23,42,.38);overflow:hidden}
+.be-add{position:sticky;top:calc(var(--be-top,60px) + 6px);z-index:8;display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.97);backdrop-filter:blur(8px);box-shadow:0 6px 16px -12px rgba(15,23,42,.3);overflow:hidden}
+/* Оффис маягийн энгийн засварлагч: нэг мөр цэс дээр тогтмол, текстийн хэрэгсэл зөвхөн идэвхтэй хэсэгт, тохиргоо нэг дор */
+.ba-ribbon .rt-pane{min-height:0;padding:4px 2px}.ba-ribbon .rt-gcap{display:none}.ba-ribbon .rt-grp{padding:0 6px}
+.ba-ribbon .rt-big{flex-direction:row;height:34px;min-width:0;gap:6px;padding:0 9px;font-size:.8rem}.ba-ribbon .rt-big>svg{width:18px;height:18px}
+.ba-ribbon .ba-grp-tip{flex:1 1 0;min-width:240px}.ba-ribbon .ba-tip{max-width:none}
+.be-list .be-block:not(.be-tools) .rt-top{display:none}
+.be-list .rt-top{top:calc(var(--be-top,60px) + 6px + var(--ba-h,0px))}
+.pe-head,.pe-page{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.pe-head .pe-title{font-size:1.2rem}.pe-head-row{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}.pe-head-row .pe-kind{margin:0}.pe-head-row .pe-section{flex:1 1 280px;min-width:0;margin:0;padding:0;border:0;background:none}
+.pe-page>h4{margin:0;font-size:.98rem}.pe-page{gap:8px}
+.pe-v2 .pe-more-body{padding:0 16px 14px}.pe-set{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}.pe-set[hidden]{display:none}.pe-more-body>.pe-set:first-child{margin-top:0}
 .ba-at{flex:none;display:inline-flex;align-items:center;gap:5px;align-self:center;margin:0 0 3px auto;padding:3px 9px;border-radius:999px;background:var(--surface);color:var(--muted);font-size:.76rem;font-weight:600;white-space:nowrap}
 .ba-at:has(.be-at-x){padding-right:4px}
 .ba-at>svg{color:var(--brand)}

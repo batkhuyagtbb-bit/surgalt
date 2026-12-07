@@ -1210,13 +1210,15 @@ function mountBlockEditor(f, blocks) {
   const rb = f.querySelector?.(".gr-rubric");
   if (rb) { let init = null; try { init = JSON.parse(rb.dataset.rubric || "null"); } catch {} f._rb = mountRubricEditor(rb, init); }
   const box = $(".be", f);
-  box.innerHTML = `<div class="be-list">${blocks.map(beBlockHTML).join("")}</div>
-    ${baRibbonHTML()}
+  box.innerHTML = `${baRibbonHTML()}
+    <div class="be-list">${blocks.map(beBlockHTML).join("")}</div>
     <input type="file" class="be-xlsx" accept=".xlsx,.csv" hidden><input type="file" class="be-file" hidden><input type="file" class="be-rtimg" accept="image/*" multiple hidden>`;
   const list = $(".be-list", box), fileIn = $(".be-file", box), rib = $(".ba-ribbon", box);
   // «Хадгалах» мөр доод талд наалттай бол «Нэмэх» цэс түүний дээр байрлана.
   const foot = f.querySelector?.(".pe-foot");
   if (foot && window.ResizeObserver) new ResizeObserver(() => box.style.setProperty("--pe-foot-h", getComputedStyle(foot).position === "sticky" ? foot.offsetHeight + 6 + "px" : "0px")).observe(foot);
+  if (window.ResizeObserver) new ResizeObserver(() => box.style.setProperty("--ba-h", rib.offsetHeight + 6 + "px")).observe(rib);
+  f.addEventListener?.("invalid", (e) => { const d = e.target.closest?.("details"); if (d && !d.open) d.open = true; }, true);
   hydrateBooks(list); // хадгалсан PDF/Word/PowerPoint хэсгүүдийг суралцагчийн харагчаар нээнэ
   let target = null;
   // Шинэ хэсэг идэвхтэй (сүүлд дарсан) хэсгийн доор нэмэгдэнэ; идэвхтэй хэсэггүй бол төгсгөлд.
@@ -1230,7 +1232,8 @@ function mountBlockEditor(f, blocks) {
       + (n ? `<button type="button" class="be-at-x" data-at-end title="Төгсгөлд нэмэх" aria-label="Төгсгөлд нэмэх">${ico("x", 11)}</button>` : "");
     $$(".rt-big[data-at-end]", rib).forEach((b) => { b.disabled = !n; });
   };
-  const setCur = (el) => { cur?.classList.remove("be-cur"); cur = el && list.contains(el) ? el : null; cur?.classList.add("be-cur"); showAt(); };
+  const setCur = (el) => { cur?.classList.remove("be-cur"); cur = el && list.contains(el) ? el : null; cur?.classList.add("be-cur"); showAt();
+    setTimeout(() => { $$(".be-tools", list).forEach((x) => { if (x !== cur) x.classList.remove("be-tools"); }); cur?.classList.add("be-tools"); }, 0); };
   showAt();
   // «Нэмэх» цэсний таб ба хураах (˅): хураасан бол зөвхөн табууд үлдэнэ, таб дарвал дахин дэлгэгдэнэ.
   const baMin = (on) => {
@@ -2016,19 +2019,21 @@ async function courseEditor(id) {
     exam: { title: "Шалгалтын нэр", content: "Шалгалтын асуултууд", hint: "«Асуулт» товчоор асуултуудаа нэмж, шаардлагатай бол тайлбар текст оруулна. Суралцагчид бүх асуулт нэг дор харагдах бөгөөд өөр цонх руу шилжих эсвэл хуулах үед шалгалт шууд хаагдана." },
     assignment: { title: "Даалгаврын нэр", content: "Даалгаврын нөхцөл", hint: "Суралцагч юу хийж, ажлаа хэрхэн илгээхийг энд тодорхой бичнэ үү. Суралцагч хариугаа текст болон холбоосоор илгээж, та оноо, эргэх холбоо өгнө." },
   };
-  const step = (n, title, body, cls = "", hidden = false) => `<section class="pe-step ${cls}" ${hidden ? "hidden" : ""}><span class="pe-num" aria-hidden="true">${n}</span><div class="pe-step-body"><h4>${title}</h4>${body}</div></section>`;
+  const step = (n, title, body, cls = "", hidden = false) => `<section class="pe-set ${cls}" ${hidden ? "hidden" : ""}><h4>${title}</h4>${body}</section>`;
   // Хичээл оруулах маягт: 1 Төрөл → 2 Нэр, бүлэг → 3 Агуулга → 4 Тохиргоо (төрлөөс хамаарна) → Нэмэлт → Нийтлэх.
   const editorHTML = (l, preset, kind) => { kind = kind || kindOf(l); const T = KIND_TXT[kind]; return `<form class="form post-editor pe-v2" ${l ? `data-edit="${esc(l.id)}"` : `id="composerForm"`} data-kind="${kind}">
-      ${step(1, "Төрөл", `<div class="seg pe-kind" role="radiogroup" aria-label="Төрөл">
+      <section class="pe-head"><input name="title" required maxlength="200" class="pe-title" placeholder="${T.title}" value="${esc(l?.title || "")}">
+        <div class="pe-head-row"><div class="seg pe-kind" role="radiogroup" aria-label="Төрөл">
         <label><input type="radio" name="kind" value="lesson" ${kind === "lesson" ? "checked" : ""}><span>${ico("doc", 15)}Хичээл</span></label>
         <label><input type="radio" name="kind" value="exam" ${kind === "exam" ? "checked" : ""}><span>${ico("exam", 15)}Шалгалт</span></label>
         <label><input type="radio" name="kind" value="assignment" ${kind === "assignment" ? "checked" : ""}><span>${ico("clip", 15)}Даалгавар</span></label></div>
+        ${sectionPicker(l ? l.section || "" : preset || "")}</div>
         <p class="pe-kind-hint muted small" data-k="lesson" ${kind === "lesson" ? "" : "hidden"}>Ердийн хичээл: үзэж, асуултад хариулж, дуусгана.</p>
         <p class="pe-kind-hint muted small" data-k="exam" ${kind === "exam" ? "" : "hidden"}>Хугацаатай, хамгаалалттай шалгалт. Тэнцэх эсэхийг оноогоор шийднэ.</p>
-        <p class="pe-kind-hint muted small" data-k="assignment" ${kind === "assignment" ? "" : "hidden"}>Суралцагч хариу илгээж, та дүгнэнэ.</p>`)}
-      ${step(2, "Нэр ба бүлэг", `<input name="title" required maxlength="200" class="pe-title" placeholder="${T.title}" value="${esc(l?.title || "")}">
-        ${sectionPicker(l ? l.section || "" : preset || "")}`)}
-      ${step(3, `<span data-content-title>${T.content}</span>`, `<p class="muted small pe-content-hint" data-content-hint>${T.hint}</p><div class="be" data-be></div>`)}
+        <p class="pe-kind-hint muted small" data-k="assignment" ${kind === "assignment" ? "" : "hidden"}>Суралцагч хариу илгээж, та дүгнэнэ.</p></section>
+      <section class="pe-page"><h4><span data-content-title>${T.content}</span></h4><p class="muted small pe-content-hint" data-content-hint>${T.hint}</p><div class="be" data-be></div></section>
+      <details class="pe-step pe-more" ${kind !== "lesson" || l?.active_min || l?.format || l?.mode || c.drip ? "open" : ""}><summary><span class="pe-num" aria-hidden="true">${ico("gear", 14)}</span><span class="pe-step-body"><h4>Тохиргоо <small class="muted">шалгалт, даалгаврын тохиргоо, хэлбэр, идэвхтэй хугацаа${c.drip ? ", хэзээ нээгдэх" : ""}</small></h4></span></summary>
+        <div class="pe-more-body">
       ${step(4, "Шалгалтын тохиргоо", `<div class="pe-grid pe-grid-3">
           <label>Хугацаа (минут)<input name="ex_time" type="number" min="0" max="600" value="${l?.exam?.time_min ?? 30}"><small>0 бол хязгааргүй</small></label>
           <label>Оролдлого<input name="ex_attempts" type="number" min="0" max="100" value="${l?.exam?.attempts ?? 1}"><small>0 бол хязгааргүй</small></label>
@@ -2049,14 +2054,12 @@ async function courseEditor(id) {
           <label>Бие биенээ үнэлэх<select name="asg_peer"><option value="0">Үгүй</option>${[1, 2, 3].map((n) => `<option value="${n}" ${l?.assignment?.peer_n === n ? "selected" : ""}>${n} найзынхаа хариуг</option>`).join("")}</select><small class="muted">хариугаа илгээсэн суралцагч бусдын хариуг нэргүй үнэлнэ; эцсийн дүнг та тавина</small></label>
           <label class="pe-check" style="align-self:end"><input type="checkbox" name="asg_resubmit" ${l?.assignment?.resubmit ? "checked" : ""}><span>Дахин илгээхийг зөвшөөрөх</span><small class="muted">сонгоогүй бол хариуг нэг л удаа илгээнэ</small></label></div>
         <p class="muted small" style="margin:8px 0 0">Хариу: суралцагч текстээ <b>өөрөө бичнэ</b> (хуулж буулгах боломжгүй), таб/цонх солисон тоо нь танд харагдана; бүтээлч ажлаа (Canva, Google Docs/Slides, видео, GitHub, Figma…) холбоосоор илгээнэ. Файл хавсаргах боломжгүй.</p>`, "pe-asg", kind !== "assignment")}
-      <details class="pe-step pe-more" ${l?.active_min || l?.format || l?.mode || c.drip ? "open" : ""}><summary><span class="pe-num" aria-hidden="true">${ico("gear", 14)}</span><span class="pe-step-body"><h4>Нэмэлт тохиргоо <small class="muted">хэлбэр, идэвхтэй хугацаа${c.drip ? ", хэзээ нээгдэх" : ""}</small></h4></span></summary>
-        <div class="pe-more-body">
-          <div class="pe-grid pe-grid-3">
+          <section class="pe-set"><h4>Ерөнхий</h4><div class="pe-grid pe-grid-3">
             <label>Сургалтын хэлбэр<select name="format">${FORMATS.map(([v, t]) => `<option value="${v}" ${(l?.format || "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
             <label>Заах аргын төрөл<select name="mode_kind">${MODES.map(([v, t]) => `<option value="${v}" ${(l?.mode || "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
             <label>Идэвхтэй суралцах хугацаа (мин)<input name="active_min" type="number" min="0" max="600" value="${l?.active_min || 0}"><small>0 бол шаардахгүй. Тавьсан бол суралцагч энэ хугацаанд идэвхтэй судалсны дараа «Дууслаа» дарна.</small></label></div>
           <label class="check" style="margin-top:10px"><input type="checkbox" name="discussion" ${l ? (l.discussion ? "checked" : "") : "checked"}> 💬 Хэлэлцүүлэгтэй — хичээлийн доор суралцагчид лайк дарж, сэтгэгдэл, асуулт бичиж, хоорондоо ярилцана (та ч хариулт бичиж болно)</label>
-          ${c.drip ? unlockHTML(l) : ""}
+          ${c.drip ? unlockHTML(l) : ""}</section>
         </div></details>
       <div class="pe-foot">
         <div class="pe-access"><span class="muted small">Хэн үзэх вэ</span>
@@ -3189,7 +3192,7 @@ async function courseEditor(id) {
     if (e.target.name === "mode") $(".pe-price", f).hidden = f.mode.value === "free";
     if (e.target.name === "kind") {
       const k = f.kind.value, T = KIND_TXT[k]; f.dataset.kind = k;
-      $(".pe-exam", f).hidden = k !== "exam"; $(".pe-asg", f).hidden = k !== "assignment";
+      $(".pe-exam", f).hidden = k !== "exam"; $(".pe-asg", f).hidden = k !== "assignment"; if (k !== "lesson") { const d = $(".pe-more", f); if (d) d.open = true; }
       $$(".pe-kind-hint", f).forEach((p) => (p.hidden = p.dataset.k !== k));
       f.title.placeholder = T.title; $("[data-content-title]", f).textContent = T.content; $("[data-content-hint]", f).textContent = T.hint;
       if (!f.dataset.edit) $(".pe-foot .btn-gold", f).textContent = k === "exam" ? "Шалгалт нийтлэх" : k === "assignment" ? "Даалгавар нийтлэх" : "Хичээл нийтлэх";
