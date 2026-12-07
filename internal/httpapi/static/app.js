@@ -1501,7 +1501,7 @@ async function qrScan() {
   $("#qrModal")?.remove();
   document.body.insertAdjacentHTML("beforeend", `<div class="modal" id="qrModal"><div class="modal-card" style="width:min(460px,100%)"><button class="icon-btn modal-x" data-close aria-label="Хаах">${icon("x", 18)}</button>
     <h3 class="h3">📷 QR уншуулах</h3><p class="muted small">Багшийн профайл эсвэл сургалтын QR кодыг камерт харуулна уу — тэр хуудас руу шууд орно.</p>
-    <div class="qr-cam"><video playsinline muted></video><i class="qr-frame"></i></div><p class="qr-msg muted small" role="status">Камер нээж байна…</p>
+    <div class="qr-cam"><video playsinline muted></video><i class="qrs-frame"></i></div><p class="qr-msg muted small" role="status">Камер нээж байна…</p>
     <label class="btn btn-glass btn-sm">🖼 Зургаас унших<input type="file" accept="image/*" hidden></label></div></div>`);
   const m = $("#qrModal"), v = $("video", m), msg = $(".qr-msg", m); openModal(m);
   let stream = null, done = false, timer = 0, det = null, jsqr = null;
@@ -1513,7 +1513,7 @@ async function qrScan() {
   const read = async (src, w, h) => {
     if (det) { try { const r = await det.detect(src); return r[0]?.rawValue || ""; } catch { return ""; } }
     if (!jsqr || !w || !h) return "";
-    const k = Math.min(1, 720 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    const k = Math.min(1, 1100 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
     cx.drawImage(src, 0, 0, cv.width, cv.height);
     return jsqr(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height)?.data || "";
   };
