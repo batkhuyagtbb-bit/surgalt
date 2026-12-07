@@ -68,6 +68,7 @@ const ICON = {
 Object.assign(ICON, {
   cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8a4.75 4.75 0 0 1-.55 10.5Z"/>',
   board: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20l2-4M17 20l-2-4M12 16v4"/><path d="m7 12 3-3 2 2 4-4"/>',
+  flask: '<path d="M9 3h6"/><path d="M10 3v6.5L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 9.5V3"/><path d="M7.5 15h9"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 16v-4M12 16V8M17 16v-7"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
   pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
@@ -685,7 +686,7 @@ async function loadLibrary() { library = await api("/api/me/files" + (filesCours
 /* ---------- Хичээлийн блок засварлагч: текст, гарчиг, зураг, дуу, видео, файл, асуулт ---------- */
 const BE = {
   text: ["text", "Текст"], heading: ["heading", "Гарчиг"], image: ["image", "Зураг"], audio: ["mic", "Дуу"],
-  video: ["live", "Видео"], file: ["clip", "Файл"], quiz: ["quiz", "Асуулт"], cloud: ["cloud", "Үүлэн үг"], board: ["board", "Цагаан самбар"], embed: ["link", "HTML embed"],
+  video: ["live", "Видео"], file: ["clip", "Файл"], quiz: ["quiz", "Асуулт"], cloud: ["cloud", "Үүлэн үг"], board: ["board", "Цагаан самбар"], lab: ["flask", "Лаборатори"], embed: ["link", "HTML embed"],
 };
 // Төрөл тус бүрийн хэмжээний хязгаар (MB). Зургийг сервер WebP болгож 1000px хүртэл багасгана.
 const BE_LIMIT = { image: 20, audio: 100, video: 2048, file: 200 };
@@ -1089,6 +1090,10 @@ function beBlockHTML(b) {
       <div class="be-embed-bar"><label class="small">Нэг хүн <select class="be-cloud-n" style="width:auto;margin:0 4px">${[1, 2, 3].map((n) => `<option value="${n}" ${(b.max || 1) === n ? "selected" : ""}>${n}</option>`).join("")}</select> үг илгээнэ</label>
       <span class="muted small">Суралцагчдын хариулт үгийн үүл болж харагдана — олон хүний бичсэн үг томоор гарна.</span></div>
       <details class="be-cloud-live"><summary>${ico("eye", 15)}Суралцагчдын хариулт (шууд)</summary><div class="be-cloud-res"></div></details>`;
+  else if (b.type === "lab") body = `<input class="be-lab-t" maxlength="300" placeholder="Даалгавар — жишээ нь: Титрлэлт хийж, хүчлийн концентрацийг тодорхойл" value="${esc(b.text || "")}">
+      <div class="be-embed-bar"><label class="small">Лаборатори <select class="be-lab-id" style="width:auto;max-width:100%;margin:0 4px"><option value="">Бүх лаборатори — суралцагч өөрөө сонгоно</option>${b.name ? `<option value="${esc(b.name)}" selected>${esc(b.name)}</option>` : ""}</select></label>
+      <a class="btn btn-glass btn-sm" href="/lab${b.name ? "#" + esc(b.name) : ""}" target="_blank" rel="noopener" data-lab-try>${ico("flask", 15)}Туршиж үзэх</a></div>
+      <span class="muted small">Суралцагч хичээл дотроос «Лаборатори нээх» дарж 3D лабораторид туршилт хийнэ.</span>`;
   else if (b.type === "board") body = `<input class="be-board-t" maxlength="300" placeholder="Самбарын гарчиг эсвэл даалгавар — жишээ нь: Ургамлын хэсгүүдийг зурж нэрлээрэй" value="${esc(b.text && b.text !== "Цагаан самбар" ? b.text : "")}">
       <div class="be-embed-bar"><label class="small">Анхдагч багийн тоо <select class="be-board-n" style="width:auto;margin:0 4px">${[2, 3, 4, 5, 6, 8, 10, 12].map((n) => `<option value="${n}" ${(b.max || 4) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       <span class="muted small">Хичээлийн үеэр «Самбар нээх» дарж тайлбарлана; суралцагчид хувиараа эсвэл багаар зурж, бичиж, зураг оруулах бөгөөд бүгд танд шууд харагдана.</span></div>
@@ -1181,7 +1186,7 @@ function mountRubricEditor(box, init) {
 
 // «Нэмэх» цэс — Word-ийн ribbon шиг «Оруулах | Асуулт | Байрлал» табтай, бүлэг бүрийн доор нэр; цонхны доод талд наалттай.
 // Хураасан (˅) эсэх нь энэ хөтөчид хадгалагдана; нээхэд үргэлж «Оруулах» таб (Word «Нүүр»-ээр нээгддэг шиг).
-const BA_TABS = [["insert", "Оруулах"], ["quiz", "Асуулт"], ["arrange", "Байрлал"]];
+const BA_TABS = [["home", "Нүүр"], ["insert", "Оруулах"], ["math", "Томьёо"], ["quiz", "Асуулт"], ["arrange", "Байрлал"]];
 const baMinGet = () => { try { return localStorage.getItem("sg_ba_min") === "1"; } catch { return false; } };
 const baMinSet = (on) => { try { localStorage.setItem("sg_ba_min", on ? "1" : ""); } catch {} };
 const baAdd = (t, title) => rtBig(`data-add="${t}"`, BE[t][0], BE[t][1], title);
@@ -1189,9 +1194,11 @@ let baSeq = 0;
 function baRibbonHTML() {
   const id = "ba" + ++baSeq, min = baMinGet(), mt = min ? "Цэсийг дэлгэх" : "Цэсийг хураах";
   const P = {
+    home: `<p class="ba-tip ba-tip-wide">Текст хэсэг дээр дарвал фонт, тод/налуу, жагсаалт, өнгө, зэрэгцүүлэх хэрэгсэл энд гарна.</p>`,
+    math: `<p class="ba-tip ba-tip-wide">Текст хэсэг дээр дарвал томьёоны хэрэгсэл энд гарна.</p>`,
     insert: rtGrp("Текст", [baAdd("text", "Текст хэсэг нэмэх") + baAdd("heading", "Гарчиг нэмэх")])
       + rtGrp("Медиа", [baAdd("image", "Зураг нэмэх") + baAdd("audio", "Дуу, аудио нэмэх") + baAdd("video", "Видео нэмэх (файл эсвэл YouTube холбоос)") + baAdd("file", "Файл нэмэх (PDF, Word, PowerPoint…)")])
-      + rtGrp("Интерактив", [baAdd("quiz", "Асуулт нэмэх") + baAdd("cloud", "Үүлэн үг — суралцагчдын хариулт үгийн үүл болно") + baAdd("board", "Цагаан самбар — зурж, бичиж, багаар ажиллана")])
+      + rtGrp("Интерактив", [baAdd("quiz", "Асуулт нэмэх") + baAdd("cloud", "Үүлэн үг — суралцагчдын хариулт үгийн үүл болно") + baAdd("board", "Цагаан самбар — зурж, бичиж, багаар ажиллана") + baAdd("lab", "Виртуал 3D лаборатори — суралцагч туршилт хийнэ")])
       + rtGrp("Вэб", [baAdd("embed", "HTML embed — холбоос эсвэл HTML код суулгах")]),
     quiz: rtGrp("Асуулт", [baAdd("quiz", "Шинэ асуулт нэмэх")])
       + rtGrp("Excel", [rtBig("data-import", "xls", "Excel-ээс оруулах", "Excel (.xlsx) эсвэл CSV файлаас олон асуулт нэг дор оруулах")
@@ -1201,9 +1208,9 @@ function baRibbonHTML() {
       + rtGrp("Зөвлөгөө", [`<p class="ba-tip">Шинэ хэсэг идэвхтэй хэсгийн доор нэмэгдэнэ. Байрлалыг ↑↓ товчоор эсвэл бариад чирж солино — «Байрлал солих» дарвал бүх хэсэг хураагдана. Компьютерээсээ файл чирж оруулж болно.</p>`], "ba-grp-tip"),
   };
   return `<div class="be-add ba-ribbon${min ? " ba-min" : ""}" role="region" aria-label="Хэсэг нэмэх">
-    <div class="rt-tabbar"><div class="rt-tabs" role="tablist" aria-label="Хэсэг нэмэх цэс">${BA_TABS.map(([k, t], i) => `<button type="button" role="tab" class="rt-tab" id="${id}-t-${k}" aria-controls="${id}-p-${k}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" data-ba-tab="${k}">${t}</button>`).join("")}</div>
+    <div class="rt-tabbar"><div class="rt-tabs" role="tablist" aria-label="Хэсэг нэмэх цэс">${BA_TABS.map(([k, t], i) => `<button type="button" role="tab" class="rt-tab" id="${id}-t-${k}" aria-controls="${id}-p-${k}" aria-selected="${k === "insert"}" tabindex="${k === "insert" ? 0 : -1}" data-ba-tab="${k}">${t}</button>`).join("")}</div>
       <span class="ba-at"></span><button type="button" class="ba-min-btn" data-ba-min aria-expanded="${!min}" title="${mt}" aria-label="${mt}">${ico(min ? "up" : "down", 16)}</button></div>
-    ${BA_TABS.map(([k], i) => `<div class="rt-pane" role="tabpanel" id="${id}-p-${k}" aria-labelledby="${id}-t-${k}" data-ba-pane="${k}"${i ? " hidden" : ""}>${P[k]}</div>`).join("")}</div>`;
+    <div class="ba-body">${BA_TABS.map(([k]) => `<div class="rt-pane" role="tabpanel" id="${id}-p-${k}" aria-labelledby="${id}-t-${k}" data-ba-pane="${k}"${k === "insert" ? "" : " hidden"}>${P[k]}</div>`).join("")}<div class="ba-dock" hidden></div></div></div>`;
 }
 
 function mountBlockEditor(f, blocks) {
@@ -1220,6 +1227,17 @@ function mountBlockEditor(f, blocks) {
   if (window.ResizeObserver) new ResizeObserver(() => box.style.setProperty("--ba-h", rib.offsetHeight + 6 + "px")).observe(rib);
   f.addEventListener?.("invalid", (e) => { const d = e.target.closest?.("details"); if (d && !d.open) d.open = true; }, true);
   hydrateBooks(list); // хадгалсан PDF/Word/PowerPoint хэсгүүдийг суралцагчийн харагчаар нээнэ
+  const labFill = async (el) => {
+    const s = $(".be-lab-id", el); if (!s || s.dataset.ok) return; s.dataset.ok = "1";
+    try {
+      const L = await SG.labLib(), cur = s.value;
+      s.innerHTML = `<option value="">Бүх лаборатори — суралцагч өөрөө сонгоно</option>` + L.catalog.map((c) => `<optgroup label="${esc(c.e + " " + c.n)}">${c.labs.map((x) => `<option value="${esc(x.id)}">${esc(x.n)}</option>`).join("")}</optgroup>`).join("");
+      s.value = cur; if (s.value !== cur) s.value = "";
+    } catch { delete s.dataset.ok; }
+  };
+  $$('.be-block[data-type="lab"]', list).forEach(labFill);
+  box.addEventListener("change", (e) => { if (e.target.classList?.contains("be-lab-id")) { const a = $("[data-lab-try]", e.target.closest(".be-block")); if (a) a.href = "/lab" + (e.target.value ? "#" + e.target.value : ""); } });
+  ["pointerdown", "focusin"].forEach((n) => box.addEventListener(n, (e) => { if (e.target.classList?.contains("be-lab-id")) labFill(e.target.closest(".be-block")); }));
   let target = null;
   // Шинэ хэсэг идэвхтэй (сүүлд дарсан) хэсгийн доор нэмэгдэнэ; идэвхтэй хэсэггүй бол төгсгөлд.
   let cur = null;
@@ -1233,7 +1251,31 @@ function mountBlockEditor(f, blocks) {
     $$(".rt-big[data-at-end]", rib).forEach((b) => { b.disabled = !n; });
   };
   const setCur = (el) => { cur?.classList.remove("be-cur"); cur = el && list.contains(el) ? el : null; cur?.classList.add("be-cur"); showAt();
-    setTimeout(() => { $$(".be-tools", list).forEach((x) => { if (x !== cur) x.classList.remove("be-tools"); }); cur?.classList.add("be-tools"); }, 0); };
+    setTimeout(dock, 0); };
+  // Нэг цэс: идэвхтэй текст хэсгийн хэрэгсэл (.rt-top) дээд цэсний «Нүүр / Оруулах / Томьёо» таб дотор байрлана;
+  // өөр хэсэг идэвхжихэд буцаж (нуугдмал) байрандаа очно. top._rt / rt._top — хоёр тийш заалт.
+  const dockSlot = $(".ba-dock", rib);
+  let uniK = "insert", noAuto = false;
+  const uni = (k) => {
+    if (k) uniK = k;
+    const top = $(".rt-top", dockSlot), txt = uniK === "home" || uniK === "math", show = !!top && (txt || uniK === "insert");
+    $$("[data-ba-tab]", rib).forEach((b) => { const on = b.dataset.baTab === uniK; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
+    $$("[data-ba-pane]", rib).forEach((p) => { p.hidden = p.dataset.baPane !== uniK || (!!top && txt); });
+    dockSlot.hidden = !show;
+    if (show) setTab(top, uniK, false);
+    if (k && rib.classList.contains("ba-min")) baMin(false);
+  };
+  const dock = () => {
+    const rt = cur && $(".be-rt", cur), want = rt ? rt._top || rt.previousElementSibling : null, have = $(".rt-top", dockSlot);
+    if (have && have === want) return;
+    if (have) { closePops(); const h = have._rt; if (h && list.contains(h)) h.before(have); else have.remove(); }
+    if (want?.classList.contains("rt-top")) {
+      rt._top = want; want._rt = rt; dockSlot.append(want);
+      if (!noAuto && uniK !== "home" && uniK !== "math") uniK = "home"; // текст дээр дарахад «Нүүр» (Word шиг)
+    } else if (uniK === "home" || uniK === "math") uniK = "insert";
+    uni();
+  };
+  if (window.MutationObserver) new MutationObserver(() => { const t = $(".rt-top", dockSlot); if ((t && !list.contains(t._rt)) || (cur && !list.contains(cur))) setCur(cur && list.contains(cur) ? cur : null); }).observe(list, { childList: true });
   showAt();
   // «Нэмэх» цэсний таб ба хураах (˅): хураасан бол зөвхөн табууд үлдэнэ, таб дарвал дахин дэлгэгдэнэ.
   const baMin = (on) => {
@@ -1242,9 +1284,7 @@ function mountBlockEditor(f, blocks) {
     m.setAttribute("aria-expanded", !on); m.title = t; m.setAttribute("aria-label", t); m.innerHTML = ico(on ? "up" : "down", 16);
   };
   const baTab = (k) => {
-    $$("[data-ba-tab]", rib).forEach((b) => { const on = b.dataset.baTab === k; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
-    $$("[data-ba-pane]", rib).forEach((p) => { p.hidden = p.dataset.baPane !== k; });
-    if (rib.classList.contains("ba-min")) baMin(false);
+    uni(k);
   };
   const flash = (el) => { el.classList.remove("be-flash"); void el.offsetWidth; el.classList.add("be-flash"); setTimeout(() => el.classList.remove("be-flash"), 1300); };
   const inView = (el) => { const r = el.getBoundingClientRect(); if (r.top < 80 || r.top > innerHeight - 160) el.scrollIntoView({ block: "center", behavior: "smooth" }); };
@@ -1253,6 +1293,8 @@ function mountBlockEditor(f, blocks) {
     const b = { id: beId(), type, ...data }; const tmp = document.createElement("div"); tmp.innerHTML = beBlockHTML(b);
     const el = tmp.firstElementChild; after && list.contains(after) ? after.after(el) : list.append(el);
     mathInit(el); // хуваасан текстийн томьёо, «Томьёо» таб
+    if (type === "lab") labFill(el);
+    noAuto = true; setTimeout(() => { noAuto = false; }, 60);
     (el.querySelector(".be-rt, .be-h, .be-q") || el).focus?.({ preventScroll: true });
     setCur(el); flash(el); requestAnimationFrame(() => inView(el));
     return el;
@@ -1267,7 +1309,7 @@ function mountBlockEditor(f, blocks) {
   // Байрлал солих: бүх хэсэг нэг мөр болж хураагдана (урт текст, асуулттай ч чирэхэд амар).
   const sumOf = (el) => {
     const t = el.dataset.type, v = (s) => $(s, el)?.value || "";
-    const s = t === "text" ? $(".be-rt", el).innerText : t === "heading" ? v(".be-h") : t === "quiz" ? v(".be-q") : t === "cloud" ? v(".be-cloud-q") : t === "board" ? v(".be-board-t") : t === "embed" ? v(".be-embed") : $(".be-media", el)?.dataset.name || "";
+    const s = t === "text" ? $(".be-rt", el).innerText : t === "heading" ? v(".be-h") : t === "quiz" ? v(".be-q") : t === "cloud" ? v(".be-cloud-q") : t === "board" ? v(".be-board-t") : t === "lab" ? v(".be-lab-t") || "Виртуал лаборатори" : t === "embed" ? v(".be-embed") : $(".be-media", el)?.dataset.name || "";
     return s.replace(/\s+/g, " ").trim().slice(0, 140);
   };
   const setCompact = (on) => {
@@ -1386,7 +1428,8 @@ function mountBlockEditor(f, blocks) {
   };
   // ---- Word шиг текст: сүүлийн сонголтыг хадгална (жагсаалтаас сонгох, өнгө дарахад алдагдахгүй) ----
   let rtRange = null, rtTarget = null;
-  const rtOf = (n) => n.closest(".rt-top")?.nextElementSibling;
+  const rtOf = (n) => { const top = n.closest(".rt-top"); return top?._rt || top?.nextElementSibling; };
+  const topOf = (rt) => rt._top || rt.previousElementSibling;
   const onSel = () => {
     if (!box.isConnected) return document.removeEventListener("selectionchange", onSel);
     const g = getSelection(); if (!g.rangeCount) return;
@@ -1403,7 +1446,7 @@ function mountBlockEditor(f, blocks) {
   };
   const rtCell = (rt) => { const n = rtRange?._rt === rt ? rtRange.startContainer : null, el = n && (n.nodeType === 1 ? n : n.parentElement), c = el?.closest("td,th"); return c && rt.contains(c) ? c : null; };
   const syncBar = (rt) => {
-    const top = rt.previousElementSibling; if (!top?.classList.contains("rt-top")) return;
+    const top = topOf(rt); if (!top?.classList.contains("rt-top")) return;
     if (rt.contains(getSelection().anchorNode)) {
       for (const b of $$("[data-cmd]", top)) { const c = b.dataset.cmd; if (/^(bold|italic|underline|superscript|subscript|insertUnorderedList|insertOrderedList|justify\w+)$/.test(c)) { let s = false; try { s = document.queryCommandState(c); } catch {} b.classList.toggle("on", s); } }
       let fb = ""; try { fb = String(document.queryCommandValue("formatBlock") || "").toLowerCase(); } catch {}
@@ -1523,7 +1566,7 @@ function mountBlockEditor(f, blocks) {
   };
   // Таб солих: хэрэглэгч сонговол бүх текст хэсгийн цэс нэг табтай (нэг ribbon шиг) ба хөтөчид хадгалагдана.
   const setTab = (top, k, save) => {
-    const tops = save ? $$(".rt-top", list) : [top];
+    const tops = save ? $$(".rt-top", box) : [top];
     for (const t of tops) {
       $$("[data-rt-tab]", t).forEach((b) => { const on = b.dataset.rtTab === k; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
       $$("[data-rt-pane]", t).forEach((p) => { p.hidden = p.dataset.rtPane !== k; });
@@ -1598,7 +1641,7 @@ function mountBlockEditor(f, blocks) {
     }
     if (eq?.el.isConnected && eq.ta.value.trim() && eq.ta.value !== eq.t0) eqCommit(); // өөр томьёо руу шилжихэд бичсэн нь хадгалагдана (Word шиг)
     eqClose(false);
-    const top = rt.previousElementSibling;
+    const top = topOf(rt);
     let atom = o.atom || null, range = null, tex = "", d = !!o.d;
     if (!atom) {
       const r = rtRange?._rt === rt && rt.contains(rtRange.startContainer) && rt.contains(rtRange.endContainer) ? rtRange : null;
@@ -1710,7 +1753,7 @@ function mountBlockEditor(f, blocks) {
   box.addEventListener("click", (e) => {
     const t = e.target;
     if (!t.closest(".rt-pop, [data-pal], [data-rt-table], [data-rt-spacing], [data-rt-tpl], [data-rt-eqmenu], [data-rt-symall]")) closePops();
-    const tab = t.closest("[data-rt-tab]"); if (tab) { setTab(tab.closest(".rt-top"), tab.dataset.rtTab, true); return; }
+    const tab = t.closest("[data-rt-tab]"); if (tab) { if (tab.closest(".ba-dock")) uni(tab.dataset.rtTab); else setTab(tab.closest(".rt-top"), tab.dataset.rtTab, true); return; }
     // Томьёо: цэсний товчнууд, засах цонх
     const eqm = t.closest("[data-rt-eqmenu]"); if (eqm) { openPop(eqm, eqMenuHTML()); return; }
     const tpl = t.closest("[data-rt-tpl]"); if (tpl) { const p = openPop(tpl, tplHTML(tpl.dataset.rtTpl)); if (p) withK((k) => drawPv(p, k)); return; }
@@ -1730,7 +1773,7 @@ function mountBlockEditor(f, blocks) {
     const tb = t.closest("[data-rt-table]"); if (tb) { openPop(tb, gridHTML()); return; }
     const gc = t.closest("[data-grid]"); if (gc) { const rt = rtOf(gc), [r, c] = gc.dataset.grid.split("x").map(Number); closePops(); insertTable(rt, r, c); return; }
     const ri = t.closest("[data-rt-img]"); if (ri) { rtTarget = rtOf(ri); const fi = $(".be-rtimg", box); fi.value = ""; fi.click(); return; }
-    const rf = t.closest("[data-rt-file]"); if (rf) { const el = rf.closest(".be-block"); pick(add("file", splitText(el))); return; }
+    const rf = t.closest("[data-rt-file]"); if (rf) { const el = rf.closest(".be-block") || rtOf(rf)?.closest(".be-block"); pick(add("file", splitText(el))); return; }
     const op = t.closest("[data-tb]"); if (op) { tableOp(rtOf(op), op.dataset.tb); return; }
     const iw = t.closest("[data-img-w], [data-img-al], [data-img-del]");
     if (iw) {
@@ -1779,7 +1822,7 @@ function mountBlockEditor(f, blocks) {
     res.innerHTML = SG.blocksHTML([sb]); SG.mountClouds(res, lessonBase(f.dataset.edit), true);
   }, true);
   box.addEventListener("click", (e) => {
-    const t = e.target, el = t.closest(".be-block");
+    const t = e.target, el = t.closest(".be-block") || (t.closest(".ba-dock .rt-top") ? rtOf(t)?.closest(".be-block") : null);
     const c = t.closest("[data-cmd]"); if (c && el) return exec(c.dataset.cmd, $(".be-rt", el));
     const bt = t.closest("[data-ba-tab]"); if (bt) { baTab(bt.dataset.baTab); return; }
     if (t.closest("[data-ba-min]")) { baMin(!rib.classList.contains("ba-min")); return; }
@@ -1937,6 +1980,7 @@ function mountBlockEditor(f, blocks) {
         if (type === "text") { const rt = $(".be-rt", el), html = rtHTML(rt), text = rtText(rt); return text || /<(img|table|hr)\b|class="rt-math/i.test(html) ? { id, type, html, text } : null; }
         if (type === "heading") { const text = $(".be-h", el).value.trim(); return text ? { id, type, text } : null; }
         if (type === "embed") { const text = $(".be-embed", el).value.trim(); return text ? { id, type, text, height: +$(".be-embed-h", el).value || 420 } : null; }
+        if (type === "lab") return { id, type, text: $(".be-lab-t", el).value.trim(), name: $(".be-lab-id", el).value };
         if (type === "board") return { id, type, text: $(".be-board-t", el).value.trim() || "Цагаан самбар", max: +$(".be-board-n", el).value || 4 };
         if (type === "cloud") { const text = $(".be-cloud-q", el).value.trim(); return text ? { id, type, text, max: +$(".be-cloud-n", el).value || 1 } : null; }
         if (type === "quiz") {

@@ -1473,8 +1473,22 @@ html.lbx-open{overflow:hidden}
 .ba-ribbon .rt-pane{min-height:0;padding:4px 2px}.ba-ribbon .rt-gcap{display:none}.ba-ribbon .rt-grp{padding:0 6px}
 .ba-ribbon .rt-big{flex-direction:row;height:34px;min-width:0;gap:6px;padding:0 9px;font-size:.8rem}.ba-ribbon .rt-big>svg{width:18px;height:18px}
 .ba-ribbon .ba-grp-tip{flex:1 1 0;min-width:240px}.ba-ribbon .ba-tip{max-width:none}
-.be-list .be-block:not(.be-tools) .rt-top{display:none}
-.be-list .rt-top{top:calc(var(--be-top,60px) + 6px + var(--ba-h,0px))}
+.be-list .rt-top{display:none}
+/* Нэг цэс: идэвхтэй текстийн хэрэгсэл дээд цэсний таб дотор (.ba-dock) */
+.be-add.ba-ribbon{overflow:visible}.ba-ribbon>.rt-tabbar{border-radius:13px 13px 0 0}
+.ba-body{display:flex;flex-wrap:wrap;align-items:stretch;min-width:0}.ba-body>.rt-pane{flex:0 1 auto;min-width:0}
+.ba-dock{flex:1 1 340px;min-width:0}.ba-dock[hidden],.ba-min .ba-dock{display:none}
+.ba-dock .rt-top{position:relative;top:auto;z-index:auto;align-items:stretch;gap:4px}
+.ba-dock .rt-ribbon{display:flex;align-items:stretch;border:0;border-radius:0;box-shadow:none;background:none;overflow:visible}
+.ba-dock .rt-tabbar{align-items:center;padding:0 2px;border:0;background:none}.ba-dock .rt-tabs{display:none}
+.ba-dock .rt-qa{flex-direction:column;margin:0;padding-right:4px}
+.ba-dock .rt-ribbon>.rt-pane{flex:1 1 0;min-width:0;min-height:0}.ba-dock .rt-gcap{display:none}
+.ba-dock .rt-big{flex-direction:row;height:34px;min-width:0;gap:5px;padding:0 8px;font-size:.78rem}.ba-dock .rt-big>svg{width:18px;height:18px}
+.ba-dock .rt-split .rt-big{min-width:0}.ba-dock .rt-tpl{padding:0 6px}.ba-dock .rt-tpl-i{height:28px;min-width:22px}
+.ba-dock .rt-ctx,.ba-dock .rt-eqd{margin:0 6px 6px}
+.ba-tip-wide{padding:10px 12px}
+.rb-lab .rbl-art{display:grid;place-items:center;width:150px;height:110px;border-radius:18px;background:linear-gradient(135deg,#ede9fe,#dbeafe);font-size:3.2rem}
+@media (max-width:640px){.rb-lab .rbl-art{width:100%;height:84px}}
 .pe-head,.pe-page{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .pe-head .pe-title{font-size:1.2rem}.pe-head-row{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}.pe-head-row .pe-kind{margin:0}.pe-head-row .pe-section{flex:1 1 280px;min-width:0;margin:0;padding:0;border:0;background:none}
 .pe-page>h4{margin:0;font-size:.98rem}.pe-page{gap:8px}

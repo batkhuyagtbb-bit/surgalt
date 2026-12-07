@@ -492,7 +492,7 @@ type PeerReview struct {
 }
 
 // BlockTypes — зөвшөөрөгдсөн блокийн төрлүүд.
-var BlockTypes = map[string]bool{"text": true, "heading": true, "image": true, "audio": true, "video": true, "file": true, "quiz": true, "embed": true, "cloud": true, "board": true}
+var BlockTypes = map[string]bool{"text": true, "heading": true, "image": true, "audio": true, "video": true, "file": true, "quiz": true, "embed": true, "cloud": true, "board": true, "lab": true}
 
 // LessonOrder — чирж зөөсний дараах нэг хичээлийн байр: ID ба бүлэг.
 type LessonOrder struct {

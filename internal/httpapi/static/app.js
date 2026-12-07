@@ -18,6 +18,7 @@ const UI_ICONS = {
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
   cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8a4.75 4.75 0 0 1-.55 10.5Z"/>',
   board: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20l2-4M17 20l-2-4M12 16v4"/><path d="m7 12 3-3 2 2 4-4"/>',
+  flask: '<path d="M9 3h6"/><path d="M10 3v6.5L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 9.5V3"/><path d="M7.5 15h9"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.7c2 .7 3.5 2.4 3.5 5.3"/>',
   teacher: '<circle cx="12" cy="7" r="3.5"/><path d="M5 21c0-4 3.1-6.5 7-6.5s7 2.5 7 6.5"/><path d="M15 3.5h5v3"/>',
   play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
@@ -1324,6 +1325,13 @@ function blockHTML(b) {
         <form class="cl-form">${Array.from({ length: n }, (_, i) => `<input class="cl-in" maxlength="30" autocomplete="off" placeholder="${n > 1 ? `${i + 1}-р үг` : "Нэг үгээр бичнэ үү"}" aria-label="Үг ${i + 1}">`).join("")}<button class="btn btn-gold btn-sm" type="submit">Илгээх</button></form>
         <div class="cl-cloud" aria-live="polite"><p class="muted small">Ачаалж байна…</p></div><p class="cl-meta muted small"></p></figure>`;
     }
+    case "lab": { // виртуал 3D лаборатори: «Лаборатори нээх» дарахад three.js + lab.js ачаалагдаж хуудсан дээр нээгдэнэ
+      const id = /^[a-z]{2,12}-\d{1,3}$/.test(b.name || "") ? b.name : "";
+      return `<figure class="rb-board rb-lab"><div class="rbb-art rbl-art" aria-hidden="true">🧪</div>
+        <figcaption class="rbb-body"><span class="rbb-kicker">${icon("flask", 15)}Виртуал 3D лаборатори</span><b class="rbb-title">${esc(b.text || "Лабораторид туршилт хийнэ үү")}</b>
+        <span class="rbb-feats"><i>🔬 3D багаж хэрэгсэл</i><i>⚗️ Туршилт</i><i>📊 Хэмжилт, график</i></span>
+        <a class="btn btn-gold btn-sm" href="/lab${id ? "#" + id : ""}" target="_blank" rel="noopener" data-lab-open="${id}">${icon("expand", 16)}Лаборатори нээх</a></figcaption></figure>`;
+    }
     case "board": { // цагаан самбар: «Самбар нээх» дарахад board.js (Fabric) ачаалагдана (mountBoards)
       const t = b.text || "Цагаан самбар";
       return `<figure class="rb-board" data-bid="${esc(b.id || "")}" data-title="${esc(t)}"><div class="rbb-art" aria-hidden="true">${BOARD_ART}</div>
@@ -1495,6 +1503,25 @@ function mountClouds(root, base, viewOnly = false, dry = false) {
 
 // Видеон доторх асуулт: видео заасан секундэд зогсож, асуултыг тоглуулагч дээр харуулна; хариулсны дараа үргэлжилнэ.
 // Өмнө нь хариулсан асуулт дахин зогсоохгүй. Тоглуулагчийн төрлөөс үл хамаарна (guardVideos-ийн _sgNow, _sgPause).
+// Виртуал лаборатори (lab.js): хичээл дотроос хуудсаа орхилгүй нээнэ (таб солихгүй — анхаарлын бүртгэл, шалгалтад нөлөөлөхгүй).
+// Ачаалж чадахгүй бол холбоос өөрөө /lab хуудсыг шинэ табд нээнэ.
+let labP = null;
+function labLib() {
+  if (window.SGLab) return Promise.resolve(window.SGLab);
+  return labP ||= (async () => {
+    const v = document.querySelector('script[src*="/static/app.js"]')?.src.split("v=")[1] || "";
+    const css = new Promise((res, rej) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/static/lab.css?v=" + v; l.onload = res; l.onerror = rej; document.head.append(l); });
+    await Promise.all([css, window.THREE ? null : loadScript("/static/vendor/three-r128.min.js?v=" + v)]);
+    await loadScript("/static/lab.js?v=" + v);
+    return window.SGLab;
+  })().catch((e) => { labP = null; throw e; });
+}
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest?.("[data-lab-open]"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  try { const L = await labLib(); L.open({ id: a.dataset.labOpen || "" }); }
+  catch { window.open(a.href, "_blank", "noopener"); }
+});
 // QR уншуулах: багшийн профайл, сургалтын QR кодыг камераар (эсвэл зургаас) уншаад тэр хуудас руу шилжинэ.
 // Хөтөч BarcodeDetector-тэй бол түүгээр, үгүй бол өөрийн сервер дээрх jsQR-ээр тайлна. Зөвхөн энэ сайтын холбоосыг нээнэ.
 async function qrScan() {
@@ -7361,7 +7388,7 @@ function mountA11y() {
 // Бүх хуудсанд (зүүн доод буланд); iframe дотор (хичээлд суулгасан хуудас) давхардуулахгүй.
 if (window.self === window.top) mountA11y();
 
-window.SG = { Peer, peerPanel, peerStripHTML, coverPicker, coverHTML, coverKind, embedLink, THREAD_EVENTS, panelIn, mountClouds, mountBoards, openBoard, pay: payWindow, rubricView: rubricViewHTML, icon, embedDoc, ChatThread, pdfLib, BookReader, richHTML, blocksHTML, mountQuizzes, fmtBytes, extOf, $, $$, esc, api, apiList, Auth, toast, money, fmtDate, fmtTime, Live, mediaHTML, book3dHTML, hydrateBooks, hydrateMath, katexLib, KATEX_OPT, Flipbook, openModal, closeModal, msgHTML, linkify, celebrate, reveals, counters, avatarHTML, ringHTML, hueOfName, fmtDay, WEEKDAYS, WEEKDAYS_SHORT };
+window.SG = { Peer, peerPanel, peerStripHTML, coverPicker, coverHTML, coverKind, embedLink, THREAD_EVENTS, panelIn, mountClouds, mountBoards, openBoard, labLib, pay: payWindow, rubricView: rubricViewHTML, icon, embedDoc, ChatThread, pdfLib, BookReader, richHTML, blocksHTML, mountQuizzes, fmtBytes, extOf, $, $$, esc, api, apiList, Auth, toast, money, fmtDate, fmtTime, Live, mediaHTML, book3dHTML, hydrateBooks, hydrateMath, katexLib, KATEX_OPT, Flipbook, openModal, closeModal, msgHTML, linkify, celebrate, reveals, counters, avatarHTML, ringHTML, hueOfName, fmtDay, WEEKDAYS, WEEKDAYS_SHORT };
 // Хөдөлгөөнийг цөөлсөн: хазайлт, соронзон товч, курсор дагасан гэрэл, нээлтийн хөшиг ашиглахгүй.
 splitText(); reveals(); counters(); navScroll(); ripples(); authNav(); chatRail(); hydrateBooks();
 Review.init(); // 🧠 давтах сануулгын цонх (нүүр, сургалт, профайл — нэвтэрсэн хэрэглэгчид)

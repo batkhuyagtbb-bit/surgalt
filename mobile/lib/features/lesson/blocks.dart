@@ -52,6 +52,16 @@ class BlockView extends StatelessWidget {
             ? '<iframe src="${escapeHtml(link.src)}" style="width:100%;height:100%;border:0" allow="autoplay; fullscreen" allowfullscreen></iframe>'
             : b.text;
         return HtmlEmbedView(html: html, height: b.height);
+      case 'lab': // виртуал 3D лаборатори: апп доторх вэб харагчаар /lab хуудсыг нээнэ
+        return Card(
+          child: ListTile(
+            leading: const Icon(Icons.science_outlined),
+            title: const Text('Виртуал 3D лаборатори'),
+            subtitle: Text(b.text.isNotEmpty ? b.text : 'Лабораторид туршилт хийнэ үү', maxLines: 3, overflow: TextOverflow.ellipsis),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => openWeb(context, RegExp(r'^[a-z]{2,12}-\d{1,3}$').hasMatch(b.name) ? '/lab#${b.name}' : '/lab', title: 'Лаборатори'),
+          ),
+        );
       case 'cloud':
       case 'board':
         return WebOnlyCard(

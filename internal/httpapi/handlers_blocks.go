@@ -23,6 +23,7 @@ const (
 )
 
 var blockIDRe = regexp.MustCompile(`^[a-z0-9]{4,16}$`)
+var labIDRe = regexp.MustCompile(`^[a-z]{2,12}-d{1,3}$`) // lab.js-ийн лабораторийн ID: "chem-3"
 
 // ValidBlockID — агуулгын хэсгийн ID зөв эсэх (seed, импорт шалгахад).
 func ValidBlockID(id string) bool { return blockIDRe.MatchString(id) }
@@ -132,6 +133,15 @@ func validateBlocks(bs []store.Block, teacherID string) string {
 			}
 			if b.Max < 1 || b.Max > 3 {
 				return "нэг хүний илгээх үгийн тоо 1-3 байх ёстой"
+			}
+		case "lab": // виртуал 3D лаборатори: даалгавар (Text) + лабораторийн ID (Name; хоосон бол суралцагч каталогоос сонгоно)
+			b.URL, b.Quiz, b.Max = "", nil, 0
+			b.Text, b.Name = strings.TrimSpace(b.Text), strings.TrimSpace(b.Name)
+			if utf8.RuneCountInString(b.Text) > 300 {
+				return "лабораторийн даалгавар 300 тэмдэгтээс хэтрэхгүй байх ёстой"
+			}
+			if b.Name != "" && !labIDRe.MatchString(b.Name) {
+				return "лабораторийн сонголт буруу байна"
 			}
 		case "board": // цагаан самбар: гарчиг/даалгавар (Text) + анхдагч багийн тоо (Max)
 			b.URL, b.Quiz = "", nil
