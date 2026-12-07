@@ -33,7 +33,7 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab-search{display:flex;align-items:center;gap:8px;flex:0 1 360px;min-width:min(300px,100%);height:44px;padding:0 14px;border:1px solid var(--l-line);border-radius:14px;background:var(--l-surface);color:var(--l-muted)}
 .lab-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;color:var(--l-text)}
 .lab-search:focus-within{border-color:var(--l-brand);box-shadow:0 0 0 3px var(--l-brand-soft)}
-.lab-cats{display:flex;gap:6px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:thin}
+.lab-cats{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}
 .lab-cats button{flex:none;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--l-line);border-radius:999px;background:var(--l-surface);font-weight:700;font-size:13px;color:var(--l-text2);white-space:nowrap;transition:.15s}
 .lab-cats button i{font-style:normal;font-size:11px;color:var(--l-muted);background:#f1f5f9;border-radius:99px;padding:1px 7px}
 .lab-cats button[aria-pressed="true"]{background:var(--c,var(--l-brand));border-color:var(--c,var(--l-brand));color:#fff}
