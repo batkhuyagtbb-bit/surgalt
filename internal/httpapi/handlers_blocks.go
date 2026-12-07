@@ -23,7 +23,7 @@ const (
 )
 
 var blockIDRe = regexp.MustCompile(`^[a-z0-9]{4,16}$`)
-var labIDRe = regexp.MustCompile(`^[a-z]{2,12}-d{1,3}$`) // lab.js-ийн лабораторийн ID: "chem-3"
+var labIDRe = regexp.MustCompile(`^[a-z]{2,12}-\d{1,3}$`) // lab.js-ийн лабораторийн ID: "chem-3"
 
 // ValidBlockID — агуулгын хэсгийн ID зөв эсэх (seed, импорт шалгахад).
 func ValidBlockID(id string) bool { return blockIDRe.MatchString(id) }
