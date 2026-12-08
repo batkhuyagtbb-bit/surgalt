@@ -163,7 +163,7 @@ class _HomeBody extends StatelessWidget {
   }
 }
 
-/// 🧪 Хамтын ажиллагааны лаборатори — 12 салбарын виртуал 3D лаборатори (вэбийн /lab хуудсыг WebView-ээр нээнэ).
+/// 🧪 Хамтын ажиллагааны лаборатори — 18 салбарын виртуал 3D лаборатори (вэбийн /lab хуудсыг WebView-ээр нээнэ).
 class _LabCard extends StatelessWidget {
   const _LabCard();
 
@@ -190,7 +190,7 @@ class _LabCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Виртуал 3D лаборатори', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text('Хими, биологи, физик, анагаах, МТ… 150 гаруй туршилт',
+                  Text('Хими, биологи, физик, анагаах, МТ, робот, урлаг… 200 гаруй лаборатори',
                       maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                 ]),
               ),
