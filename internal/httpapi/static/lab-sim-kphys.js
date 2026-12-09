@@ -558,7 +558,7 @@ P.magnet = (X, sub, K) => {
 
 /* ======================= emag — цахилгаан соронзон ======================= */
 P.emag = (X, sub, K) => {
-  const T = X.T, MU0 = 4e-7 * Math.PI, LEN = 0.08, MUE = 40 * (1 + X.rand(-0.04, 0.04)), BS = 0.25, AP = 1.96e-5, WC = 0.0005 * G, NC = 40;
+  const T = X.T, MU0 = 4e-7 * Math.PI, LEN = 0.08, MUE = 80 * (1 + X.rand(-0.04, 0.04)), BS = 0.25, AP = 1.96e-5, WC = 0.0005 * G, NC = 40;
   const CX = 0, CZ = 0.5, YTIP = 4.0, YC0 = 5.05, HCO = 0.8, PUP = 3.68, PDN = 2.3;
   /* ---- 3D ---- */
   const stand = X.stand(8.6); X.add(stand.g, 0.6, 0, -1.3); X.tag(stand.g, "Штатив, хавчаар");
@@ -567,7 +567,7 @@ P.emag = (X, sub, K) => {
   const core = X.add(new T.Group(), CX, YTIP, CZ); core.add(X.cyl(0.07, 0.07, 1.48, "#8b929b", { m: 0.85, r: 0.35, seg: 20 }));
   const head = X.cyl(0.13, 0.13, 0.05, "#8b929b", { m: 0.85, r: 0.35 }); head.position.y = 1.47; core.add(head); X.tag(core, "Зөөлөн төмөр цөм (хадаас ⌀14 мм)");
   const coil = K.curve({ n: 600, rs: 5, r: 0.013, color: "#b87333", metal: true, rough: 0.35 }); coil.mesh.position.set(CX, YC0, CZ); X.g.add(coil.mesh); X.tag(coil.mesh, "Зэс утсан ороомог (паалантай утас ⌀0.5 мм)");
-  const hall = X.add(X.box(0.2, 0.05, 0.16, "#111827"), CX, 5.5, CZ); X.tag(hall, "Холлын мэдрэгч — цөмийн үзүүр дэх B");
+  const hall = X.add(X.box(0.2, 0.05, 0.16, "#111827"), CX, 5.52, CZ); X.tag(hall, "Холлын мэдрэгч — ороомгийн (цөмийн) үзүүр дэх B");
   // өргөгч тавцан + скрепкийн таваг
   X.add(X.rbox(1.9, 0.12, 1.6, 0.04, "#374151", { m: 0.3 }), CX, 0, CZ);
   const col = X.add(X.cyl(0.16, 0.2, 1, "#9ca3af", { m: 0.8, r: 0.3 }), CX, 0.12, CZ);
@@ -584,8 +584,12 @@ P.emag = (X, sub, K) => {
   const amm = K.meter(-2.6, 1.6, 0.25, { label: "Амперметр", w: 2.0, h: 1.25, d: 1.1, tag: "Амперметр (цуваа)" });
   const tes = K.meter(3.7, 0.9, -0.4, { label: "Тесламетр", w: 2.2, tag: "Тесламетр (Холлын мэдрэгчтэй)" });
   K.cable(K.at(psu.g, [0.7, 0.5, 0.85]), K.at(amm.g, [-0.6, 0.3, 0.57]), "#dc2626", { sag: 0.4 });
-  K.cable(K.at(amm.g, [0.6, 0.3, 0.57]), [CX + 0.1, YC0, CZ], "#dc2626", { sag: 1.6 });
-  K.cable([CX - 0.1, YC0 - HCO, CZ], K.at(psu.g, [1.0, 0.5, 0.85]), "#1f2937", { sag: 1.2, dz: 0.8 });
+  // ороомгийн хоёр утас: хавчаарын дагуу штативын саваа руу, саваагаар доош, суурин дээгүүр тавцан руу — өргөгч тавцан, тавагтай огтлолцохгүй
+  { const ja = K.at(amm.g, [0.6, 0.3, 0.57]), jp = K.at(psu.g, [1.0, 0.5, 0.85]), lead = (pts, c) => X.add(X.tube(pts, 0.03, c, { r: 0.45, seg: 90 }));
+    lead([[CX + 0.1, YC0, CZ], [0.2, 5.0, 0.3], [0.1, 4.85, -0.5], [-0.25, 4.5, -1.55], [-0.3, 3.2, -1.72], [-0.3, 0.9, -1.72], [-0.4, 0.3, -1.5], [-0.8, 0.27, -0.75],
+      [-0.98, 0.22, -0.58], [-1.15, 0.05, -0.2], [-1.2, 0.04, 1.0], [-1.25, 0.04, 2.15], [-1.6, 0.1, 2.25], ja], "#dc2626");
+    lead([[CX - 0.1, YC0 - HCO, CZ], [-0.2, 4.2, 0.3], [-0.35, 4.1, -0.5], [-0.62, 3.8, -1.55], [-0.62, 2.6, -1.78], [-0.62, 0.9, -1.78], [-0.7, 0.3, -1.6], [-0.85, 0.27, -1.4],
+      [-0.99, 0.2, -1.3], [-1.2, 0.04, -1.1], [-2.4, 0.04, -0.3], [-3.3, 0.04, 0.35], [-3.62, 0.2, 0.15], jp], "#1f2937"); }
   K.cable(K.at(stand.g, [-1.05, 5.62, -0.55]), K.at(tes.g, [-0.8, 0.35, 0.66]), "#475569", { sag: 2.5, dz: -0.3 });
   // орны шугамын бүдүүвч (гүйдэлтэй үед тодорно)
   const flm = new T.LineBasicMaterial({ color: X.col("#60a5fa"), transparent: true, opacity: 0, depthWrite: false });
@@ -596,25 +600,27 @@ P.emag = (X, sub, K) => {
   /* ---- физик ---- */
   let on = false, py = PDN, ph = null, nAtt = 0, counted = null, data = [], series = null, rdB = 0, drawnN = -1;
   const Rc = () => 0.3 + 0.02 * X.p.N, I = () => (on ? X.p.I : 0);
-  // Цөмтэй: B = B_s·tanh(μ₀·μ_эфф·N·I / (ℓ·B_s)) — бага гүйдэлд шугаман, их үед ханана; цөмгүй: богино соленоидын үзүүрт B ≈ ½·μ₀NI/ℓ
-  const Bof = (N, i, c) => { const b0 = MU0 * N * i / LEN; return c ? BS * Math.tanh(MUE * b0 / BS) : 0.5 * b0; };
+  // Мэдрэгч ороомгийн үзүүрт: цөмгүй B ≈ ½·μ₀NI/ℓ (урт ороомгийн үзүүрт орон дотор талынхын тал);
+  // цөмтэй B = B_s·tanh(μ_эфф·½·μ₀NI / (ℓ·B_s)) — мөн ½ коэффициенттэй, бага гүйдэлд шугаман, их үед ханана ⇒ харьцаа = μ_эфф
+  const Bof = (N, i, c) => { const b0 = 0.5 * MU0 * N * i / LEN; return c ? BS * Math.tanh(MUE * b0 / BS) : b0; };
   const B = () => Bof(X.p.N, I(), X.p.core);
   const cap = () => (X.p.core ? Math.min(NC - 4, Math.floor(0.62 * B() ** 2 * AP / (2 * MU0) / WC)) : 0);
   function drawCoil() { if (drawnN === X.p.N) return; drawnN = X.p.N; const tn = X.p.N / 2; coil.set((t, o) => { const a = TAU * tn * t; o[0] = 0.1 * Math.cos(a); o[1] = -HCO * t; o[2] = 0.1 * Math.sin(a); }, Math.round(tn * 12)); lblN.set(`N = ${X.p.N} ороодос`); }
   function setAtt(n) { n = clamp(n, 0, NC); nAtt = n; clips.forEach((c, i) => (c.att = i < n)); }
   function refresh() {
-    core.visible = !!X.p.core; ledM.emissiveIntensity = on ? 2.2 : 0;
+    core.visible = !!X.p.core; hall.position.y = X.p.core ? 5.52 : 5.37; ledM.emissiveIntensity = on ? 2.2 : 0;
     const i = I(), U = i * Rc(); rdB = B() * 1e3 * (1 + X.noise(0.004)) + X.noise(0.03) * (on ? 1 : 0.3);
-    psu.scr.set((c, W, H) => { if (!on) { txt(c, "OFF", W / 2, H / 2, H * 0.42, "#5b3a2a", "center", 800, MONO); return; }
-      txt(c, U.toFixed(2), W * 0.42, H * 0.55, H * 0.42, "#ff5a4f", "right", 700, MONO); txt(c, "V", W * 0.435, H * 0.62, H * 0.22, "#ff8a7f", "left", 800); txt(c, i.toFixed(2), W * 0.9, H * 0.55, H * 0.42, "#57ff8a", "right", 700, MONO); txt(c, "A", W * 0.915, H * 0.62, H * 0.22, "#9dffbb", "left", 800); txt(c, "CC", W * 0.5, H * 0.14, H * 0.17, "#fbbf24", "center", 800); });
+    psu.scr.set((c, W, H) => { if (!on) { txt(c, "САЛГААТАЙ", W / 2, H / 2, H * 0.34, "#6b4a3a", "center", 800); return; }
+      txt(c, U.toFixed(2), W * 0.42, H * 0.55, H * 0.42, "#ff5a4f", "right", 700, MONO); txt(c, "В", W * 0.435, H * 0.62, H * 0.22, "#ff8a7f", "left", 800); txt(c, i.toFixed(2), W * 0.9, H * 0.55, H * 0.42, "#57ff8a", "right", 700, MONO); txt(c, "А", W * 0.915, H * 0.62, H * 0.22, "#9dffbb", "left", 800); txt(c, "ТОГТМОЛ ГҮЙДЭЛ", W * 0.5, H * 0.14, H * 0.16, "#fbbf24", "center", 800); });
     amm.set(i.toFixed(2) + " А", on ? "тогтмол гүйдэл" : "хэлхээ салгаатай"); tes.set(rdB.toFixed(rdB >= 100 ? 1 : 2) + " мТл", "цөмийн үзүүрт");
     if (nAtt > cap()) { setAtt(cap()); if (counted != null) counted = nAtt; }
     X.act("sw", { n: on ? "Гүйдэл салгах" : "Гүйдэл залгах", on });
   }
-  function toggle() { on = !on; if (on) X.step(1); refresh(); }
+  // тоолсон скрепкийн тоо зөвхөн тухайн I, N, цөмд хүчинтэй — гүйдэл/параметр өөрчлөгдөхөд дахин өргөж тоолох хүртэл «—»
+  function toggle() { on = !on; counted = null; if (on) X.step(1); refresh(); }
   function lift() { if (ph) return; if (!on) { on = true; refresh(); X.step(1); } ph = { k: "up", t: 0 }; counted = null; }
   const mine = () => data.filter((d) => d.N != null);
-  const isLin = (d) => MUE * MU0 * d.N * d.I / LEN < 0.45 * BS;
+  const isLin = (d) => MUE * 0.5 * MU0 * d.N * d.I / LEN < 0.45 * BS;
   function replot() { const ds = mine(); X.plotSet(0, ds.filter((d) => d.core && isLin(d)).map((d) => [d.N * d.I, d.B]).sort((a, b) => a[0] - b[0])); X.plotSet(1, ds.filter((d) => d.core && !isLin(d)).map((d) => [d.N * d.I, d.B]).sort((a, b) => a[0] - b[0])); X.plotSet(2, ds.filter((d) => !d.core).map((d) => [d.N * d.I, d.B]).sort((a, b) => a[0] - b[0])); }
   function rec() {
     if (!on) { X.note("Эхлээд гүйдлээ залгана уу", true); return; }
@@ -624,10 +630,10 @@ P.emag = (X, sub, K) => {
   function analyze() {
     const ds = mine(), lin = ds.filter((d) => d.core && isLin(d)), sat = ds.filter((d) => d.core && !isLin(d)), air = ds.filter((d) => !d.core && d.I > 0);
     if (uniq(lin.map((d) => d.N * d.I)) < 3) return; const f = X.linfit(lin.map((d) => [d.N * d.I, d.B])); if (!f) return; X.step(4);
-    const mu = f.a * 1e-3 * LEN / MU0;
-    let s = `Шугаман мужид B нь N·I-тэй шууд пропорциональ: налалт <b>${f.a.toFixed(3)} мТл/(А·ороодос)</b>, R² = ${f.r2.toFixed(4)} ⇒ цөмийн үр дүнтэй нэвтрүүлэлт μ<sub>эфф</sub> = налалт·ℓ/μ₀ ≈ <b>${mu.toFixed(0)}</b> (богино төмөр саваанд 30–50).`;
+    const mu = 2 * f.a * 1e-3 * LEN / MU0;
+    let s = `Шугаман мужид B нь N·I-тэй шууд пропорциональ: налалт <b>${f.a.toFixed(3)} мТл/(А·ороодос)</b>, R² = ${f.r2.toFixed(4)} ⇒ үзүүрт B = ½·μ<sub>эфф</sub>μ₀NI/ℓ тул цөмийн үр дүнтэй нэвтрүүлэлт μ<sub>эфф</sub> = 2·налалт·ℓ/μ₀ ≈ <b>${mu.toFixed(0)}</b> (урт/диаметр ≈ 10 зөөлөн төмөр саваанд 50–100).`;
     if (sat.length) { const d = sat.reduce((a, q) => (q.N * q.I > a.N * a.I ? q : a), sat[0]); s += ` N·I = ${(d.N * d.I).toFixed(0)} А·ороодост B = ${d.B} мТл нь шулуунаас ${(100 * (1 - d.B / (f.a * d.N * d.I + f.b))).toFixed(0)}%-иар бага — цөм <b>ханаж</b> эхэлжээ.`; }
-    if (air.length) { const ra = mean(air.map((d) => d.B / (d.N * d.I))); s += ` Цөмгүй ороомогт B/(N·I) = ${ra.toFixed(4)} мТл/(А·ороодос) — төмөр цөм орныг ≈ <b>${(f.a / ra).toFixed(0)} дахин</b> хүчжүүлж байна.`; X.step(5); }
+    if (air.length) { const ra = mean(air.map((d) => d.B / (d.N * d.I))); s += ` Цөмгүй ороомогт B/(N·I) = ${ra.toFixed(4)} мТл/(А·ороодос) (онол ½·μ₀/ℓ = ${(0.5 * MU0 / LEN * 1e3).toFixed(4)}) — төмөр цөм орныг ≈ <b>${(f.a / ra).toFixed(0)} дахин</b> хүчжүүлж байна; энэ харьцаа нь μ<sub>эфф</sub>-тэй тэнцүү байх ёстой.`; X.step(5); }
     const cl = ds.filter((d) => d.core && d.n != null && d.n > 0); if (cl.length >= 2) s += ` Өргөсөн скрепкийн тоо B²-тай пропорциональ өснө (таталцлын хүч F = B²S/2μ₀).`;
     X.result(s);
   }
@@ -636,7 +642,7 @@ P.emag = (X, sub, K) => {
     title: "Цахилгаан соронзон — ороомог ба төмөр цөм",
     goal: "Гүйдэлтэй ороомгийн соронзон орон гүйдлийн хүч I, ороодсын тоо N болон төмөр цөмөөс хэрхэн хамаарахыг тесламетр ба өргөсөн скрепкийн тоогоор судлах.",
     kit: ["Зөөлөн төмөр цөм (том хадаас ⌀14 мм)", "Паалантай зэс утсан ороомог 20–100 ороодос (урт 8 см)", "Тогтмол гүйдлийн тэжээлийн блок 0–3 А", "Амперметр", "Холлын мэдрэгчтэй тесламетр", "Скрепк (0.5 г) 40 ш, таваг, өргөгч тавцан", "Штатив, хавчаар"],
-    theory: "<p>Гүйдэлтэй ороомог (соленоид) доторх орон: <b>B = μ₀·N·I / ℓ</b> — гүйдэл ба ороодсын тоонд шууд пропорциональ (N·I — «ампер-ороодос»).</p><p>Зөөлөн төмөр цөм соронзлогдож орныг олон дахин хүчжүүлнэ: <b>B = μ<sub>эфф</sub>·μ₀·N·I / ℓ</b>. Гүйдэл их болоход төмрийн бүх домэйн эгнэж <b>ханалт</b> үүсэх тул B цааш бараг өсөхгүй.</p><p>Туйлын таталцлын хүч <b>F = B²S / (2μ₀)</b> — өргөх скрепкийн тоо B²-тай пропорциональ. Гүйдлийг салгахад зөөлөн төмөр бараг бүрэн соронзгүйжиж скрепкүүд унана.</p>",
+    theory: "<p>Гүйдэлтэй ороомог (соленоид) доторх орон: <b>B = μ₀·N·I / ℓ</b> — гүйдэл ба ороодсын тоонд шууд пропорциональ (N·I — «ампер-ороодос»). Холлын мэдрэгч ороомгийн үзүүрт байрлана; урт ороомгийн үзүүрт орон дотор талынхаас 2 дахин сул: <b>B<sub>үзүүр</sub> ≈ ½·μ₀·N·I / ℓ</b>.</p><p>Зөөлөн төмөр цөм соронзлогдож орныг олон дахин хүчжүүлнэ: <b>B = μ<sub>эфф</sub>·μ₀·N·I / ℓ</b> (үзүүрт мөн ½ коэффициенттэй) — цөмтэй ба цөмгүй орны харьцаа μ<sub>эфф</sub>. Гүйдэл их болоход төмрийн бүх домэйн эгнэж <b>ханалт</b> үүсэх тул B цааш бараг өсөхгүй.</p><p>Туйлын таталцлын хүч <b>F = B²S / (2μ₀)</b> — өргөх скрепкийн тоо B²-тай пропорциональ. Гүйдлийг салгахад зөөлөн төмөр бараг бүрэн соронзгүйжиж скрепкүүд унана.</p>",
     safety: "Ороомогт 3 А-аас их гүйдэл бүү өг, удаан залгаатай орхивол утас халж түлж болзошгүй. Залгаатай үед утасны ил үзүүрт бүү хүр; туршилтын хооронд гүйдлээ салга.",
     steps: ["Ороодсын тоо N, гүйдэл I-г тохируулж хэлхээг шалгана", "«Гүйдэл залгах» — амперметр, тесламетрийн заалтыг уншина", "«Өргөж тоолох» — тавгийг цөмд хүргээд буулгаж, зүүгдсэн скрепкийг тоолно", "«Бүртгэх» — I эсвэл N-ийг өөрчилж дор хаяж 5 удаа давтана (эсвэл «Цуврал»)", "B – N·I графикаас шугаман хамаарал ба ханалтыг тодорхойлно", "Төмөр цөмийг авч давтан хэмжиж, цөмийн нөлөөг харьцуулна"],
     params: [{ k: "I", n: "Гүйдлийн хүч I", u: "А", min: 0, max: 3, step: 0.1, v: 1.5 }, { k: "N", n: "Ороодсын тоо N", u: "", min: 20, max: 100, step: 20, v: 60 }, { k: "core", n: "Төмөр цөмтэй", bool: true, v: true }],
@@ -645,7 +651,7 @@ P.emag = (X, sub, K) => {
     cols: ["Цөм", "N", "I, А", "N·I", "B, мТл", "Скрепк, ш"],
     view: { pos: [0.4, 6.0, 12.2], target: [-0.4, 2.9, 0] },
     reset() { on = false; py = PDN; ph = null; counted = null; data = []; series = null; serBtn(X, false); setAtt(0); clips.forEach((c) => (c.u = 0)); X.plotClear(); X.result(null); drawnN = -1; drawCoil(); refresh(); X.step(0); },
-    onParam(k) { if (k === "N") drawCoil(); if (k === "core" && !X.p.core) setAtt(0); refresh(); },
+    onParam(k) { counted = null; if (k === "N") drawCoil(); if (k === "core" && !X.p.core) setAtt(0); refresh(); },
     onAction(k) {
       if (k === "sw") toggle();
       else if (k === "lift") lift();
@@ -663,8 +669,10 @@ P.emag = (X, sub, K) => {
         else { py = lerp(PUP, PDN, Math.min(1, ph.t / 0.4)); if (ph.t >= 0.4) { ph = null; counted = nAtt; X.step(2); } }
       }
       plat.position.y = py; col.scale.y = Math.max(0.1, py - 0.22);
+      // өлгөөтэй скрепк (босоо, хагас өндөр ≈ 0.17) тавгийн гадаргуугаас (py + 0.14) доош орохгүй — тавцан буух тусам гинж уртасна
       for (let i = 0; i < NC; i++) { const c = clips[i]; c.u = clamp(c.u + (c.att ? dt / 0.22 : -dt / 0.3), 0, 1); const u = c.u * c.u * (3 - 2 * c.u);
-        dm.position.set(lerp(CX + c.dx, CX + c.ax, u), lerp(py + c.dy, YTIP + c.ay, u), lerp(CZ + c.dz, CZ + c.az, u));
+        const y = Math.max(lerp(py + c.dy, YTIP + c.ay, u), py + (u > 0.5 ? 0.315 : 0.15));
+        dm.position.set(lerp(CX + c.dx, CX + c.ax, u), y, lerp(CZ + c.dz, CZ + c.az, u));
         if (u > 0.5) dm.rotation.set(0, c.ar + (Math.floor(i / 6) % 2) * 1.57, Math.PI / 2); else dm.rotation.set(Math.PI / 2, 0, c.dr);
         dm.scale.set(1.7, 0.62, 1); dm.updateMatrix(); im.setMatrixAt(i, dm.matrix); }
       im.instanceMatrix.needsUpdate = true;
@@ -703,12 +711,13 @@ P.mirror = (X, sub, K) => {
   [mCc, mCv].forEach((g, k) => [-1, 1].forEach((s) => { const h = X.rbox(0.3, 0.16, 0.36, 0.03, "#1f2937"); h.position.set(s * 1.15, 0, k ? RC * Math.cos(PHM) - 0.15 : -RC * Math.cos(PHM) - 0.15); g.add(h); }));
   X.tag(mPl, MIR.pl); X.tag(mCc, MIR.cc); X.tag(mCv, MIR.cv);
   const arm = X.add(new T.Group(), 0, YP, 0);
-  const rb = X.rbox(1.0, 0.5, 0.8, 0.05, "#1f2937", { r: 0.5 }); rb.position.z = RA + 0.4; arm.add(rb);
+  // хайрцаг 0.6 дм гүн (арын булан нь суурь дугуйн ирмэгээс гарахгүй); муруй толины үед 3 туяаг (±h) багтаахаар өргөсдөг
+  const rb = X.rbox(1.0, 0.5, 0.6, 0.05, "#1f2937", { r: 0.5 }); rb.position.z = RA + 0.3; arm.add(rb);
   const sl = X.box(0.9, 0.36, 0.02, "#e5e7eb", { m: 0.6, r: 0.4 }); sl.position.set(0, 0.04, RA - 0.01); arm.add(sl);
-  const lampM = K.emMat("#fff3b0", 2.5), lamp = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.06, 16), lampM); lamp.position.set(0, 0.53, RA + 0.4); arm.add(lamp);
+  const lampM = K.emMat("#fff3b0", 2.5), lamp = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.06, 16), lampM); lamp.position.set(0, 0.53, RA + 0.3); arm.add(lamp);
   X.tag(arm, "Гэрлийн хайрцаг (12 В чийдэн, ангархай) — дарж өнцгийг 10°-аар өөрчлөх", () => { if (X.p.mir !== "pl" || series) return; X.setParam("i", X.p.i >= 80 ? 0 : Math.floor(X.p.i / 10) * 10 + 10); change(); });
-  const psu = X.device({ w: 1.8, h: 1.0, d: 1.2, label: "12 В", labelY: 0.5, screen: false }); X.add(psu.g, -5.9, 0, -1.9, 0.6); X.tag(psu.g, "Гэрлийн хайрцгийн тэжээл 12 В");
-  const jack = K.at(psu.g, [0.5, 0.3, 0.62]), cab = K.curve({ n: 30, rs: 5, r: 0.03, color: "#1f2937" }); X.g.add(cab.mesh);
+  const psu = X.device({ w: 1.8, h: 1.0, d: 1.2, label: "12 В", labelY: 0.5, screen: false }); X.add(psu.g, -4.6, 0, -1.6, 0.9); X.tag(psu.g, "Гэрлийн хайрцгийн тэжээл 12 В");
+  const jack = K.at(psu.g, [0.5, 0.3, 0.62]), JA = Math.atan2(-jack[0], jack[2]), JR = Math.hypot(jack[0], jack[2]), cab = K.curve({ n: 30, rs: 5, r: 0.03, color: "#1f2937" }); X.g.add(cab.mesh);
   const RED = "#e11d48", inc = [0, 1, 2].map(() => K.beam(RED, { solid: true, r: 0.022, op: 0.95 })), ref = [0, 1, 2].map(() => K.beam(RED, { solid: true, r: 0.022, op: 0.95 }));
   const virt = [0, 1].map(() => K.beam("#f59e0b", { solid: true, r: 0.014, op: 0.8 })), nrm = [0, 1].map(() => K.beam("#475569", { solid: true, r: 0.01, op: 0.8 }));
   const fdot = X.add(new T.Mesh(new T.SphereGeometry(0.06, 14, 10), K.glowMat("#f59e0b", 1, false)), 0, YR, 0); fdot.renderOrder = 7;
@@ -722,8 +731,11 @@ P.mirror = (X, sub, K) => {
   function geom() {
     const mode = X.p.mir, pl = mode === "pl"; mPl.visible = pl; mCc.visible = mode === "cc"; mCv.visible = mode === "cv";
     arm.rotation.y = pl ? -ic * D2R : 0;
-    const e = K.at(arm, [0, 0.25, RA + 0.8]), out = K.at(arm, [0, 0.1, RA + 1.6]);
-    cab.set((t, o) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, cc = 3 * u * t * t, d = t * t * t; o[0] = a * e[0] + b * out[0] + cc * (jack[0] + 0.9) + d * jack[0]; o[1] = a * e[1] + b * 0.08 + cc * 0.08 + d * jack[1]; o[2] = a * e[2] + b * out[2] + cc * (jack[2] + 1.3) + d * jack[2]; });
+    const bw = pl ? 1 : Math.max(1, 2 * X.p.h / 10 + 0.24); rb.scale.x = bw; sl.scale.x = pl ? 1 : Math.max(1, (2 * X.p.h / 10 + 0.16) / 0.9);
+    // утас хайрцгийн араас дискийг тойрч (нумын куб Безье: k = 4/3·tan(Δ/4)) тэжээл рүү — өнцгийн хуваарьтай цаасан дээгүүр гарахгүй
+    const a = pl ? ic * D2R : 0, e = K.at(arm, [0, 0.25, RA + 0.62]), k = 4 / 3 * Math.tan(Math.max(0.2, JA - a) / 4);
+    const p1x = e[0] - Math.sin(a) * 0.3 - Math.cos(a) * k * 3.25, p1z = e[2] + Math.cos(a) * 0.3 - Math.sin(a) * k * 3.25, p2x = jack[0] + Math.cos(JA) * k * JR, p2z = jack[2] + Math.sin(JA) * k * JR;
+    cab.set((t, o) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, cc = 3 * u * t * t, d = t * t * t; o[0] = a * e[0] + b * p1x + cc * p2x + d * jack[0]; o[1] = a * e[1] + b * 0.1 + cc * 0.1 + d * jack[1]; o[2] = a * e[2] + b * p1z + cc * p2z + d * jack[2]; });
     if (pl) {
       const a = ic * D2R; inc[0].set([-RA * Math.sin(a), YR, RA * Math.cos(a)], O, 1); ref[0].set(O, [2.85 * Math.sin(a), YR, 2.85 * Math.cos(a)], 1);
       for (let k = 1; k < 3; k++) { inc[k].set(O, O, 0); ref[k].set(O, O, 0); } virt.forEach((b) => b.set(O, O, 0)); nrm.forEach((b) => b.set(O, O, 0)); fdot.visible = false; lblF.show(false);
@@ -791,7 +803,9 @@ P.mirror = (X, sub, K) => {
 
 /* ======================= lens — линзээр дүрс байгуулах ======================= */
 P.lens = (X, sub, K) => {
-  const T = X.T, XO = -6.0, AX = 2.3, HO = 0.2, DA = 4, RTOP = 0.28, SMAX = 129, PPC = 12.8;
+  // DA — линзийн нээлхийн диаметр, см (зурсан линз ⌀ 9.2 см); BT — дүрсийг тод гэж тооцох сарнилын дугуйн радиусын дээд хязгаар, см;
+  // XVMIN — хуурмаг дүрсийн байгуулалтыг харуулах хамгийн зүүн x (вандангийн гадна агаарт байж болно — энэ нь зөвхөн байгуулалт)
+  const T = X.T, XO = -6.0, AX = 2.3, HO = 0.2, DA = 9.2, BT = 0.2, RTOP = 0.28, SMAX = 129, PPC = 12.8, XVMIN = -10.5;
   const LENS = { f10: ["Линз f = 10 см (+10 дптр)", 10], f15: ["Линз f = 15 см (+6.7 дптр)", 15], f20: ["Линз f = 20 см (+5 дптр)", 20], unk: ["Үл мэдэгдэх линз", +(11 + Math.random() * 7).toFixed(1)] };
   const fT = {}; for (const k in LENS) fT[k] = LENS[k][1] * (k === "unk" ? 1 : 1 + X.rand(-0.01, 0.01));
   /* ---- 3D: оптик вандан ---- */
@@ -811,7 +825,7 @@ P.lens = (X, sub, K) => {
   const cLn = carrier(0, AY - 0.56); const ring = new T.Mesh(new T.TorusGeometry(0.5, 0.05, 10, 40), X.mat("#1f2937", { r: 0.4, m: 0.3 })); ring.rotation.y = Math.PI / 2; ring.position.y = AY; cLn.add(ring);
   const lpts = []; for (let i = 0; i <= 16; i++) { const a = -Math.PI / 2 + Math.PI * i / 16; lpts.push([0.46 * Math.cos(a), 0.075 * Math.sin(a)]); }
   const glassM = new T.MeshPhysicalMaterial({ color: X.col("#cfeeff"), roughness: 0.03, transparent: true, opacity: 0.42, clearcoat: 1, side: T.DoubleSide, depthWrite: false });
-  const lensM = X.lathe(lpts, glassM); lensM.rotation.z = Math.PI / 2; lensM.position.y = AY; lensM.renderOrder = 3; cLn.add(lensM); X.tag(cLn, "Цуглуулагч (гүдгэр) линз, ⌀ 4 см нээлхий");
+  const lensM = X.lathe(lpts, glassM); lensM.rotation.z = Math.PI / 2; lensM.position.y = AY; lensM.renderOrder = 3; cLn.add(lensM); X.tag(cLn, "Цуглуулагч (гүдгэр) линз, ⌀ 9.2 см");
   // дэлгэц
   const cS = carrier(2, AY - 1.1); const card = X.box(0.04, 2.1, 2.1, "#f4f4ee", { r: 0.9 }); card.position.y = AY - 1.05; cS.add(card);
   const icv = K.canvas(256, 256), ictx = icv.getContext("2d"), itex = K.ctex(icv), tcv = K.canvas(256, 256), tctx = tcv.getContext("2d");
@@ -821,16 +835,18 @@ P.lens = (X, sub, K) => {
   const axis = K.beam("#94a3b8", { solid: true, r: 0.006, op: 0.55 }); axis.set([XO, AX, 0], [7.05, AX, 0]);
   const RC3 = ["#ef4444", "#16a34a", "#2563eb"], rin = RC3.map((c) => K.beam(c, { solid: true, r: 0.014, op: 0.95 })), rout = RC3.map((c) => K.beam(c, { solid: true, r: 0.014, op: 0.95 })), rvi = RC3.map((c) => K.beam(c, { solid: true, r: 0.008, op: 0.6 }));
   const vtx = K.tex(64, 256, (c) => { c.clearRect(0, 0, 64, 256); drawArrow(c, 40, 128, 244, 7, "rgba(124,58,237,.75)"); });
-  const vimg = K.plane(1, 1, vtx.tex, { tr: true, side: 2 }); vimg.renderOrder = 5; X.g.add(vimg); vimg.visible = false;
-  const ov = X.overlay({ title: "Дэлгэц дээрх дүрс", w: 200, h: 200 });
+  const vimg = K.plane(1, 1, vtx.tex, { tr: true, side: 2 }); vimg.renderOrder = 7; X.g.add(vimg); vimg.visible = false;
+  // хуурмаг дүрс биетийн ард (гэрэлтүүлэгчийн хайрцаг дотор/ард) үүсдэг тул байгуулалтын шугам, сумыг хайрцгаар халхлуулахгүй
+  vimg.material.depthTest = false; rvi.forEach((b) => { b.mesh.material.depthTest = false; b.mesh.renderOrder = 7; });
+  const ov = X.overlay({ title: "Дэлгэцийн дүрс", w: 200, h: 200 });
   const lblU = X.label("", [0, 0, 0], { cls: "big" }), lblF = fm.map((m) => X.label("F", m, { cls: "hot" })), lblV = X.label("Хуурмаг дүрс", vimg);
-  X.label("Биет", [XO, AX + 1.25, 0]);
+  X.label("Биет", [XO, AX + 0.5, 0]);
 
   /* ---- оптик ---- */
   let uC = 30, sC = 25, dirty = true, data = [], series = null, wait = 0;
   const F = () => fT[X.p.lens], sEff = () => Math.min(X.p.s, SMAX - X.p.u);
   const blur = (u, s) => DA / 2 * Math.abs(1 - s * (1 / F() - 1 / u));     // дэлгэц дээрх сарнилын дугуйн радиус, см
-  const sharp = () => 1 / (1 + (blur(uC, sC) / 0.07) ** 2);
+  const sharp = () => 1 / (1 + (blur(uC, sC) / (0.8 * BT)) ** 2);
   function render() {
     const u = uC, s = sC, b = blur(u, s), M = s / u, hp = 2 * HO * 10 * M * PPC, bp = b * PPC, lw = Math.max(1.5, 0.3 * M * PPC);
     const n = clamp(Math.round(256 / Math.max(1, bp / 1.3)), 6, 256), k = n / 256, al = clamp(1.25 / (0.5 + 0.75 * M), 0.3, 1) * clamp(lw / (lw + 1.5 * bp), 0.1, 1);
@@ -838,7 +854,7 @@ P.lens = (X, sub, K) => {
     drawArrow(tctx, 128, 128, hp, Math.max(lw, 1.4 / k), "#fff3c4");
     ictx.globalAlpha = 1; ictx.fillStyle = "#bdbab0"; ictx.fillRect(0, 0, 256, 256); ictx.imageSmoothingEnabled = true; ictx.imageSmoothingQuality = "high";
     ictx.globalAlpha = al; ictx.drawImage(tcv, 0, 0, n, n, 0, 0, 256, 256); ictx.globalAlpha = al * 0.6; ictx.drawImage(tcv, 0, 0, n, n, 0, 0, 256, 256); ictx.globalAlpha = 1;
-    itex.needsUpdate = true; const zm = hp < 60 ? 2 : 1; ov.ctx.drawImage(icv, 128 - 128 / zm, 128 - 128 / zm, 256 / zm, 256 / zm, 0, 0, ov.W, ov.H); ov.title(zm > 1 ? "Дэлгэц дээрх дүрс (×2 томруулсан)" : "Дэлгэц дээрх дүрс");
+    itex.needsUpdate = true; const zm = hp < 60 ? 2 : 1; ov.ctx.drawImage(icv, 128 - 128 / zm, 128 - 128 / zm, 256 / zm, 256 / zm, 0, 0, ov.W, ov.H); ov.title(zm > 1 ? "Дэлгэцийн дүрс (×2)" : "Дэлгэцийн дүрс");
   }
   function place() {
     const u = uC / 10, s = sC / 10, f = F() / 10, xl = XO + u, xs = xl + s, show = !!X.p.rays, unk = X.p.lens === "unk";
@@ -848,11 +864,11 @@ P.lens = (X, sub, K) => {
     ys.forEach((yk, k) => {
       const ok = show && Math.abs(yk) <= 0.46, mIn = (yk - HO) / u, mOut = mIn - yk / f, Pk = [xl, AX + yk, 0];
       rin[k].set(Ot, Pk, ok ? 1 : 0); rout[k].set(Pk, [xs, AX + yk + mOut * s, 0], ok ? 1 : 0);
-      rvi[k].set(Pk, [xv, AX + yk + mOut * v, 0], ok && virt && xv > -7.6 ? 1 : 0);
+      rvi[k].set(Pk, [xv, AX + yk + mOut * v, 0], ok && virt && xv > XVMIN ? 1 : 0);
     });
-    const hv = HO * Math.abs(v / u); vimg.visible = show && virt && xv > -7.6 && hv < 6; lblV.show(vimg.visible);
+    const hv = HO * Math.abs(v / u); vimg.visible = show && virt && xv > XVMIN && hv < 2; lblV.show(vimg.visible);
     if (vimg.visible) { vimg.scale.set(Math.max(0.25, hv * 0.5), 2 * hv, 1); vimg.position.set(xv, AX, 0); }
-    lblU.pos = [xl, AX + 1.15, 0]; lblU.set(`u = ${uC.toFixed(1)} см · v = ${sC.toFixed(1)} см`);
+    lblU.pos[0] = xl; lblU.pos[1] = AX + 0.95; lblU.set(`u = ${uC.toFixed(1)} см · v = ${sC.toFixed(1)} см`);
   }
   const nature = (u) => (u > F() * 1.001 ? "Бодит, урвуу" : u < F() * 0.999 ? "Хуурмаг, шулуун, томорсон" : "Дүрс үүсэхгүй (u = f)");
   const moved = () => Math.abs(uC - X.p.u) < 0.05 && Math.abs(sC - sEff()) < 0.05;
@@ -866,7 +882,7 @@ P.lens = (X, sub, K) => {
     if (!moved()) { X.note("Линз, дэлгэц байрандаа очихыг хүлээнэ үү", true); return; }
     const u = X.p.u, s = sEff(), name = LENS[X.p.lens][0].split(" (")[0];
     if (1 / F() - 1 / u <= 1e-4) { X.row([name, u, "—", +(100 / u).toFixed(3), "—", "—", nature(u)]); X.step(5); return; }
-    if (blur(u, s) > 0.09) { X.note("Дүрс тод биш байна — дэлгэцийг шилжүүлж тодруулна уу («Тодруулах»)", true); return; }
+    if (blur(u, s) > BT) { X.note("Дүрс тод биш байна — дэлгэцийг шилжүүлж тодруулна уу («Тодруулах»)", true); return; }
     const M = s / u * (1 + X.noise(0.015)); data.push({ l: X.p.lens, u, v: s });
     X.row([name, u, s, +(100 / u).toFixed(3), +(100 / s).toFixed(3), +M.toFixed(2), "Бодит, урвуу, " + (M > 1.05 ? "томорсон" : M < 0.95 ? "жижгэрсэн" : "ижил хэмжээтэй")]);
     replot(); X.step(3); analyze();
@@ -889,9 +905,10 @@ P.lens = (X, sub, K) => {
     actions: [{ k: "foc", n: "Тодруулах", pri: true, icon: "eye" }, { k: "ser", n: "Цуврал (6 байрлал)", icon: "timer" }, { k: "rec", n: "Бүртгэх", icon: "rec" }],
     chart: { x: "1/u, м⁻¹", y: "1/v, м⁻¹", type: "scatter", fit: true },
     cols: ["Линз", "u, см", "v, см", "1/u, м⁻¹", "1/v, м⁻¹", "Өсгөлт M", "Дүрсийн шинж"],
-    view: { pos: [-6.0, 5.4, 10.6], target: [-1.6, 1.9, 0] },
+    view: { pos: [-2.0, 7.8, 16.4], target: [-1.6, 2.8, 0] },
     reset() { uC = X.p.u; sC = sEff(); data = []; series = null; serBtn(X, false); X.plotClear(); X.result(null); place(); render(); dirty = false; X.step(0); },
-    onParam(k) { dirty = true; if (k === "u") X.step(0); if (k === "s") X.step(1); if (k === "lens") { replot(); X.result(null); analyze(); } },
+    // дэлгэц вандангийн төгсгөлөөс цааш явахгүй — гулсуурыг бодит байрлалтай нь тааруулна
+    onParam(k) { dirty = true; if ((k === "u" || k === "s") && X.p.s > SMAX - X.p.u) X.setParam("s", SMAX - X.p.u); if (k === "u") X.step(0); if (k === "s") X.step(1); if (k === "lens") { replot(); X.result(null); analyze(); } },
     onAction(k) {
       if (k === "foc") focus();
       else if (k === "rec") rec();
@@ -942,7 +959,7 @@ P.sound = (X, sub, K) => {
   X.add(X.sphere(0.1, "#374151", { r: 0.95 }), RODX + 0.67 * 0.669, YT + 0.1, RODZ + 0.67 * 0.743);
   const slm = K.meter(5.3, 1.3, -0.45, { label: "Дууны түвшин хэмжигч", w: 2.7, tag: "Дууны түвшин хэмжигч (дБ)" });
   K.cable([RODX + 0.45, YT - 0.58, RODZ + 0.5], K.at(slm.g, [-1.0, 0.4, -0.66]), "#1f2937", { sag: 4, dz: -0.6 });
-  const thm = K.meter(5.6, -1.4, -0.3, { label: "Термометр", w: 1.9, h: 1.15, d: 0.9, tag: "Агаарын температур" });
+  const thm = K.meter(-3.0, 0.4, 0.3, { label: "Термометр", w: 1.9, h: 1.15, d: 0.9, tag: "Агаарын температур" });
   // нөөцийн сав (холбогдсон савны зарчмаар усны түвшинг өөрчилнө)
   X.add(X.rbox(1.7, 0.2, 1.5, 0.05, "#2b3340", { r: 0.4 }), 2.9, 0, -0.2); X.add(X.cyl(0.06, 0.06, 13.2, "#c7ccd4", { m: 0.85, r: 0.25 }), 2.9, 0.2, -0.6);
   const resv = X.add(new T.Group(), 2.9, 5, 0);
@@ -968,9 +985,17 @@ P.sound = (X, sub, K) => {
   function setFork() { const pl = 0.95 * Math.sqrt(256 / X.p.f) + 0.1; prongs.forEach((p) => { p.children[0].scale.x = pl; p.children[0].position.x = pl / 2; }); thm.set(X.p.T.toFixed(1) + " °C", "агаар"); }
   function hit() { amp = 1; X.step(1); }
   function lines() { X.chartCfg({ lines: found.map((l, i) => ({ x: l, n: "L" + "₁₂₃₄"[i], c: "#e11d48" })) }); }
+  // Тэмдэглэсэн хоёр резонансын дугаарыг (n_a < n_b) олно: Lₙ + e = (2n − 1)·λ/4, e ≈ 0.6r ≪ λ.
+  // Эхлээд дараалсан (n_b = n_a + 1) гэж үзнэ; e нь λ/4-ийн 40%-иас их зөрвөл дундаа нэг резонанс алгассан (n_b = n_a + 2) гэж тооцно.
+  function harm(La, Lb) {
+    const pick = (d) => { const q = (Lb - La) / (2 * d), na = Math.max(1, Math.round((La / q + 1) / 2)); return { na, nb: na + d, lam: 4 * q / 100, e: (2 * na - 1) * q - La, q }; };
+    const h1 = pick(1); if (Math.abs(h1.e - EC * 100) < 0.4 * h1.q) return h1;
+    const h2 = pick(2); return Math.abs(h2.e - EC * 100) < Math.abs(h1.e - EC * 100) ? h2 : h1;
+  }
   function addRow(Ls, how) {
-    const f = X.p.f, lam = 2 * (Ls[1] - Ls[0]) / 100, v = f * lam, e = (Ls[1] - 3 * Ls[0]) / 2;
-    data.push({ f, T: X.p.T, L1: Ls[0], L2: Ls[1], v }); X.row([f, X.p.T, +Ls[0].toFixed(1), +Ls[1].toFixed(1), +lam.toFixed(3), +v.toFixed(1), +e.toFixed(1), how]); X.step(4); analyze();
+    const f = X.p.f, h = harm(Ls[0], Ls[1]), v = f * h.lam;
+    data.push({ f, T: X.p.T, L1: Ls[0], L2: Ls[1], v, e: h.e });
+    X.row([f, X.p.T, +Ls[0].toFixed(1), +Ls[1].toFixed(1), +h.lam.toFixed(3), +v.toFixed(1), +h.e.toFixed(1), `${how} · n = ${h.na}, ${h.nb}`]); X.step(4); analyze();
   }
   function mark() {
     if (series) { X.note("Автомат хайлт дуусахыг хүлээнэ үү"); return; }
@@ -982,9 +1007,12 @@ P.sound = (X, sub, K) => {
   }
   function analyze() {
     const ds = data.filter((d) => d.T === X.p.T); if (!ds.length) return; const v = mean(ds.map((d) => d.v)), vt = vS();
-    X.result(`λ = 2(L₂ − L₁) тул <b>v = 2f(L₂ − L₁) = ${v.toFixed(1)} м/с</b>${ds.length > 1 ? ` (${ds.length} хэмжилтийн дундаж)` : ""}; ${X.p.T} °C-ийн агаарт хүлээн зөвшөөрөгдсөн утга 331.3 + 0.606·t = ${vt.toFixed(1)} м/с (зөрүү ${pct(v, vt)}). Амсрын засвар e = (L₂ − 3L₁)/2 ≈ ${mean(ds.map((d) => (d.L2 - 3 * d.L1) / 2)).toFixed(1)} см (онол 0.6r = 1.2 см) — тогтсон долгионы гүдгэр хоолойн амсраас бага зэрэг гадна оршино.` + (uniq(data.map((d) => d.f)) > 1 ? " Өөр давтамжийн камертонд λ өөрчлөгдөвч v ижил гарч байна." : ""));
+    X.result(`λ = 2(L₂ − L₁) тул <b>v = 2f(L₂ − L₁) = ${v.toFixed(1)} м/с</b>${ds.length > 1 ? ` (${ds.length} хэмжилтийн дундаж)` : ""}; ${X.p.T} °C-ийн агаарт хүлээн зөвшөөрөгдсөн утга 331.3 + 0.606·t = ${vt.toFixed(1)} м/с (зөрүү ${pct(v, vt)}). Амсрын засвар e = (2n − 1)·λ/4 − Lₙ (n = 1 үед (L₂ − 3L₁)/2) ≈ ${mean(ds.map((d) => d.e ?? harm(d.L1, d.L2).e)).toFixed(1)} см (онол 0.6r = 1.2 см) — тогтсон долгионы гүдгэр хоолойн амсраас бага зэрэг гадна оршино.` + (uniq(data.map((d) => d.f)) > 1 ? " Өөр давтамжийн камертонд λ өөрчлөгдөвч v ижил гарч байна." : ""));
   }
-  function clearRun() { marks = []; found = []; lines(); X.plotSet(0, []); }
+  function clearRun() { marks = []; found = []; lines(); X.plotSet(0, []); man.clear(); X.plotSet(1, []); }
+  // гараар хайх үед (камертон дуугарч байхад) 0.5 см-ийн алхам бүрийн сүүлийн түвшинг 2-р муруйд зурна
+  const man = new Map(), byL = (a, b) => a[0] - b[0];
+  function manPlot() { const b = Math.round(Lc * 2) / 2, o = man.get(b); if (o != null && Math.abs(o - lev) < 0.3) return; man.set(b, +lev.toFixed(1)); X.plotSet(1, [...man].sort(byL)); }
   const tk = every(10);
   return {
     title: "Резонансын хоолойгоор дууны хурдыг тодорхойлох",
@@ -992,13 +1020,13 @@ P.sound = (X, sub, K) => {
     kit: ["Шилэн резонансын хоолой 1.2 м, ⌀ 4 см, см хуваарьтай", "Нөөцийн сав, резин хоолой, ус", "Камертон 256, 320, 384, 440, 512 Гц, резин алх", "Микрофонтой дууны түвшин хэмжигч", "Термометр", "Штатив 2 ш"],
     theory: "<p>Нэг үзүүр нь битүү (усны гадарга), нөгөө нь нээлттэй агаарын баганад <b>тогтсон долгион</b> үүснэ: усны гадарга дээр шилжилтийн зангилаа, амсарт гүдгэр. Резонансын нөхцөл: <b>L<sub>n</sub> + e = (2n − 1)·λ/4</b>, e ≈ 0.6r — амсрын засвар.</p><p>Дараалсан хоёр резонансын зөрүү хагас долгионы урт: L₂ − L₁ = λ/2 ⇒ <b>v = f·λ = 2f(L₂ − L₁)</b> — амсрын засвар хасагдана.</p><p>Агаар дахь дууны хурд температураас хамаарна: <b>v ≈ 331.3 + 0.606·t</b> м/с (t — °C); 20 °C-д ≈ 343 м/с.</p>",
     safety: "Камертоныг зөвхөн резин алхаар цохино — шилэн хоолойд бүү хүргэ. Ус асгарвал шалыг даруй арчина. Шилэн хоолойг штативт бат бэх хавчина.",
-    steps: ["Камертоноо сонгож, өрөөний температурыг тэмдэглэнэ", "«Камертон цохих» — амсрын дээр чичрэх камертоныг барина", "Нөөцийн савыг буулгаж усны түвшинг аажим доошлуулан дуу огцом чангарах байрлалыг хайна", "Хамгийн чанга цэг дээр «Резонанс тэмдэглэх» — L₁, дараа нь L₂-г олно (эсвэл «Автомат хайлт»)", "v = 2f(L₂ − L₁)-ийг тооцоолж, 331.3 + 0.606·t-тэй харьцуулна"],
+    steps: ["Камертоноо сонгож, өрөөний температурыг тэмдэглэнэ", "«Камертон цохих» — амсрын дээр чичрэх камертоныг барина", "Нөөцийн савыг буулгаж усны түвшинг аажим доошлуулан дуу огцом чангарах байрлалыг хайна (дууны түвшин–L муруй график дээр зурагдана)", "Хамгийн чанга цэг дээр «Резонанс тэмдэглэх» — L₁, дараа нь L₂-г олно (эсвэл «Автомат хайлт»)", "v = 2f(L₂ − L₁)-ийг тооцоолж, 331.3 + 0.606·t-тэй харьцуулна"],
     params: [{ k: "f", n: "Камертон", opts: FORKS, v: 384 }, { k: "L", n: "Агаарын баганын урт L", u: "см", min: 5, max: LMAX, step: 0.5, v: 30 }, { k: "T", n: "Агаарын температур", u: "°C", min: 0, max: 40, step: 1, v: 20 }],
     actions: [{ k: "hit", n: "Камертон цохих", pri: true, icon: "bolt" }, { k: "ser", n: "Автомат хайлт (түвшинг буулгах)", icon: "timer" }, { k: "mark", n: "Резонанс тэмдэглэх", icon: "rec" }],
-    chart: { x: "Агаарын баганын урт L, см", y: "Дууны түвшин, дБ", type: "line", xr: [0, LMAX], yr: [30, 80] },
+    chart: { x: "Агаарын баганын урт L, см", y: "Дууны түвшин, дБ", type: "line", xr: [0, LMAX], yr: [30, 80], series: [{ n: "Автомат хайлт", c: "#2563eb" }, { n: "Гараар (камертон дуугарах үед)", c: "#e11d48" }] },
     cols: ["f, Гц", "t, °C", "L₁, см", "L₂, см", "λ, м", "v, м/с", "e, см", "Арга"],
-    view: { pos: [6.2, 8.2, 19], target: [1.7, 6.6, 0] },
-    reset() { Lc = X.p.L; amp = 0; data = []; series = null; serBtn(X, false); X.plotClear(); X.result(null); marks = []; found = []; lines(); drawnY = -1; geom(); setFork(); X.step(0); },
+    view: { pos: [7.2, 9.4, 25.6], target: [2.2, 6.9, 0] },
+    reset() { Lc = X.p.L; amp = 0; data = []; series = null; serBtn(X, false); X.plotClear(); man.clear(); X.result(null); marks = []; found = []; lines(); drawnY = -1; geom(); setFork(); X.step(0); },
     onParam(k) { if (k === "L") { if (!series) Lc = X.p.L; X.step(2); return; } setFork(); if (series) { series = null; serBtn(X, false); } clearRun(); if (k === "T") { X.result(null); analyze(); } },
     onAction(k) {
       if (k === "hit") hit();
@@ -1020,9 +1048,9 @@ P.sound = (X, sub, K) => {
       ph += dt * 5; const A = amp * resp(Lc), k = kw(), Lm = Lc / 100, vis = clamp(A * DEL, 0, 1) * 0.16, sw = Math.cos(ph);
       wl.forEach((l, s) => { l.visible = amp > 0.03; if (!l.visible) return; const a = l.geometry.attributes.position; for (let i = 0; i <= NW; i++) { const dpt = Lm * i / NW; a.setXYZ(i, (s ? -1 : 1) * vis * Math.sin(k * (Lm - dpt)) * sw, YT - dpt * 10, 0); } a.needsUpdate = true; l.material.opacity = 0.35 + 0.6 * clamp(A * DEL, 0, 1); });
       prongs.forEach((p, s) => (p.rotation.y = (s ? 1 : -1) * 0.035 * amp * Math.sin(t * 70)));
-      if (tk(dt)) { lev = dB(Lc, amp) + X.noise(0.2); slm.set(lev.toFixed(1) + " дБ", `f = ${X.p.f} Гц`, lev > 66 ? "#fde047" : "#7dffb2"); }
+      if (tk(dt)) { lev = dB(Lc, amp) + X.noise(0.2); slm.set(lev.toFixed(1) + " дБ", `f = ${X.p.f} Гц`, lev > 66 ? "#fde047" : "#7dffb2"); if (!series && amp > 0.05) manPlot(); }
     },
-    read: () => [["Давтамж f", String(X.p.f), "Гц"], ["Баганын урт L", Lc.toFixed(1), "см"], ["Дууны түвшин", lev.toFixed(1), "дБ"], ["Температур", String(X.p.T), "°C"], ["L₁", found[0] != null ? found[0].toFixed(1) : "—", "см"], ["L₂", found[1] != null ? found[1].toFixed(1) : "—", "см"], ["v = 2f(L₂−L₁)", found.length > 1 ? (2 * X.p.f * (found[1] - found[0]) / 100).toFixed(1) : "—", "м/с"]],
+    read: () => [["Давтамж f", String(X.p.f), "Гц"], ["Баганын урт L", Lc.toFixed(1), "см"], ["Дууны түвшин", lev.toFixed(1), "дБ"], ["Температур", String(X.p.T), "°C"], ["L₁", found[0] != null ? found[0].toFixed(1) : "—", "см"], ["L₂", found[1] != null ? found[1].toFixed(1) : "—", "см"], ["v = f·λ", found.length > 1 ? (X.p.f * harm(found[0], found[1]).lam).toFixed(1) : "—", "м/с"]],
     busy: () => !!series || amp > 0.05,
     snap: () => ({ data: data.slice(-40), found, marks, Lc: +Lc.toFixed(2) }),
     load(s) { if (!s) return; data = s.data || []; found = s.found || []; marks = s.marks || []; if (!series && s.Lc != null) Lc = s.Lc; lines(); analyze(); },
@@ -1031,8 +1059,9 @@ P.sound = (X, sub, K) => {
 
 /* ======================= string — утасны тогтсон долгион ======================= */
 P.string = (X, sub, K) => {
+  // Дүрслэлийн далайцын томруулалт: резонанс биш үед ≤ VS дахин; резонанст ойртох тусам (Лоренцын жин w) гүдгэр ≈ 0.5 дм хүртэл (0.05/amax)
   const T = X.T, XA = -5, YS = 3.2, LS = 1.0, LEFF = 1.006, NP = 160, NM = 12, QF = 25, A0 = 0.0004, VS = 3;
-  const STR = { a: ["Нимгэн утас (μ = 0.6 г/м)", 0.6e-3, "#f8fafc"], b: ["Дунд утас (μ = 1.2 г/м)", 1.2e-3, "#fde047"], c: ["Бүдүүн утас (μ = 2.4 г/м)", 2.4e-3, "#fb923c"] };
+  const STR = { a: ["Нимгэн утас (μ = 0.6 г/м)", 0.6e-3, "#2563eb"], b: ["Дунд утас (μ = 1.2 г/м)", 1.2e-3, "#fde047"], c: ["Бүдүүн утас (μ = 2.4 г/м)", 2.4e-3, "#fb923c"] };
   const muT = {}; for (const k in STR) muT[k] = STR[k][1] * (1 + X.rand(-0.02, 0.02));
   const SN = Array.from({ length: NM }, (_, n) => { const a = new Float32Array(NP + 1); for (let i = 0; i <= NP; i++) a[i] = Math.sin((n + 1) * Math.PI * i / NP); return a; });
   /* ---- 3D ---- */
@@ -1074,8 +1103,8 @@ P.string = (X, sub, K) => {
     for (let n = 1; n <= NM; n++) { const r = f / (n * fa), re = 1 - r * r, imv = r / QF, den = Math.sqrt(re * re + imv * imv), A = A0 / Math.sqrt(n) / den, cp = re / den, sp = imv / den, S = SN[n - 1];
       for (let i = 0; i <= NP; i++) { Cc[i] += A * cp * S[i]; Dd[i] += A * sp * S[i]; } if (A > best) { best = A; nres = n; } }
     amax = 0; for (let i = 0; i <= NP; i++) { En[i] = Math.hypot(Cc[i], Dd[i]); if (En[i] > amax) amax = En[i]; }
-    const df = Math.abs(f - nres * fa) / (nres * fa); qual = df < 0.9 / QF ? 1 / Math.sqrt(1 + (2 * QF * df) ** 2) : 0; if (qual === 0) nres = 0;
-    vsc = Math.min(VS, 0.05 / (amax || 1e-6));
+    const df = Math.abs(f - nres * fa) / (nres * fa), w = 1 / (1 + (2 * QF * df) ** 2); qual = df < 0.9 / QF ? Math.sqrt(w) : 0; if (qual === 0) nres = 0;
+    const vn = 0.05 / (amax || 1e-6); vsc = lerp(Math.min(VS, vn), vn, w);
     for (let i = 0; i <= NP; i++) { const x = XA + i / NP * 10, e = En[i] * 10 * vsc; ePos[6 * i] = x; ePos[6 * i + 1] = YS + e; ePos[6 * i + 2] = 0; ePos[6 * i + 3] = x; ePos[6 * i + 4] = YS - e; ePos[6 * i + 5] = 0; }
     eAttr.needsUpdate = true;
     for (let k = 0; k <= NM; k++) { if (nres && k <= nres) m4.makeTranslation(XA + k / nres * 10, YS, 0.02); else m4.makeScale(0, 0, 0); nodes.setMatrixAt(k, m4); } nodes.instanceMatrix.needsUpdate = true;

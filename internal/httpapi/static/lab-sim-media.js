@@ -149,7 +149,7 @@ M.color = (X) => {
   [-1, 1].forEach((s) => X.add(X.cyl(0.45, 0.5, 0.08, "#111827", { seg: 16 }), SX + s * 2.7, 0, TZ));
   const bar = X.cyl(0.06, 0.06, 5.6, "#374151", { m: 0.7, r: 0.35, seg: 10 }); bar.rotation.z = Math.PI / 2; X.add(bar, SX + 2.8, TY, TZ);
   const coneGeo = new T.ConeGeometry(1, 1, 28, 1, true); coneGeo.translate(0, -0.5, 0); coneGeo.rotateX(-Math.PI / 2);
-  const SPC = ["#ff2a2a", "#22ff44", "#3355ff"], SPN = ["Улаан (R)", "Ногоон (G)", "Цэнхэр (B)"];
+  const SPC = ["#ff2a2a", "#22ff44", "#3355ff"], SPN = ["Улаан (R)", "Ногоон (G)", "Хөх (B)"];
   const spots = SPC.map((c, k) => {
     const pos = new T.Vector3(SX + (k - 1) * 1.5, TY - 0.45, TZ), tgt = new T.Vector3(SX + (AC[k][0] - 0.5) * SW, SY + (1 - AC[k][1]) * SH, SZ + 0.02);
     const fx = new T.Group(); fx.position.copy(pos); X.g.add(fx); fx.lookAt(tgt);
@@ -175,17 +175,19 @@ M.color = (X) => {
   const wh = new T.Group(); wh.position.set(0, 2.55, 0); wh.rotation.x = -0.42; wg.add(wh);
   const back = X.cyl(1.95, 1.95, 0.08, "#0b0d11", { seg: 48 }); back.rotation.x = Math.PI / 2; back.position.z = -0.085; wh.add(back);
   const secGeo = (r0, r1) => { const a0 = Math.PI / 2 - 14.2 * RAD, a1 = Math.PI / 2 + 14.2 * RAD, s = new T.Shape(); s.absarc(0, 0, r1, a0, a1, false); s.absarc(0, 0, r0, a1, a0, true); return new T.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: false, curveSegments: 6 }); };
+  // Дугуйн өнгө тооцоолсон утгаараа харагдах ёстой тул гэрэлд үл хамаарах (unlit, tone mapping-гүй) материал
+  const flatMat = (hex) => new T.MeshBasicMaterial({ color: X.col(hex), toneMapped: false });
   const gOut = secGeo(1.1, 1.82), gIn = secGeo(0.5, 1.04), inner = [];
   for (let i = 0; i < 12; i++) {
-    const [r, g, b] = hsl2rgb(i * 30, 100, 50), o = new T.Mesh(gOut, ownMat(X, rgb2hex(r, g, b), { r: 0.45 })); o.rotation.z = -i * 30 * RAD; wh.add(o);
-    const im = ownMat(X, rgb2hex(r, g, b), { r: 0.45 }), n = new T.Mesh(gIn, im); n.rotation.z = -i * 30 * RAD; wh.add(n); inner.push(im);
+    const [r, g, b] = hsl2rgb(i * 30, 100, 50), o = new T.Mesh(gOut, flatMat(rgb2hex(r, g, b))); o.rotation.z = -i * 30 * RAD; wh.add(o);
+    const im = flatMat(rgb2hex(r, g, b)), n = new T.Mesh(gIn, im); n.rotation.z = -i * 30 * RAD; wh.add(n); inner.push(im);
     const pickHue = () => { X.setParam("h", i * 30); upd(); X.step(2); };
     X.tag(o, `${HUEN[i]} · ${i * 30}° — дарж сонгох`, pickHue); X.tag(n, `${HUEN[i]} · ${i * 30}° (S, L-ийн нөлөөтэй)`, pickHue);
   }
-  const hubM = ownMat(X, "#ff0000", { r: 0.35 }), hub = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.16, 28), hubM); hub.rotation.x = Math.PI / 2; hub.position.z = 0.08; wh.add(hub);
+  const hubM = flatMat("#ff0000"), hub = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.16, 28), hubM); hub.rotation.x = Math.PI / 2; hub.position.z = 0.08; wh.add(hub);
   const needle = new T.Group(); needle.position.z = 0.14; wh.add(needle);
   const nb = X.box(0.07, 1.45, 0.04, "#f8fafc", { r: 0.3 }); nb.position.y = 0.42; needle.add(nb); const tip = new T.Mesh(new T.ConeGeometry(0.11, 0.24, 4), X.mat("#f8fafc", { r: 0.3 })); tip.position.y = 1.94; needle.add(tip);
-  const pins = [0, 1, 2, 3].map(() => { const p = new T.Group(); p.position.z = 0.12; wh.add(p); const ring = new T.Mesh(new T.TorusGeometry(0.2, 0.045, 8, 24), X.mat("#ffffff", { r: 0.3 })); ring.position.y = 1.46; p.add(ring); const m = ownMat(X, "#ffffff", { r: 0.3 }), dot = new T.Mesh(new T.SphereGeometry(0.15, 14, 10), m); dot.position.set(0, 1.46, 0.02); p.add(dot); return { p, m, a: 0 }; });
+  const pins = [0, 1, 2, 3].map(() => { const p = new T.Group(); p.position.z = 0.12; wh.add(p); const ring = new T.Mesh(new T.TorusGeometry(0.2, 0.045, 8, 24), X.mat("#ffffff", { r: 0.3 })); ring.position.y = 1.46; p.add(ring); const m = flatMat("#ffffff"), dot = new T.Mesh(new T.SphereGeometry(0.15, 14, 10), m); dot.position.set(0, 1.46, 0.02); p.add(dot); return { p, m, a: 0 }; });
   X.label("Нийлбэр холилт (RGB гэрэл)", [SX, SY + SH + 0.75, SZ]); X.label("Хасах холилт (CMY шүүлтүүр)", [LX, 0.95, LZ - 0.9]); X.label("Өнгөний дугуй", [WX, 4.9, WZ - 0.6]);
 
   /* ---- тооцоо ---- */
@@ -250,11 +252,11 @@ M.color = (X) => {
     title: "Өнгөний онол: холилт, зохицол, тодосгогч",
     goal: "RGB гэрлийн <b>нийлбэр</b> ба CMY шүүлтүүрийн <b>хасах</b> холилтыг харьцуулж, өнгөний дугуйгаас зохицсон палитр сонгон, текст–дэвсгэрийн тодосгогчийг WCAG томьёогоор шалгана.",
     kit: ["RGB гурван прожектор, цагаан дэлгэц", "Гэрлийн ширээ, C / M / Y шүүлтүүр", "12 хэсэгтэй өнгөний дугуй (заагч, зохицлын тэмдэг)", "Өнгө хэмжих програмтай компьютер"],
-    theory: "<b>Нийлбэр холилт</b> (гэрэл): R + G = шар, G + B = циан, R + B = мажента, R + G + B = цагаан.<br><b>Хасах холилт</b> (будаг, шүүлтүүр): циан нь улааныг, мажента нь ногооныг, шар нь цэнхэрийг шингээнэ: R′ = 255·(1 − C), G′ = 255·(1 − M), B′ = 255·(1 − Y); C + M + Y = хар.<br><b>HSL → RGB</b>: a = S·min(L, 1 − L), f(n) = L − a·max(−1, min(k − 3, 9 − k, 1)), k = (n + H/30) mod 12; R = f(0), G = f(8), B = f(4).<br><b>Зохицол</b>: нэмэлт H + 180°, зэргэлдээ H ± 30°, гурвал H + 120°, + 240°, салаалсан нэмэлт H + 150°, + 210°.<br><b>Тодосгогч</b>: L = 0.2126·R + 0.7152·G + 0.0722·B (шугаман утгаар), харьцаа = (L<sub>цайвар</sub> + 0.05) / (L<sub>бараан</sub> + 0.05); AA ≥ 4.5 : 1, AAA ≥ 7 : 1.",
+    theory: "<b>Нийлбэр холилт</b> (гэрэл): R + G = шар, G + B = циан, R + B = мажента, R + G + B = цагаан.<br><b>Хасах холилт</b> (будаг, шүүлтүүр): циан нь улааныг, мажента нь ногооныг, шар нь хөхийг шингээнэ: R′ = 255·(1 − C), G′ = 255·(1 − M), B′ = 255·(1 − Y); C + M + Y = хар.<br><b>HSL → RGB</b>: a = S·min(L, 1 − L), f(n) = L − a·max(−1, min(k − 3, 9 − k, 1)), k = (n + H/30) mod 12; R = f(0), G = f(8), B = f(4).<br><b>Зохицол</b>: нэмэлт H + 180°, зэргэлдээ H ± 30°, гурвал H + 120°, + 240°, салаалсан нэмэлт H + 150°, + 210°.<br><b>Тодосгогч</b>: L = 0.2126·R + 0.7152·G + 0.0722·B (шугаман утгаар), харьцаа = (L<sub>цайвар</sub> + 0.05) / (L<sub>бараан</sub> + 0.05); AA ≥ 4.5 : 1, AAA ≥ 7 : 1.",
     safety: "Прожекторын гэрлийг нүд рүү шууд бүү чиглүүл. Халсан гэрлийн толгойд гар бүү хүр. Харанхуй студид кабельд бүдрэхээс болгоомжил.",
     steps: ["R, G, B гэрлийн хүчийг өөрчилж давхцсан хэсгийн өнгийг ажигла (R + G = ?)", "C, M, Y шүүлтүүрийн нягтыг өөрчилж хасах холилтыг харьцуул", "Өнгөний дугуйн хэсгийг дарж эсвэл H, S, L гулсуураар өнгө сонго", "Зохицлын төрлийг сольж палитраа «Палитр бүртгэх» товчоор хүснэгтэд нэм", "Текстийн өнгийг сольж тодосгогч AA (≥ 4.5 : 1) шаардлага хангах эсэхийг шалга", "«Гэрлээр гаргах» товчоор сонгосон өнгөө RGB прожектор, CMY шүүлтүүрээр гарга"],
     params: [
-      { k: "r", n: "Улаан гэрэл R", u: "%", min: 0, max: 100, step: 1, v: 100 }, { k: "g", n: "Ногоон гэрэл G", u: "%", min: 0, max: 100, step: 1, v: 100 }, { k: "b", n: "Цэнхэр гэрэл B", u: "%", min: 0, max: 100, step: 1, v: 100 },
+      { k: "r", n: "Улаан гэрэл R", u: "%", min: 0, max: 100, step: 1, v: 100 }, { k: "g", n: "Ногоон гэрэл G", u: "%", min: 0, max: 100, step: 1, v: 100 }, { k: "b", n: "Хөх гэрэл B", u: "%", min: 0, max: 100, step: 1, v: 100 },
       { k: "c", n: "Циан шүүлтүүр C", u: "%", min: 0, max: 100, step: 1, v: 100 }, { k: "m", n: "Мажента шүүлтүүр M", u: "%", min: 0, max: 100, step: 1, v: 100 }, { k: "y", n: "Шар шүүлтүүр Y", u: "%", min: 0, max: 100, step: 1, v: 100 },
       { k: "h", n: "Өнгөний тон H", u: "°", min: 0, max: 359, step: 1, v: 210 }, { k: "s", n: "Ханалт S", u: "%", min: 0, max: 100, step: 1, v: 80 }, { k: "l", n: "Цайвар байдал L", u: "%", min: 5, max: 95, step: 1, v: 45 },
       { k: "harm", n: "Зохицол", opts: Object.entries(HARM).map(([k, v]) => [k, v[0]]), v: "comp" },
@@ -318,11 +320,19 @@ M.vector = (X) => {
   const r1 = (v) => +v.toFixed(1);
   const dOf = (sub) => `M${r1(sub.segs[0][0][0])} ${r1(sub.segs[0][0][1])}` + sub.segs.map((s) => `C${r1(s[1][0])} ${r1(s[1][1])} ${r1(s[2][0])} ${r1(s[2][1])} ${r1(s[3][0])} ${r1(s[3][1])}`).join("") + (sub.closed ? "Z" : "");
   const acv = canvas(200, 200), actx = acv.getContext("2d", { willReadFrequently: true });
+  // Логоны SVG: булийн үйлдэл бүрийг SVG-ийн өөрийн хэрэгслээр (A ∪ B — хоёр зам, A − B — маск, A ∩ B — clipPath, A ⊕ B — evenodd)
+  function logoSvg() {
+    const a = dOf(P.subs[0]), b = dOf(P.subs[1]), c = P.col, op = X.p.op;
+    if (op === "union") return `<g fill="${c}"><path d="${a}"/><path d="${b}"/></g>`;
+    if (op === "inter") return `<clipPath id="b"><path d="${b}"/></clipPath><path d="${a}" fill="${c}" clip-path="url(#b)"/>`;
+    if (op === "xor") return `<path d="${a}${b}" fill="${c}" fill-rule="evenodd"/>`;
+    return `<mask id="b"><rect width="100" height="100" fill="#fff"/><path d="${b}"/></mask><path d="${a}" fill="${c}" mask="url(#b)"/>`;
+  }
   function measure() {
     const segs = allSegs(); let len = 0;
     for (const s of segs) { let q = s[0]; for (let i = 1; i <= 64; i++) { const b = bez(s, i / 64); len += Math.hypot(b[0] - q[0], b[1] - q[1]); q = b; } }
     G.len = len; G.nodes = P.subs.reduce((n, s) => n + s.segs.length + (s.closed ? 0 : 1), 0); G.handles = segs.length * 2;
-    G.svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` + (P.logo ? `<path d="${P.subs.map(dOf).join("")}" fill="${P.col}" fill-rule="evenodd"/>` : `<path d="${P.subs.map(dOf).join("")}" fill="${P.col || "none"}" stroke="#0f172a" stroke-width="5"/>`) + `</svg>`;
+    G.svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` + (P.logo ? logoSvg() : `<path d="${P.subs.map(dOf).join("")}" fill="${P.col || "none"}" stroke="#0f172a" stroke-width="5"/>`) + `</svg>`;
     G.svgB = G.svg.length; G.rasB = X.p.res * X.p.res * 3 + 54;
     if (P.logo || P.subs[0].closed) { actx.clearRect(0, 0, 200, 200); art(actx, 2, 0, 0, true); const d = actx.getImageData(0, 0, 200, 200).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 127) n++; G.area = n / 4; } else G.area = NaN;
     const need = (z) => (X.p.res * z) ** 2 * 3 + 54;
@@ -338,6 +348,9 @@ M.vector = (X) => {
     else { c.beginPath(); P.subs.forEach((s) => pathOf(c, s, sc, ox, oy)); if (P.col) { c.fillStyle = P.col; c.fill(); } if (!fillOnly) { c.strokeStyle = P.col ? "#0f172a" : "#0f172a"; c.lineWidth = 5 * sc; c.stroke(); } }
     c.restore();
   }
+  // Логоны composite үйлдэл зөвхөн хоосон (тунгалаг) канвас дээр зөв ажиллана: тусдаа канваст зурж, (x, y, w, h) хэсэгт нь буулгана
+  const ocv = canvas(360, 360), octx = ocv.getContext("2d");
+  function artIn(c, x, y, w, h, sc, ox, oy) { if (!P.logo) { art(c, sc, ox, oy); return; } octx.clearRect(0, 0, w, h); art(octx, sc, ox - x, oy - y); c.drawImage(ocv, 0, 0, w, h, x, y, w, h); }
   /* ---- 3D: үзэгт самбар, үзэг, хэвлэл ---- */
   const TX = 1.6, TZ = 1.0, TW = 3.9, TD = 2.8, tg = new T.Group(); X.add(tg, TX, 0, TZ, 0.12);
   tg.add(X.rbox(TW + 0.5, 0.14, TD + 0.5, 0.06, "#1f2430", { r: 0.5 }));
@@ -351,7 +364,9 @@ M.vector = (X) => {
   const TS = TD * 300 / tcv.height, toWorld = (b) => { const lx = (b[0] - 50) / 100 * TS, lz = (b[1] - 50) / 100 * TS, cs = Math.cos(0.12), sn = Math.sin(0.12); return [TX + lx * cs + lz * sn, 0.15, TZ - lx * sn + lz * cs]; };
   // хэвлэсэн хоёр хувилбар (тавиур дээр)
   const eg = new T.Group(); X.add(eg, 5.6, 0, -1.3, -0.45); eg.add(X.box(2.9, 0.08, 0.7, "#374151")); const eb = X.box(2.9, 1.7, 0.06, "#e5e7eb", { r: 0.8 }); eb.position.set(0, 0.08, -0.2); eb.rotation.x = -0.2; eg.add(eb);
-  const pcv = canvas(512, 256), pctx = pcv.getContext("2d"), ppl = planeTex(X, 2.7, 1.35, pcv, { basic: true }); ppl.position.set(0, 0.95, -0.02); ppl.rotation.x = -0.2; eg.add(ppl); X.tag(eg, "Хэвлэсэн зураг: зүүн — вектор, баруун — растр");
+  const lip = X.box(2.9, 0.07, 0.1, "#374151"); lip.position.set(0, 0.08, -0.12); eg.add(lip); // хэвлэл тулах ирмэг
+  // хэвлэл самбарын нүүрэн дээр (самбарын дагуу 0.745 өндөрт, нүүрнээс 0.008), доод ирмэг нь тулах ирмэг дээр
+  const pcv = canvas(512, 256), pctx = pcv.getContext("2d"), ppl = planeTex(X, 2.7, 1.35, pcv, { basic: true }); ppl.position.set(0, 0.818, -0.311); ppl.rotation.x = -0.2; eg.add(ppl); X.tag(eg, "Хэвлэсэн зураг: зүүн — вектор, баруун — растр");
   // өнгөний хуудас, шугам
   [0, 1, 2, 3, 4].forEach((i) => { const sw = X.box(0.34, 0.02, 1.1, ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7"][i]); X.add(sw, -2.6 + i * 0.1, 0.005 * i, 2.0 + i * 0.02, 0.5 - i * 0.22); });
   X.add(X.box(2.6, 0.03, 0.3, "#fde68a", { r: 0.4 }), 5.4, 0, 2.3, -0.2);
@@ -376,12 +391,12 @@ M.vector = (X) => {
   function drawTablet() {
     const c = tctx, W = tcv.width, H = tcv.height, sc = 3, ox = (W - 300) / 2, oy = (H - 300) / 2;
     c.fillStyle = "#0b1220"; c.fillRect(0, 0, W, H); c.strokeStyle = "#16233d"; c.lineWidth = 1; for (let x = ox % 30; x < W; x += 30) line(c, x, 0, x, H, "#16233d"); for (let y = oy % 30; y < H; y += 30) line(c, 0, y, W, y, "#16233d");
-    c.fillStyle = "#f8fafc"; c.fillRect(ox, oy, 300, 300); art(c, sc, ox, oy); drawHandles(c, sc, ox, oy, false);
+    c.fillStyle = "#f8fafc"; c.fillRect(ox, oy, 300, 300); artIn(c, ox, oy, 300, 300, sc, ox, oy); drawHandles(c, sc, ox, oy, false);
     c.beginPath(); c.arc(G.B[0] * sc + ox, G.B[1] * sc + oy, 7, 0, TAU); c.fillStyle = "#e11d48"; c.fill(); tpl.refresh();
   }
   function drawPrint() {
     const c = pctx, z = X.p.zoom; c.fillStyle = "#ffffff"; c.fillRect(0, 0, 512, 256);
-    c.save(); c.beginPath(); c.rect(8, 8, 240, 240); c.clip(); art(c, 2.4 * z, 128 - G.B[0] * 2.4 * z, 128 - G.B[1] * 2.4 * z); c.restore();
+    c.save(); c.beginPath(); c.rect(8, 8, 240, 240); c.clip(); artIn(c, 8, 8, 240, 240, 2.4 * z, 128 - G.B[0] * 2.4 * z, 128 - G.B[1] * 2.4 * z); c.restore();
     c.save(); c.beginPath(); c.rect(264, 8, 240, 240); c.clip(); c.imageSmoothingEnabled = false; c.translate(384, 128); const k = 240 * z / X.p.res; c.scale(k, k); c.drawImage(rcv, -G.B[0] * X.p.res / 100, -G.B[1] * X.p.res / 100); c.restore();
     c.strokeStyle = "#94a3b8"; c.lineWidth = 2; c.strokeRect(8, 8, 240, 240); c.strokeRect(264, 8, 240, 240); ppl.refresh();
   }
@@ -391,7 +406,7 @@ M.vector = (X) => {
     pnl(c, 16, 46, 400, H - 62, "Байгуулалт (де Кастельжо)", PRE[p.pre].n);
     const sc = 3.5, ox = 41, oy = 80; c.fillStyle = "#f8fafc"; rr(c, ox, oy, 350, 350, 6); c.fill();
     c.save(); c.beginPath(); c.rect(ox, oy, 350, 350); c.clip(); for (let i = 1; i < 10; i++) { line(c, ox + i * 35, oy, ox + i * 35, oy + 350, "#e2e8f0"); line(c, ox, oy + i * 35, ox + 350, oy + i * 35, "#e2e8f0"); }
-    vctx.clearRect(0, 0, 290, 290); c.globalAlpha = 0.55; art(c, sc, ox, oy); c.globalAlpha = 1; drawHandles(c, sc, ox, oy, true); c.restore();
+    c.globalAlpha = 0.55; artIn(c, ox, oy, 350, 350, sc, ox, oy); c.globalAlpha = 1; drawHandles(c, sc, ox, oy, true); c.restore();
     const yb = oy + 372; [["Зангилаа / удирдах цэг", `${G.nodes} / ${G.handles}`], ["Замын урт (тоон интеграл)", nf(G.len, 1) + " нэгж"], ["Битүү талбай", isFinite(G.area) ? nf(G.area, 0) + " нэгж²" : "— (задгай зам)"], ["B(t) цэг", `(${nf(G.B[0], 1)}, ${nf(G.B[1], 1)})`]].forEach(([n, v], i) => { tx(c, n, 32, yb + i * 31, { s: 15, c: "#94a3b8" }); tx(c, v, 400, yb + i * 31, { s: 16, w: 700, a: "right", m: true }); });
     const px = 432, py = 78, ps = 280;
     pnl(c, px - 12, 46, ps + 24, 346, "Вектор ×" + z, "хурц"); pnl(c, px + ps + 20, 46, ps + 24, 346, "Растр ×" + z, `${p.res}×${p.res} px`);
@@ -476,7 +491,7 @@ M.anim = (X) => {
   const gGeo = new T.SphereGeometry(R, 18, 12), ghosts = Array.from({ length: 8 }, (_, i) => { const m = new T.Mesh(gGeo, ownMat(X, "#38bdf8", { op: 0.36 - i * 0.038, r: 0.6 })); m.visible = false; X.g.add(m); return m; });
   // стоп-моушн камер, LED гэрэл, хавчуур самбар
   const tp = tripod(X, 1.5); X.add(tp.g, -3.6, 0, 2.3); const cam = dslr(X, 0.85); cam.g.position.y = 1.5; cam.g.rotation.y = Math.atan2(5.6, -2.3); tp.g.add(cam.g); X.tag(tp.g, "Камер — кадр бүрийг нэг нэгээр буулгана");
-  const ls = lightStand(X, "panel", "#e0f2fe"); ls.setH(3.3); X.add(ls.g, 7.4, 0, 2.2); ls.head.lookAt(new T.Vector3(SC - 7.4, 0.2, -2.2).add(ls.head.position)); X.tag(ls.g, "LED гэрэл");
+  const ls = lightStand(X, "panel", "#e0f2fe"); ls.setH(3.3); X.add(ls.g, 5.9, 0, 2.5); ls.head.lookAt(SC + 0.8, FY + 0.7, ZB); X.tag(ls.g, "LED гэрэл — тайз руу чиглэсэн");
   const cl = new T.Group(); X.add(cl, -5.6, 0, 1.7, 0.4); const cb = X.box(1.2, 0.8, 0.05, "#111827"); cb.rotation.x = -0.25; cl.add(cb); const ct = X.box(1.2, 0.16, 0.06, "#f8fafc"); ct.position.set(0, 0.8, -0.2); ct.rotation.set(-0.25, 0, 0.12); cl.add(ct);
   for (let i = 0; i < 4; i++) { const s = X.box(0.14, 0.165, 0.065, "#111827"); s.position.set(-0.42 + i * 0.3, 0.8 + (i - 1.5) * 0.036, -0.2); s.rotation.set(-0.25, 0, 0.12); cl.add(s); } X.tag(cl, "Хавчуур самбар (clapperboard)");
   X.label("A", [XA, FY + 0.25, ZB + 1.35]); X.label("B", [XA + DIST, FY + 0.25, ZB + 1.35]); X.label("Тайз", [SC, 4.3, -1.6]);
@@ -487,10 +502,11 @@ M.anim = (X) => {
     const p = X.p; tt = clamp(tt, 0, TT);
     if (p.scene === "move") { const E = EASE[p.ease][1], u = tt / TT, e = E(u), s = lerp(1, p.sc, clamp(e, -0.3, 1.5)); let sx = s, sy = s;
       if (p.sq) { const d = 0.004, v = Math.abs(E(Math.min(1, u + d)) - E(Math.max(0, u - d))) / (2 * d), k = Math.min(1, v / 2.5); sx = s * (1 + 0.3 * k); sy = s / Math.sqrt(1 + 0.3 * k); }
-      return { x: XA + DIST * e, y: FY + R * sy, sx, sy, rot: p.rot * e * RAD, v: e }; }
+      // хөдөлгөөний чиглэл x; y ба z — хөндлөн тэнхлэгүүд тул ижил шахагдана: sx·sy·sz = s³ (эзлэхүүн хадгалагдана)
+      return { x: XA + DIST * e, y: FY + R * sy, sx, sy, sz: sy, rot: p.rot * e * RAD, v: e }; }
     const [h, vy] = hB(tt); let sy = 1;
     if (p.sq) { sy = 1 + 0.32 * Math.min(1, Math.abs(vy) / BN.v0); for (const [ti, vin] of BN.imp) { const d = Math.abs(tt - ti); if (d < 0.045) { const k = 1 - d / 0.045; sy = lerp(sy, 1 - 0.42 * vin / BN.v0, k); } } }
-    const x = XA + DIST * tt / TT; return { x, y: FY + R * sy + Math.max(0, h), sx: 1 / Math.sqrt(sy), sy, rot: (x - XA) / R, v: Math.max(0, h) };
+    const x = XA + DIST * tt / TT, sh = 1 / Math.sqrt(sy); return { x, y: FY + R * sy + Math.max(0, h), sx: sh, sy, sz: sh, rot: (x - XA) / R, v: Math.max(0, h) };
   }
   function recalc() {
     const p = X.p;
@@ -507,8 +523,8 @@ M.anim = (X) => {
     t = Math.min(t, TT); lastF = -1; D.dirty();
   }
   function apply(f) {
-    const P = FR[Math.min(f, NF)]; ball.position.set(P.x, P.y, ZB); ball.scale.set(P.sx, P.sy, P.sx); spin.rotation.z = -P.rot;
-    ghosts.forEach((g, i) => { const k = f - 1 - i; g.visible = !!X.p.onion && k >= 0; if (g.visible) { const Q = FR[k]; g.position.set(Q.x, Q.y, ZB - 0.03 - i * 0.004); g.scale.set(Q.sx, Q.sy, Q.sx); } });
+    const P = FR[Math.min(f, NF)]; ball.position.set(P.x, P.y, ZB); ball.scale.set(P.sx, P.sy, P.sz); spin.rotation.z = -P.rot;
+    ghosts.forEach((g, i) => { const k = f - 1 - i; g.visible = !!X.p.onion && k >= 0; if (g.visible) { const Q = FR[k]; g.position.set(Q.x, Q.y, ZB - 0.03 - i * 0.004); g.scale.set(Q.sx, Q.sy, Q.sz); } });
   }
   const curF = () => Math.min(NF, Math.floor(t * X.p.fps + 1e-6));
   const mvName = () => X.p.scene === "move" ? EASE[X.p.ease][0] : "Физик үсрэлт (e = " + X.p.e + ")";
@@ -544,7 +560,7 @@ M.anim = (X) => {
     title: "Анимейшн: түлхүүр кадр, easing, fps",
     goal: "Түлхүүр кадрын хоорондох хөдөлгөөнийг <b>easing муруйгаар</b> удирдаж, секундэд ногдох кадрын тоо (fps) хөдөлгөөний гөлгөр байдалд хэрхэн нөлөөлөхийг судлах; үсэрч буй бөмбөгийг физикийн хугацаагаар хөдөлгөж, «шахалт-суналт»-ын зарчмыг хэрэглэх.",
     kit: ["Тайз, 1 дм-ийн тортой дэвсгэр", "Бөмбөг (объект), A ба B тэмдэг", "Камер штативтай, LED гэрэл", "Цагийн шугамтай анимейшний програм", "Хавчуур самбар"],
-    theory: "<b>Түлхүүр кадр</b>: эхлэл ба төгсгөлийн утгыг өгч, завсрыг x(t) = x₀ + (x₁ − x₀)·E(t/T) гэж тооцно. E — easing функц: шугаман E = u; ease-in E = u³; ease-out E = 1 − (1 − u)³; ease-in-out E = 4u³ (u &lt; ½), 1 − (2 − 2u)³/2.<br><b>Кадрын тоо</b> N = T × fps; нэг кадр = 1/fps секунд. Кино 24, видео 30/60, гар зургийн анимейшн ихэвчлэн 12 fps.<br><b>Үсрэлт</b>: унах хугацаа t₀ = √(2h/g), цохих хурд v₀ = g·t₀; n-р үсрэлт v<sub>n</sub> = e<sup>n</sup>·v₀, үргэлжлэх хугацаа 2v<sub>n</sub>/g, өндөр v<sub>n</sub>²/2g (e — сэргэлтийн коэффициент).<br><b>Шахалт-суналт</b>: эзлэхүүн хадгалагдана — босоо s<sub>y</sub> бол хөндлөн s<sub>x</sub> = 1/√s<sub>y</sub>.",
+    theory: "<b>Түлхүүр кадр</b>: эхлэл ба төгсгөлийн утгыг өгч, завсрыг x(t) = x₀ + (x₁ − x₀)·E(t/T) гэж тооцно. E — easing функц: шугаман E = u; ease-in E = u³; ease-out E = 1 − (1 − u)³; ease-in-out E = 4u³ (u &lt; ½), 1 − (2 − 2u)³/2.<br><b>Кадрын тоо</b> N = T × fps; нэг кадр = 1/fps секунд. Кино 24, видео 30/60, гар зургийн анимейшн ихэвчлэн 12 fps.<br><b>Үсрэлт</b>: унах хугацаа t₀ = √(2h/g), цохих хурд v₀ = g·t₀; n-р үсрэлт v<sub>n</sub> = e<sup>n</sup>·v₀, үргэлжлэх хугацаа 2v<sub>n</sub>/g, өндөр v<sub>n</sub>²/2g (e — сэргэлтийн коэффициент).<br><b>Шахалт-суналт</b>: эзлэхүүн хадгалагдана — нэг тэнхлэгийн дагуу s дахин сунавал нөгөө хоёр тэнхлэг 1/√s болно (s·(1/√s)² = 1): үсрэхэд босоо s<sub>y</sub>, хөндлөн s<sub>x</sub> = s<sub>z</sub> = 1/√s<sub>y</sub>; хурдан шилжихэд хөдөлгөөний дагуу сунана.",
     safety: "Гэрлийн тулгуур, штативын хөлд бүдрэхээс болгоомжил. LED гэрэл рүү ойроос удаан бүү хар.",
     steps: ["«Тоглуулах» товчоор хөдөлгөөнийг үз; «Кадр +1»-ээр нэг нэг кадраар ахиул", "Easing муруйг сольж хурдсах, удаашрахыг муруй ба кадрын зайгаар харьцуул", "fps-ийг 6, 12, 24, 60 болгож гөлгөр байдал ба шаардлагатай кадрын тоог ажигла", "«Сонгины хальс»-ыг асааж өмнөх кадруудын зайг хар", "«Үсрэх бөмбөг» хөдөлгөөнийг сонгож шахалт-суналтыг асааж/унтрааж харьцуул", "Хувилбаруудаа «Бүртгэх» товчоор хүснэгтэд нэм"],
     params: [
@@ -585,12 +601,15 @@ M.anim = (X) => {
    4. photo — Экспозиц
    ============================================================================================ */
 M.photo = (X) => {
-  const T = X.T, D = mkMon(X, -6.2, -1.1, 0.72, { w: 4.7, h: 2.89, title: "Камерын зураг — дэлгэц" });
+  // холбогдсон (tether) дэлгэц камерын ард баруун талд — алсын дэвсгэрийн ард нуугдахгүй
+  const T = X.T, D = mkMon(X, 4.7, -2.45, -0.3, { w: 4.2, h: 2.58, title: "Камерын зураг — дэлгэц" });
   const AP = [1.8, 2.8, 4, 5.6, 8, 11, 16, 22], ISO = [100, 200, 400, 800, 1600, 3200, 6400];
   const SH = [[1 / 2000, "1/2000"], [1 / 1000, "1/1000"], [1 / 500, "1/500"], [1 / 250, "1/250"], [1 / 125, "1/125"], [1 / 60, "1/60"], [1 / 30, "1/30"], [1 / 15, "1/15"], [1 / 8, "1/8"], [1 / 4, "1/4"], [0.5, "1/2"], [1, "1"]];
   const shN = (t) => (SH.find((s) => s[0] === t) || [0, nf(t, 3)])[1] + " с";
   const PW = 360, PH = 240, NP = PW * PH, K = PW / 36, COC = 0.03, HC = 0.45, RPM = 240, FR_ = 0.25;
-  const OBJ = [{ k: "bg", d: 200, x: 0 }, { k: "house", d: 15, x: 2.4 }, { k: "tree", d: 12, x: -3.0 }, { k: "fan", d: 5, x: -0.95 }, { k: "gnome", d: 2, x: 0.12 }];
+  // x — зураг дээрх хэвтээ шилжилт, м (+ — баруун). Камер −x тийш харж буй тул зургийн баруун тал = 3D-ийн −z тал:
+  // байшин (z = AZ + 1.5) зүүн, мод (AZ − 2.0) ба сэнс (AZ − 1.1) баруун талд гарна
+  const OBJ = [{ k: "bg", d: 200, x: 0 }, { k: "house", d: 15, x: -2.4 }, { k: "tree", d: 12, x: 3.0 }, { k: "fan", d: 5, x: 0.95 }, { k: "gnome", d: 2, x: -0.12 }];
   const lcv = canvas(PW, PH), lc = lcv.getContext("2d"), pcv = canvas(PW, PH), pc = pcv.getContext("2d", { willReadFrequently: true }), tcv = canvas(PW, PH), tc = tcv.getContext("2d");
   const hasF = typeof pc.filter === "string", nz = new Float32Array(NP), lut = new Float32Array(256), hist = new Float32Array(64);
   let C = { d: 0, evSet: 0, H: 1, near: 1, far: 2, theta: 0, mb: 0, hi: 0, lo: 0, blur: () => 0 }, need = true, fanPh = 0.4, flash = 0, seed = 7, eqN = 0;
@@ -679,7 +698,7 @@ M.photo = (X) => {
   const door = X.box(0.3, 0.6, 0.03, "#6b4423"); door.position.z = 0.56; hs.add(door); [-0.48, 0.48].forEach((x) => { const w = X.box(0.3, 0.3, 0.03, "#9ed0f0", { r: 0.2 }); w.position.set(x, 0.42, 0.56); hs.add(w); }); X.tag(hs, "Байшин — 15 м");
   const bcv = canvas(400, 256), bcx = bcv.getContext("2d"); (() => { const sv = C.theta; DRAW.bg(bcx, 200, 128, 2.2); bcx.setTransform(1, 0, 0, 1, 0, 0); C.theta = sv; })();
   const bd = planeTex(X, 5.2, 3.3, bcv, { r: 0.95 }); bd.rotation.y = Math.PI / 2; X.add(bd, -4.0, 1.75, AZ); X.add(X.box(0.08, 3.5, 5.3, "#111827"), -4.06, 0, AZ); X.tag(bd, "Алсын дэвсгэр — уулс (∞)");
-  const sb = lightStand(X, "soft"); sb.setH(3.2); X.add(sb.g, 3.4, 0, -2.5); sb.head.lookAt(new T.Vector3(-1.2, -1.6, 3).add(sb.head.position)); X.tag(sb.g, "Гэрэл — орчны гэрэлтүүлэг (EV)");
+  const sb = lightStand(X, "soft"); sb.setH(3.2); X.add(sb.g, -1.5, 0, -2.75); sb.head.lookAt(xOf(2), 1.5, AZ); X.tag(sb.g, "Гэрэл — орчны гэрэлтүүлэг (EV)");
   const ubox = new T.BoxGeometry(1, 1, 1); ubox.translate(0, 0.5, 0);
   const zone = new T.Mesh(ubox, new T.MeshBasicMaterial({ color: X.col("#22c55e"), transparent: true, opacity: 0.14, depthWrite: false, toneMapped: false })); zone.renderOrder = 4; X.add(zone, 0, 0.02, AZ - 0.2);
   const fpl = new T.Mesh(ubox, new T.MeshBasicMaterial({ color: X.col("#86efac"), transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false })); fpl.scale.set(0.03, 2.9, 3.9); fpl.renderOrder = 5; X.add(fpl, 0, 0.02, AZ - 0.2);
@@ -753,7 +772,7 @@ M.photo = (X) => {
    ============================================================================================ */
 function kelvin(K) { const t = K / 100; let r, g, b; if (t <= 66) { r = 255; g = 99.4708025861 * Math.log(t) - 161.1195681661; b = t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307; } else { r = 329.698727446 * (t - 60) ** -0.1332047592; g = 288.1221695283 * (t - 60) ** -0.0755148492; b = 255; } return [clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255)]; }
 M.light = (X) => {
-  const T = X.T, D = mkMon(X, -5.6, -1.9, 0.5, { title: "Гэрлийн төлөвлөгөө — дэлгэц" }), GL = sceneLights(X);
+  const T = X.T, D = mkMon(X, -5.0, -1.7, 0.5, { title: "Гэрлийн төлөвлөгөө — дэлгэц" }), GL = sceneLights(X);
   const CX = 1.3, CZ = -0.5, HY = 2.75, I0 = 4000, FD = 1.5, BD = 1.2, WB = kelvin(5600);
   const PRE = { rem: ["Рембрандт", 45, 40, 80, 15, 30, 10], but: ["Эрвээхэй (butterfly)", 0, 50, 80, 25, 20, 30], split: ["Хуваасан (split)", 90, 5, 80, 0, 0, 5], loop: ["Гогцоо (loop)", 30, 30, 75, 35, 30, 30], hi: ["Цайвар өнгө аяс (high-key)", 20, 30, 90, 80, 50, 100], lo: ["Бараан өнгө аяс (low-key)", 70, 35, 60, 0, 35, 0], custom: ["Өөрийн тохиргоо"] };
   /* ---- манекен ---- */
@@ -772,7 +791,10 @@ M.light = (X) => {
   /* ---- гэрлүүд ---- */
   const tgt = new T.Object3D(); X.add(tgt, CX, HY, CZ);
   const mkSpot = (ang, pen, shadow) => { const l = new T.SpotLight(X.col("#ffffff"), 0, 0, ang, pen, 1); l.target = tgt; if (shadow) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0015; l.shadow.camera.near = 0.6; l.shadow.camera.far = 12; } X.g.add(l); return l; };
-  const LS = { key: { st: lightStand(X, "soft"), l: mkSpot(0.55, 0.6, true), n: "Гол гэрэл (key)" }, fill: { st: lightStand(X, "umb"), l: mkSpot(0.6, 0.8), n: "Дүүргэгч гэрэл (fill)" }, back: { st: lightStand(X, "spot"), l: mkSpot(0.45, 0.5), n: "Арын гэрэл (rim)" } };
+  const LS = { key: { st: lightStand(X, "soft"), l: mkSpot(0.55, 0.6, true), n: "Гол гэрэл (key)" }, fill: { st: lightStand(X, "umb"), l: mkSpot(0.6, 0.8), n: "Дүүргэгч гэрэл (fill)" }, back: { st: lightStand(X, "spot"), l: mkSpot(0.32, 0.5, true), n: "Арын гэрэл (rim)" } };
+  // Арын гэрэл: манекенд сүүдэр үүсгэж, хүрээ нь толгойн ард зогсоно (2.5 м-т толгой, 4.6 м-ээс цааш гэрэлгүй) —
+  // толгойгоор нэвтэрч тавцан дээр гэрлийн толбо үүсгэхгүй (сүүдэргүй төхөөрөмж дээр ч)
+  const BKD = 2.5, BKR = 4.6, BKA = 1 - BKD / BKR; LS.back.l.distance = BKR; LS.back.l.shadow.mapSize.set(512, 512);
   Object.values(LS).forEach((o, i) => { X.g.add(o.st.g); X.tag(o.st.g, o.n); const an = new T.Object3D(); an.position.y = i === 2 ? 0.95 : 0.15; o.st.head.add(an); o.lb = X.label(o.n, an); });
   const bgT = new T.Object3D(); X.add(bgT, CX, 2.6, -3.35); const bgL = new T.SpotLight(X.col("#ffffff"), 0, 0, 0.9, 0.9, 1); bgL.target = bgT; X.add(bgL, CX, 0.5, CZ - 1.5);
   const bgp = new T.Group(); X.add(bgp, CX, 0, CZ - 1.5); bgp.add(X.cyl(0.3, 0.34, 0.08, "#111827", { seg: 14 })); const bgc = X.cyl(0.16, 0.2, 0.4, "#111827", { seg: 14 }); bgc.rotation.x = -0.9; bgc.position.y = 0.3; bgp.add(bgc); X.tag(bgp, "Дэвсгэрийн гэрэл");
@@ -783,11 +805,11 @@ M.light = (X) => {
     o.st.g.position.set(x, 0, z); o.st.setH(Math.max(0.8, y)); o.st.head.lookAt(CX, HY, CZ); o.l.position.set(x, Math.max(0.8, y), z); return [Math.cos(er) * Math.sin(ar), Math.sin(er), Math.cos(er) * Math.cos(ar)]; }
   function upd() {
     const p = X.p, sg = p.ka >= 0 ? 1 : -1, k = kelvin(p.kt), cr = k.map((v, i) => v / WB[i]), cm = Math.max(...cr), col = cr.map((v) => v / cm), hex = rgb2hex(col[0] * 255, col[1] * 255, col[2] * 255);
-    const dk = put(LS.key, p.ka, p.kh, rv(p.kd)), df = put(LS.fill, Math.abs(p.ka) < 12 ? -28 : -sg * 32, 8, rv(FD)), db = put(LS.back, -sg * 142, 38, 2.5);
+    const dk = put(LS.key, p.ka, p.kh, rv(p.kd)), df = put(LS.fill, Math.abs(p.ka) < 12 ? -28 : -sg * 32, 8, rv(FD)), db = put(LS.back, -sg * 142, 38, BKD);
     S.Ek = I0 * p.kp / 100 / (p.kd * p.kd); S.Ef = I0 * p.fp / 100 / (FD * FD); S.Eb = I0 * p.bp / 100 / (BD * BD); S.col = col; S.dirs = [dk, df, db];
     S.ratio = S.Ef > 1 ? S.Ek / S.Ef : Infinity; S.stops = S.Ef > 1 && S.Ek > 1 ? Math.log2(S.Ek / S.Ef) : Infinity;
     const Em = S.Ek * Math.max(0, dk[2]) + S.Ef * Math.max(0, df[2]); S.Em = Em; S.ev = Em > 1 ? Math.log2(Em / 2.5) : 0; S.fn = Em > 1 ? Math.sqrt(2 ** S.ev / 125) : 0;
-    LS.key.l.intensity = S.Ek / 1500; LS.fill.l.intensity = S.Ef / 1500; LS.back.l.intensity = S.Eb / 1500; bgL.intensity = p.bg / 100 * 2.4;
+    LS.key.l.intensity = S.Ek / 1500; LS.fill.l.intensity = S.Ef / 1500; LS.back.l.intensity = S.Eb / 1500 / BKA; bgL.intensity = p.bg / 100 * 2.4;
     [LS.key, LS.fill].forEach((o) => { o.l.color.copy(X.col(hex)); o.st.em.emissive.copy(X.col(hex)); }); LS.key.st.em.emissiveIntensity = 0.1 + p.kp / 100 * 2; LS.fill.st.em.emissiveIntensity = 0.1 + p.fp / 100 * 2; LS.back.st.em.emissiveIntensity = 0.1 + p.bp / 100 * 2;
     LS.key.lb.set(`Гол гэрэл · ${Math.round(S.Ek)} лк`); LS.fill.lb.set(`Дүүргэгч · ${Math.round(S.Ef)} лк`); LS.back.lb.set(`Арын гэрэл · ${Math.round(S.Eb)} лк`);
     const a = Math.abs(p.ka); S.pat = a < 12 ? (p.kh >= 35 ? "Эрвээхэй (butterfly)" : "Нүүрэн (flat)") : a < 38 ? "Гогцоо (loop)" : a < 68 ? (p.kh >= 25 ? "Рембрандт" : "Хажуугийн (short/broad)") : "Хуваасан (split)";
@@ -831,7 +853,9 @@ M.light = (X) => {
     c.beginPath(); c.arc(GX(p.kd), GY(S.Ek), 7, 0, TAU); c.fillStyle = "#e11d48"; c.fill(); tx(c, `${p.kd} м → ${Math.round(S.Ek)} лк`, Math.min(GX(p.kd) + 12, gx + gw - 150), GY(S.Ek) - 14, { s: 14, w: 700, c: "#fda4af" });
     tx(c, "Зайг 2 дахин ихэсгэхэд гэрэлтүүлэг 4 дахин (2 шат) буурна", 446, 598, { s: 13, c: "#94a3b8" });
   };
-  const VIEW = { wide: [[7.0, 6.0, 10.8], [0.7, 2.5, -0.6]], med: [[CX + 3.2, 4.2, CZ + 8.2], [CX - 0.4, 2.5, CZ]], close: [[CX + 1.8, 3.4, CZ + 5.2], [CX, 2.7, CZ]] };
+  // Харагдац: урдаас, гэрэл зурагчны камерын дээгүүр (дүүргэгч шүхэр ба камерт халхлагдахгүй) — гол гэрлийн эсрэг
+  // сүүдэртэй тал (Рембрандтын гурвалжин г.м) харагдана. Ерөнхий план — дэлгэц, бүх гэрлийн тулгуур багтана.
+  const VIEW = { wide: [[CX - 1.2, 7.2, CZ + 11.4], [CX - 2.3, 2.3, CZ - 0.6]], med: [[CX - 0.2, 5.8, CZ + 7.6], [CX, 2.3, CZ]], close: [[CX - 0.25, 4.3, CZ + 4.3], [CX, 2.65, CZ]] };
   return {
     title: "Студийн гурван цэгийн гэрэлтүүлэг",
     goal: "Гол, дүүргэгч, арын гэрлийн <b>байрлал, хүч, өнгөний температурыг</b> тохируулж хөргийн сонгодог гэрэлтүүлгийн хэв маягуудыг (Рембрандт, эрвээхэй, хуваасан, гогцоо) бүтээх; гэрлийн харьцааг шатаар, объект дээрх гэрэлтүүлгийг <b>урвуу квадратын хуулиар</b> тооцоолох.",
@@ -845,12 +869,12 @@ M.light = (X) => {
       { k: "kd", n: "Гол гэрлийн зай", u: "м", min: 0.5, max: 3, step: 0.1, v: 1.5 }, { k: "kp", n: "Гол гэрлийн хүч", u: "%", min: 0, max: 100, step: 5, v: 80 },
       { k: "fp", n: "Дүүргэгч гэрлийн хүч", u: "%", min: 0, max: 100, step: 5, v: 15 }, { k: "bp", n: "Арын гэрлийн хүч", u: "%", min: 0, max: 100, step: 5, v: 30 }, { k: "bg", n: "Дэвсгэрийн гэрэл", u: "%", min: 0, max: 100, step: 5, v: 10 },
       { k: "kt", n: "Өнгөний температур", u: "K", min: 2700, max: 7500, step: 100, v: 5600 },
-      { k: "shot", n: "Кадрын хэмжээ", opts: [["wide", "Ерөнхий план"], ["med", "Дунд план"], ["close", "Ойрын план"]], v: "wide" },
+      { k: "shot", n: "Кадрын хэмжээ (харагдац)", opts: [["wide", "Ерөнхий план — бүх төхөөрөмж"], ["med", "Дунд план"], ["close", "Ойрын план — нүүр"]], v: "med" },
     ],
     actions: [{ k: "meter", n: "Гэрэл хэмжих", icon: "timer", pri: true }, { k: "rec", n: "Бүртгэх", icon: "check" }, { k: "work", n: "Ажлын гэрэл", icon: "zap" }],
     chart: { x: "Гол гэрлийн зай d, м", y: "Гэрэлтүүлэг E, лк", series: [{ n: "E = I/d²", c: "#f59e0b" }] },
     cols: ["Хэв маяг", "Өнцөг, °", "Зай, м", "E гол, лк", "Гол : дүүргэгч", "Шат", "f/N"],
-    view: { pos: VIEW.wide[0], target: VIEW.wide[1] },
+    view: { pos: VIEW.med[0], target: VIEW.med[1] },
     reset() { work = false; dim(); upd(); X.result(null); },
     onParam(k, v) {
       if (k === "pre") { const q = PRE[v]; if (q && q.length > 1) { busyPre = true; ["ka", "kh", "kp", "fp", "bp", "bg"].forEach((n, i) => X.setParam(n, q[i + 1])); busyPre = false; } X.step(0); }
@@ -868,7 +892,7 @@ M.light = (X) => {
     read: () => [["E гол", Math.round(S.Ek), "лк"], ["E дүүргэгч", Math.round(S.Ef), "лк"], ["Харьцаа", ratioTxt()], ["Зөрүү", isFinite(S.stops) ? nf(S.stops, 1) : "∞", "шат"], ["EV", nf(S.ev, 1)], ["f/N", S.fn ? nf(S.fn, 1) : "—"]],
     snap: () => ({ w: work }),
     load(s) { if (!s) return; work = !!s.w; dim(); X.act("work", { on: work }); upd(); },
-    dispose() { GL.restore(); LS.key.l.shadow.map?.dispose?.(); },
+    dispose() { GL.restore(); LS.key.l.shadow.map?.dispose?.(); LS.back.l.shadow.map?.dispose?.(); },
   };
 };
 
@@ -1024,18 +1048,20 @@ M.audio = (X) => {
    7. room — Өрөөний төлөвлөлт
    ============================================================================================ */
 M.room = (X) => {
-  const T = X.T, D = mkMon(X, -5.5, -1.7, 0.45, { title: "Өрөөний план 1:50 — дэлгэц" });
+  const T = X.T, D = mkMon(X, -4.6, -1.8, 0.4, { title: "Өрөөний план 1:50 — дэлгэц" });
   const SC = 1.3, RX = 2.4, CS = 0.1, DW = 0.9;
   const DEF = [
     { id: "bed", n: "Ор", w: 1.4, d: 2.0, h: 0.5, cost: 850 }, { id: "desk", n: "Ширээ", w: 1.2, d: 0.6, h: 0.75, cost: 320 }, { id: "chair", n: "Сандал", w: 0.45, d: 0.45, h: 0.9, cost: 150 },
     { id: "ward", n: "Шүүгээ", w: 1.2, d: 0.6, h: 2.0, cost: 980 }, { id: "sofa", n: "Буйдан", w: 1.8, d: 0.85, h: 0.8, cost: 1200 }, { id: "table", n: "Жижиг ширээ", w: 0.9, d: 0.5, h: 0.4, cost: 180 },
     { id: "shelf", n: "Номын тавиур", w: 0.8, d: 0.3, h: 1.8, cost: 260 }, { id: "rug", n: "Хивс", w: 2.0, d: 1.4, h: 0.02, cost: 240, flat: true }, { id: "lamp", n: "Шалны чийдэн", w: 0.35, d: 0.35, h: 1.6, cost: 90 },
   ], BY = Object.fromEntries(DEF.map((d) => [d.id, d]));
+  // [x, z, эргэлт]: эргэлт 0 — нүүр (+z) өрөөний урд тал руу, 1 — −x (баруун хананаас), 2 — −z, 3 — +x (зүүн хананаас).
+  // Сандлын суудал −z тийш харсан тул ширээний урд талд ширээтэй ижил эргэлттэй тавина. 3-р элемент — санал болгох өрөө [W, L, цонх].
   const LAY = {
-    bed: ["Унтлагын өрөө", (W, L) => ({ bed: [W - 0.75, 1.05, 0], ward: [0.35, 0.65, 1], desk: [clamp(W / 2 - 0.4, 1.35, W - 2.15), 0.35, 0], chair: [clamp(W / 2 - 0.4, 1.35, W - 2.15), 0.95, 0], shelf: [W - 0.2, L - 0.6, 1], rug: [W / 2 - 0.3, L / 2 + 0.4, 0], lamp: [W - 0.25, 2.35, 0] })],
-    live: ["Зочны / ажлын өрөө", (W, L) => ({ sofa: [W / 2, 0.5, 0], table: [W / 2, 1.5, 0], rug: [W / 2, 1.5, 0], shelf: [0.2, 0.6, 1], desk: [W - 0.35, L - 0.8, 1], chair: [W - 0.95, L - 0.8, 3], lamp: [W - 0.3, 0.3, 0] })],
-    studio: ["Нэг өрөө байр (бүх тавилга)", (W, L) => ({ bed: [W - 0.75, 1.05, 0], ward: [0.35, 0.65, 1], desk: [clamp(W / 2 - 0.4, 1.35, W - 2.15), 0.35, 0], chair: [clamp(W / 2 - 0.4, 1.35, W - 2.15), 0.95, 0], sofa: [0.48, 2.25, 1], table: [1.5, 2.25, 1], shelf: [W - 0.2, L - 0.6, 1], rug: [W / 2, L / 2 + 0.4, 0], lamp: [W - 0.25, 2.35, 0] })],
-    bad: ["Буруу байрлал (засах даалгавар)", (W, L) => ({ bed: [0.85, L - 1.15, 0], ward: [W / 2, 0.35, 0], shelf: [W / 2 + 1.1, 0.2, 0], desk: [W - 0.35, 1.6, 1], chair: [W - 0.95, 1.6, 3], rug: [W / 2, L / 2, 0], lamp: [0.3, 1.2, 0] })],
+    bed: ["Унтлагын өрөө", (W, L) => ({ bed: [W - 0.75, 1.05, 0], ward: [0.35, 0.65, 3], desk: [clamp(W / 2 - 0.4, 1.35, W - 2.15), 0.35, 0], chair: [clamp(W / 2 - 0.4, 1.35, W - 2.15), 0.95, 0], shelf: [W - 0.2, L - 0.6, 1], rug: [W / 2 - 0.3, L / 2 + 0.4, 0], lamp: [W - 0.25, 2.35, 0] })],
+    live: ["Зочны / ажлын өрөө", (W, L) => ({ sofa: [W / 2, 0.5, 0], table: [W / 2, 1.5, 0], rug: [W / 2, 1.5, 0], shelf: [0.2, 0.6, 3], desk: [W - 0.35, L - 0.8, 1], chair: [W - 0.95, L - 0.8, 1], lamp: [W - 0.3, 0.3, 0] })],
+    studio: ["Нэг өрөө байр (бүх тавилга)", (W, L) => ({ bed: [W - 0.75, 1.05, 0], ward: [0.35, 0.65, 3], desk: [clamp(W / 2 - 0.4, 1.35, W - 2.15), 0.35, 0], chair: [clamp(W / 2 - 0.4, 1.35, W - 2.15), 0.95, 0], shelf: [0.2, 1.75, 3], sofa: [W - 1.5, L - 0.45, 2], table: [W - 1.5, L - 1.35, 0], rug: [W / 2, L / 2 + 0.2, 0], lamp: [W - 0.3, L - 0.3, 0] }), [5.0, 4.0, 2.2]],
+    bad: ["Буруу байрлал (засах даалгавар)", (W, L) => ({ bed: [0.85, L - 1.15, 0], ward: [W / 2, 0.35, 0], shelf: [W / 2 + 1.1, 0.2, 0], desk: [W - 0.35, 1.6, 1], chair: [W - 0.95, 1.6, 1], rug: [W / 2, L / 2, 0], lamp: [0.3, 1.2, 0] })],
     custom: ["Өөрийн байрлал", null],
   };
   /* ---- 3D макет (бүлэг доторх нэгж — метр) ---- */
@@ -1155,11 +1181,11 @@ M.room = (X) => {
     actions: [{ k: "rec", n: "Хувилбар бүртгэх", icon: "check", pri: true }, { k: "tog", n: "Тавилга нэмэх / хасах", icon: "shuffle" }],
     chart: { x: "Хувилбар", y: "Оноо", yr: [0, 100], lines: [{ y: 85, n: "сайн", c: "#16a34a" }] },
     cols: ["Хувилбар", "Талбай, м²", "Тавилга, %", "Зам, см", "DF, %", "Өртөг, сая ₮", "Оноо"],
-    view: { pos: [3.0, 9.6, 12.2], target: [1.2, 0.9, -0.2] },
+    view: { pos: [2.2, 9.8, 13.0], target: [0.8, 1.0, -0.3] },
     reset() { vars = []; applyLay(X.p.lay); all(); X.result(null); },
     onParam(k, v) {
       if (k === "W" || k === "L" || k === "H" || k === "ww") { X.step(0); if (X.p.lay !== "custom" && (k === "W" || k === "L")) applyLay(X.p.lay); else DEF.forEach((d) => { const it = IT[d.id]; it.x = Math.min(it.x, X.p.W); it.z = Math.min(it.z, X.p.L); }); }
-      else if (k === "lay") { applyLay(v); if (v === "bad") X.step(1); }
+      else if (k === "lay") { const sz = LAY[v] && LAY[v][2]; if (sz) { X.setParam("W", sz[0]); X.setParam("L", sz[1]); X.setParam("ww", sz[2]); X.note(`${LAY[v][0].split(" (")[0]}: жишиг өрөө ${nf(sz[0], 1)} × ${nf(sz[1], 1)} м, цонх ${nf(sz[2], 1)} м`); } applyLay(v); if (v === "bad") X.step(1); }
       else if (k === "sel") syncSel();
       else { const it = IT[X.p.sel]; if (it) { if (!it.on) it.on = true; it.x = X.p.px / 100 * X.p.W; it.z = X.p.pz / 100 * X.p.L; it.rot = +X.p.rot; if (X.p.lay !== "custom") X.setParam("lay", "custom"); X.step(2); } }
       all(); if (A.walk >= 80 && !A.door && A.blocked < 0.05) X.step(3);
@@ -1181,7 +1207,7 @@ M.room = (X) => {
    8. city — Сүүдрийн судалгаа
    ============================================================================================ */
 M.city = (X) => {
-  const T = X.T, D = mkMon(X, -5.9, -1.5, 0.52, { w: 4.7, h: 2.89, title: "Нарны тооцоо — дэлгэц" }), GL = sceneLights(X);
+  const T = X.T, D = mkMon(X, -4.9, -2.3, 0.35, { w: 4.2, h: 2.58, title: "Нарны тооцоо — дэлгэц" }), GL = sceneLights(X);
   const U = 20, PXc = 2.3, SW = 200, SD = 136, ZN = -24, FH = 3, RULE = 2;
   const DATES = { win: [355, "12-р сарын 22 · өвлийн туйл"], nov: [305, "11-р сарын 1"], equ: [80, "3-р сарын 21 · тэнцэл"], sum: [172, "6-р сарын 22 · зуны туйл"] };
   const cg = new T.Group(); cg.scale.setScalar(1 / U); cg.position.set(PXc, 0.12, 0); X.g.add(cg);
@@ -1229,7 +1255,8 @@ M.city = (X) => {
     gc.fillStyle = "#6b7280"; gc.fillRect(G(0), Z(-62), 90, 42); gc.strokeStyle = "#e5e7eb"; gc.lineWidth = 1; for (let i = 1; i < 6; i++) { gc.beginPath(); gc.moveTo(G(0) + i * 15, Z(-62)); gc.lineTo(G(0) + i * 15, Z(-62) + 42); gc.stroke(); }
     gc.fillStyle = "#374151"; gc.font = "800 20px " + FN; gc.textAlign = "center"; gc.fillText("Х", 300, 44); gc.beginPath(); gc.moveTo(300, 26); gc.lineTo(292, 34); gc.lineTo(308, 34); gc.fill(); gnd.refresh();
     const site = SW * SD, fp = BL.reduce((s, b) => s + (b.x1 - b.x0) * (b.z1 - b.z0), 0), gfa = BL.reduce((s, b) => s + (b.x1 - b.x0) * (b.z1 - b.z0) * b.fl, 0), res = BL.filter((b) => b.res).reduce((s, b) => s + (b.x1 - b.x0) * (b.z1 - b.z0) * b.fl, 0);
-    R.bcr = fp / site * 100; R.far = gfa / site; R.green = Math.max(0, (SW - 16) * (SD - 16) - fp - 2 * 184 * 4 - 2 * 4 * gap - 30 * R.pd - 30 * 14) / site * 100; // доторх талбай − барилга − явган зам − тоглоомын талбай − зогсоол R.dens = res / 18 / (site / 1e4); R.hmax = Math.max(...hs) * FH;
+    R.bcr = fp / site * 100; R.far = gfa / site; R.green = Math.max(0, (SW - 16) * (SD - 16) - fp - 2 * 184 * 4 - 2 * 4 * gap - 30 * R.pd - 30 * 14) / site * 100; // доторх талбай − барилга − явган зам − тоглоомын талбай − зогсоол
+    R.dens = res / 18 / (site / 1e4); R.hmax = Math.max(...hs) * FH; // 18 м² / хүн; урд эгнээний хамгийн өндөр барилга
   }
   function study() {
     Sn.decl = declOf(); const tl = []; R.hours = dayHours(null, tl); R.ctr = tl;
@@ -1245,13 +1272,15 @@ M.city = (X) => {
   function sunUpd() {
     sunAt(tm, Sn); const d = Sn.dir, up = Sn.alt > 0, k = clamp(Math.sin(Math.max(0, Sn.alt)) * 3, 0, 1);
     sunM.visible = up; sunLb.show(up); rayL.visible = up; if (up) { sunM.position.set(PXc + d[0] * RS, 0.12 + d[1] * RS, d[2] * RS); rayP.set([sunM.position.x, sunM.position.y, sunM.position.z, PXc, 0.2, R.pz / U]); rayG.attributes.position.needsUpdate = true; sunLb.set(`Нар · ${nf(Sn.alt / RAD, 1)}°`); }
-    if (GL.ok) { GL.sun.position.set(PXc + d[0] * 30, Math.max(0.5, d[1] * 30), d[2] * 30); GL.sun.intensity = up ? 0.4 + 1.25 * k : 0; GL.sun.color.copy(k < 0.5 ? SUNC[0] : SUNC[1]); GL.hemi.intensity = 0.14 + 0.3 * k; GL.fill.intensity = 0.06 + 0.1 * k; }
+    // чиглэлт гэрлийн зорилт — эх цэг (0,0,0): байрлал нь нарны чиглэлтэй яг давхцана (ширээний ±12 сүүдрийн хүрээ хотыг бүрхэнэ)
+    if (GL.ok) { GL.sun.position.set(d[0] * 30, Math.max(0.5, d[1] * 30), d[2] * 30); GL.sun.intensity = up ? 0.4 + 1.25 * k : 0; GL.sun.color.copy(k < 0.5 ? SUNC[0] : SUNC[1]); GL.hemi.intensity = 0.14 + 0.3 * k; GL.fill.intensity = 0.06 + 0.1 * k; }
   }
-  const SUNC = [X.col("#ffc98a"), X.col("#fff6e6")]; window.__mc = { BL, GL, cg, X, sunM }; /*DBG*/
+  const SUNC = [X.col("#ffc98a"), X.col("#fff6e6")];
+  const hm = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; }; // 9.995 → 10:00
   const lenNow = () => Sn.alt > 0.01 ? R.hmax / Math.tan(Sn.alt) : Infinity;
   const scv = canvas(380, 262), sx = scv.getContext("2d");
   D.draw = (c, W, H) => {
-    const p = X.p, up = Sn.alt > 0; chrome(c, W, H, "Сүүдрийн судалгаа · " + DATES[p.date][1], `φ ${nf(p.lat, 1)}° · ${Math.floor(tm)}:${String(Math.round((tm % 1) * 60)).padStart(2, "0")}`);
+    const p = X.p, up = Sn.alt > 0; chrome(c, W, H, "Сүүдрийн судалгаа · " + DATES[p.date][1], `φ ${nf(p.lat, 1)}° · ${hm(tm)}`);
     pnl(c, 16, 46, 596, 438, "Сүүдрийн план (хойд зүг дээр)", up ? "сүүдэр " + (isFinite(lenNow()) ? nf(Math.min(999, lenNow()), 0) : "∞") + " м" : "шөнө");
     const k = 2.85, ox = 29, oy = 80, PX = (x) => ox + (x + SW / 2) * k, PZ = (z) => oy + (z + SD / 2) * k;
     c.save(); c.beginPath(); c.rect(ox, oy, SW * k, SD * k); c.clip(); c.drawImage(gcv, ox, oy, SW * k, SD * k);
@@ -1274,12 +1303,11 @@ M.city = (X) => {
     pnl(c, 628, 284, 380, 200, "Тооцоо");
     [["Нарны өндөр / азимут", up ? `${nf(Sn.alt / RAD, 1)}° / ${nf(Sn.az / RAD, 0)}°` : "тэнгэрийн хаяанаас доош"], ["Үд дундын өндөр 90° − φ + δ", nf(R.noonAlt, 1) + "°"], ["Сүүдрийн урт h / tan α (" + R.hmax + " м)", isFinite(lenNow()) ? nf(Math.min(9999, lenNow()), 0) + " м" : "∞"], ["Барилгажилт / FAR", nf(R.bcr, 1) + "% / " + nf(R.far, 2)], ["Ногоон байгууламж", nf(R.green, 1) + "%"], ["Нягтрал", nf(R.dens, 0) + " хүн/га"]].forEach(([n, v], i) => { tx(c, n, 642, 320 + i * 28, { s: 13, c: "#94a3b8" }); tx(c, v, 996, 320 + i * 28, { s: 14, w: 700, a: "right", m: true }); });
   };
-  const hm = (h) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60) % 60).padStart(2, "0")}`;
   return {
     title: "Сүүдрийн судалгаа: нар, барилгын өндөр, зай",
     goal: "Өргөрөг, улирал, цагаас хамаарах <b>нарны өндөр ба азимутыг</b> тооцож, барилгын сүүдрийн уртыг h / tan α томьёогоор олох; тоглоомын талбай ба орон сууцны фасадад өдөрт хэдэн цаг нар тусахыг цацрагийн шалгалтаар тодорхойлж, барилгын өндөр, хоорондын зайг нормд нийцүүлэх.",
     kit: ["Хорооллын масс загвар 1 : 2000 (8 барилга, тоглоомын талбай, мод, зам)", "Нарны замыг дуурайх чиглэлт гэрэл (гелиодон)", "Нарны тооцооны програмтай компьютер"],
-    theory: "<b>Нарны хазайлт</b>: δ = 23.44°·sin(360°·(284 + n)/365), n — жилийн өдөр.<br><b>Цагийн өнцөг</b>: ω = 15°·(t − 12).<br><b>Нарны өндөр</b>: sin α = sin φ·sin δ + cos φ·cos δ·cos ω; үд дунд α = 90° − φ + δ (Улаанбаатар φ = 47.9°: өвлийн туйлд 18.7°, зуны туйлд 65.5°).<br><b>Азимут</b> (урд зүгээс): cos A = (sin α·sin φ − sin δ)/(cos α·cos φ).<br><b>Сүүдрийн урт</b>: L = h / tan α. <b>Өдрийн урт</b>: 2·arccos(−tan φ·tan δ)/15 цаг.<br><b>Нарны цаг</b>: өдрийг 10 минутын алхмаар гүйлгэж, цэг бүрээс нар руу татсан цацраг барилгатай огтлолцох эсэхийг шалгана. Норм: тоглоомын талбай, орон сууцны цонхонд өдөрт ≥ 2 цаг тасралтгүй шууд нар.<br><b>FAR</b> (талбайн ашиглалтын коэфф.) = нийт давхрын талбай / газрын талбай; <b>барилгажилт</b> = барилгын суурийн талбай / газрын талбай.",
+    theory: "<b>Нарны хазайлт</b>: δ = 23.44°·sin(360°·(284 + n)/365), n — жилийн өдөр.<br><b>Цагийн өнцөг</b>: ω = 15°·(t − 12).<br><b>Нарны өндөр</b>: sin α = sin φ·sin δ + cos φ·cos δ·cos ω; үд дунд α = 90° − φ + δ (Улаанбаатар φ = 47.9°: өвлийн туйлд 18.7°, зуны туйлд 65.5°).<br><b>Азимут</b> (урд зүгээс): cos A = (sin α·sin φ − sin δ)/(cos α·cos φ).<br><b>Сүүдрийн урт</b>: L = h / tan α. <b>Өдрийн урт</b>: 2·arccos(−tan φ·tan δ)/15 цаг.<br><b>Нарны цаг</b>: өдрийг 10 минутын алхмаар гүйлгэж, цэг бүрээс нар руу татсан цацраг барилгатай огтлолцох эсэхийг шалгана. Нарны цаг = Σ f·Δt (f — тухайн 10 минутад нартай байсан шалгах цэгийн хувь), өөрөөр хэлбэл шалгах цэгүүдийн дундаж нийт нарны цаг. Норм: тоглоомын талбай, орон сууцны цонхонд өдөрт нийт ≥ 2 цаг шууд нар.<br><b>FAR</b> (талбайн ашиглалтын коэфф.) = нийт давхрын талбай / газрын талбай; <b>барилгажилт</b> = барилгын суурийн талбай / газрын талбай.",
     safety: "Нар руу шууд бүү хар. Макетын хурц ирмэгтэй хэсгүүдийг болгоомжтой барь. Гелиодоны чийдэн халдаг.",
     steps: ["Өвлийн туйлын өдрийг сонгож «Өдрийг гүйлгэх» товчоор сүүдрийн хөдөлгөөнийг ажигла", "Цагийг 12:00 болгож үд дундын нарны өндөр, сүүдрийн уртыг h / tan α томьёогоор шалга", "Урд эгнээний давхрын тоог өсгөж тоглоомын талбайн нарны цаг хэрхэн буурахыг хар", "Барилга хоорондын зайг өөрчилж нормыг (≥ 2 цаг) хангах хамгийн бага зайг ол", "Тэнцэл, зуны туйл, өөр өргөрөгт харьцуул; шалгах цэгийг фасад болгож үз", "Хувилбаруудаа «Бүртгэх» товчоор хүснэгтэд нэмж FAR, ногоон байгууламжийг харьцуул"],
     params: [
@@ -1291,7 +1319,8 @@ M.city = (X) => {
     actions: [{ k: "play", n: "Өдрийг гүйлгэх", icon: "play", pri: true }, { k: "rec", n: "Бүртгэх", icon: "check" }],
     chart: { x: "Цаг (нарны)", y: "Сүүдрийн урт, м", yr: [0, 400], series: [{ n: "", c: "#f59e0b" }] },
     cols: ["Огноо", "φ, °", "Давхар", "Зай, м", "Үдийн α, °", "Үдийн сүүдэр, м", "Нарны цаг", "Норм", "FAR", "Ногоон, %"],
-    view: { pos: [4.5, 9.5, 12.5], target: [0.6, 0.8, -0.5] },
+    // ~55° дээрээс: урд эгнээний (27 м) ард орших хашаа, тоглоомын талбай ба сүүдэр харагдана; дэлгэц багтана
+    view: { pos: [0.6, 14.4, 9.8], target: [0.8, 0.2, -0.6] },
     reset() { sunM.castShadow = false; sunM.receiveShadow = false; playing = false; tm = X.p.time; Sn.decl = declOf(); layout(); study(); sunUpd(); X.result(null); },
     onParam(k, v) {
       if (k === "time") { tm = v; sunUpd(); if (X.p.ch === "shadow") plot(); X.step(1); D.dirty(); return; }

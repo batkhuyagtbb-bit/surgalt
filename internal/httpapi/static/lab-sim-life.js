@@ -46,6 +46,8 @@ const ell = (X, rx, ry, rz, c, x = 0, y = 0, z = 0, o) => { const m = X.sphere(1
 const sgn = (v, d = 1) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
 // дэлгэц (X.screen) / шошгыг (X.label) зөвхөн утга өөрчлөгдсөн үед шинэчилнэ — канвас, текстурыг кадр бүр дахин зурахгүй
 const setIf = (o, v) => { const k = Array.isArray(v) ? v.join("\n") : String(v); if (o._lv !== k) { o._lv = k; o.set(v); } };
+// бүлгийг нуухдаа доторх mesh-үүдийг ч нууна: lab.js-ийн hit() зөвхөн mesh.visible-ийг шалгадаг тул нуусан эд анги товшилт, tooltip барихгүй
+const setVis = (o, on) => { on = !!on; if (o._vis === on) return; o._vis = on; o.visible = on; o.traverse((m) => { if (m.isMesh) m.visible = on; }); };
 
 /* =====================================================================================================
    body — хүний бие: эрхтэн тогтолцоо (organs), зүрхний цохилт ба дасгал (pulse), уушгины багтаамж (lung)
@@ -60,13 +62,13 @@ function simOrgans(X) {
     circ: ["Цусны эргэлтийн", "Зүрх цусыг артериар шахаж, венээр буцаан авна. Насанд хүрсэн хүний ≈5 л цус минут тутамд бүтэн эргэнэ; хүчилтөрөгч, шим тэжээл зөөж, CO₂-ыг авч гарна."],
     resp: ["Амьсгалын", "Агаар хамар → цагаан мөгөөрсөн хоолой → гуурс → уушгины цулцан (≈300–500 сая, гадаргуу ≈70 м²) хүрч, O₂ цусанд, CO₂ агаарт шилжинэ."],
     dig: ["Хоол боловсруулах", "Хоол ам → улаан хоолой → ходоод → нарийн гэдэс (шимэгдэлт) → бүдүүн гэдэс. Элэг цөс ялгаруулж өөх тосыг задлахад тусална. Нийт зам ≈ 9 м."],
-    excr: ["Ялгаруулах", "Хоёр бөөр өдөрт ≈180 л цус шүүж, ≈1.5 л шээс үүсгэнэ; шээс шээлүүрээр давсагт хуримтлагдана. Ус, давсны тэнцвэрийг зохицуулна."],
+    excr: ["Ялгаруулах", "Хоёр бөөрөөр өдөрт ≈1700 л цус урсаж, ≈180 л анхдагч шээс (шүүдэс) шүүгдэнэ; түүний 99% нь буцаж шимэгдээд ≈1.5 л шээс болтлоо өтгөрнө. Шээс шээлүүрээр давсагт хуримтлагдана. Ус, давсны тэнцвэрийг зохицуулна."],
     nerv: ["Мэдрэлийн", "Тархи, нугас (төв мэдрэлийн тогтолцоо) мэдээллийг боловсруулж, мэдрэлээр дохиог 120 м/с хүртэл хурдтай дамжуулна."],
   };
   // k, grp (хос эрхтэн нэг хариулт), нэр, тогтолцоо, өнгө, масс (г, график), масс, хэмжээ, үүрэг, асуултын сэжүүр, задлах чиглэл
   const ORG = [
-    ["brain", "brain", "Тархи", "nerv", "#e9a5a0", 1400, "≈1.4 кг", "эзлэхүүн ≈1.3 л; ≈86 тэрбум мэдрэлийн эс", "Сэтгэхүй, ой санамж, хөдөлгөөн, мэдрэхүйг удирдана. Биеийн массын 2% боловч хүчилтөрөгчийн 20%-ийг хэрэглэнэ.", "Сэтгэхүй, хөдөлгөөнийг удирддаг эрхтнийг ол", [0, 1.3, 0.3]],
-    ["cord", "cord", "Нугас", "nerv", "#f1df9a", 35, "≈35 г", "урт 43–45 см, Ø ≈1 см", "Тархи ба биеийн хооронд дохио дамжуулна; энгийн рефлексийн (өвдөгний г.м.) төв.", "Нурууны сувагт байрлах, рефлексийн төв болсон эрхтнийг ол", [0, 0, -1.6]],
+    ["brain", "brain", "Тархи", "nerv", "#e9a5a0", 1400, "≈1.4 кг", "эзлэхүүн ≈1.3 л; ≈86 тэрбум мэдрэлийн эс", "Сэтгэхүй, ой санамж, хөдөлгөөн, мэдрэхүйг удирдана. Биеийн массын 2% боловч хүчилтөрөгчийн 20%-ийг хэрэглэнэ.", "Сэтгэхүй, хөдөлгөөнийг удирддаг эрхтнийг ол", [0, 0.95, 0.3]],
+    ["cord", "cord", "Нугас", "nerv", "#f1df9a", 35, "≈35 г", "урт 43–45 см, Ø ≈1 см", "Тархи ба биеийн хооронд дохио дамжуулна; энгийн рефлексийн (өвдөгний г.м.) төв.", "Нурууны сувагт байрлах, рефлексийн төв болсон эрхтнийг ол", [3.7, 0.4, 0.6]], // нурууны ард нуугдахгүйн тулд хажуу тийш задарна
     ["heart", "heart", "Зүрх", "circ", "#b3261e", 300, "250–350 г", "атгасан гарын чинээ (≈12×9 см), 4 тасалгаатай", "Цусыг шахна: тайван үед ≈5 л/мин, өдөрт ≈100 000 удаа агшина.", "Цусыг судсаар шахдаг булчинлаг эрхтнийг ол", [0.5, 0.4, 2.0]],
     ["aorta", "aorta", "Гол судас (аорт)", "circ", "#d8362c", 0, "—", "Ø ≈2.5 см — биеийн хамгийн том артери", "Хүчилтөрөгчөөр баялаг цусыг зүүн ховдлоос бүх биед түгээнэ.", "Биеийн хамгийн том артерийг ол", [0.9, 0.9, 1.2]],
     ["vena", "vena", "Хөндий вен", "circ", "#3157b7", 0, "—", "дээд ба доод хөндий вен, Ø ≈2–3 см", "Хүчилтөрөгч багатай цусыг биеэс баруун тосгуурт буцаана.", "Цусыг зүрхэнд буцааж авчирдаг том венийг ол", [-0.9, 0.9, 1.2]],
@@ -76,10 +78,10 @@ function simOrgans(X) {
     ["liver", "liver", "Элэг", "dig", "#7b2d26", 1500, "≈1.5 кг (хамгийн том дотор эрхтэн)", "≈26×15×8 см", "Цөс ялгаруулна, хорт бодисыг саармагжуулна, гликоген нөөцөлнө, цусны уураг нийлэгжүүлнэ.", "Цөс ялгаруулж, хорыг саармагжуулдаг хамгийн том дотор эрхтнийг ол", [-1.7, -0.1, 1.6]],
     ["stomach", "stomach", "Ходоод", "dig", "#e2a48a", 150, "≈150 г (хоосон)", "багтаамж 1–1.5 л", "Давсны хүчил (pH 1.5–2), пепсинээр уургийг задалж, хоолыг 2–4 цаг зуурна.", "Хоолыг хүчил, пепсинээр задалдаг уут хэлбэрийн эрхтнийг ол", [1.7, -0.1, 1.6]],
     ["sint", "sint", "Нарийн гэдэс", "dig", "#eab0a0", 650, "≈0.65 кг", "урт 5–6 м, Ø 2.5–3 см", "Шим тэжээлийн 90%-ийг хөхлөг (цэлмэн)-өөр шимнэ; шимэх гадаргуу ≈30 м².", "Шим тэжээл цусанд шимэгддэг, хамгийн урт эрхтнийг ол", [0, -0.6, 2.2]],
-    ["lint", "lint", "Бүдүүн гэдэс", "dig", "#c98f73", 400, "≈0.4 кг", "урт ≈1.5 м, Ø ≈6 см", "Ус, эрдэс давсыг шимж, өтгөн бүрдүүлнэ; гэдэсний бичил биетэн K, B витамин нийлэгжүүлнэ.", "Ус шимж өтгөн бүрдүүлдэг эрхтнийг ол", [0, -1.0, 1.3]],
+    ["lint", "lint", "Бүдүүн гэдэс", "dig", "#c98f73", 400, "≈0.4 кг", "урт ≈1.5 м, Ø ≈6 см", "Ус, эрдэс давсыг шимж, өтгөн бүрдүүлнэ; гэдэсний бичил биетэн K, B витамин нийлэгжүүлнэ.", "Ус шимж өтгөн бүрдүүлдэг эрхтнийг ол", [0, -0.55, 1.5]], // задлахад суурь, тавцанд шигдэхгүй
     ["kidR", "kid", "Баруун бөөр", "excr", "#8e3b2f", 140, "120–150 г", "≈11×6×3 см; ≈1 сая нефрон", "Цусыг шүүж шээс үүсгэнэ, ус–давсны тэнцвэр, цусны даралтыг зохицуулна.", "Цусыг шүүж шээс үүсгэдэг шош хэлбэрийн эрхтнийг ол", [-1.6, -0.2, -1.2]],
     ["kidL", "kid", "Зүүн бөөр", "excr", "#8e3b2f", 150, "120–150 г", "≈11×6×3 см; ≈1 сая нефрон", "Цусыг шүүж шээс үүсгэнэ, ус–давсны тэнцвэр, цусны даралтыг зохицуулна.", "Цусыг шүүж шээс үүсгэдэг шош хэлбэрийн эрхтнийг ол", [1.6, -0.2, -1.2]],
-    ["bladder", "bladder", "Давсаг", "excr", "#e3c35e", 50, "≈50 г (хоосон)", "багтаамж 400–600 мл", "Шээсийг түр хуримтлуулж, шээсний сүвээр гадагшлуулна.", "Шээс түр хуримтлагддаг эрхтнийг ол", [0, -1.3, 1.9]],
+    ["bladder", "bladder", "Давсаг", "excr", "#e3c35e", 50, "≈50 г (хоосон)", "багтаамж 400–600 мл", "Шээсийг түр хуримтлуулж, шээсний сүвээр гадагшлуулна.", "Шээс түр хуримтлагддаг эрхтнийг ол", [0, -0.9, 2.3]],
   ].map(([k, grp, n, sys, c, gm, mass, size, fn, clue, ex]) => ({ k, grp, n, sys, c, gm, mass, size, fn, clue, ex })); // gm — масс, г (o.g нь 3D бүлэг)
   const byK = Object.fromEntries(ORG.map((o) => [o.k, o]));
 
@@ -103,7 +105,8 @@ function simOrgans(X) {
     ribG.add(X.tube(pts, 0.055, "#efe6d0", { seg: 30, r: 0.7 }));
   }
   { const st = X.rbox(0.3, 1.7, 0.1, 0.04, "#efe6d0", { r: 0.7 }); st.position.set(0, 2.95, 0.8); ribG.add(st); }
-  X.tag(ribG, "Хавирганы тор (12 хос хавирга, өвчүү) — дарж нуух / харуулах", () => { X.setParam("ribs", !X.p.ribs); ribG.visible = !!X.p.ribs; });
+  const setRibs = (on) => setVis(ribG, on); // нуусан хавирга ард нь байгаа эрхтний товшилтыг булаахгүй
+  X.tag(ribG, "Хавирганы тор (12 хос хавирга, өвчүү) — дарж нуух / харуулах", () => { X.setParam("ribs", !X.p.ribs); setRibs(X.p.ribs); });
 
   /* ---- эрхтнүүд ---- */
   const brainTex = (() => { const [cv, c] = cv2d(256, 256); c.fillStyle = "#e9a5a0"; c.fillRect(0, 0, 256, 256); const R = rng(7); c.strokeStyle = "#b86a6c"; c.lineWidth = 3.2; c.lineCap = "round";
@@ -132,6 +135,8 @@ function simOrgans(X) {
     o.m = own(X, o.c, { r: o.k === "brain" ? 0.7 : 0.5, map: o.k === "brain" ? brainTex : null });
     o.g = new T.Group(); builders[o.k](o.m).forEach((p) => o.g.add(p)); TG.add(o.g);
     bx.setFromObject(o.g); bx.getCenter(bc); o.cx = bc.x; o.cz = bc.z; o.minY = bx.min.y; o.w = bx.max.x - bx.min.x;
+    // шошгоны цэг: эрхтний дээд талын төв (o.g нь TG-ийн 0 цэгт, эд ангиуд нь үнэмлэхүй координаттай)
+    o.anc = new T.Object3D(); o.anc.position.set(bc.x, bx.max.y + 0.12, bc.z); o.g.add(o.anc);
     o.removed = false; o.i = i; o.tgt = new T.Vector3(); o.col0 = X.col(o.c); o.dim = false;
     X.tag(o.g, o.n, () => pickOrgan(o));
   });
@@ -140,7 +145,7 @@ function simOrgans(X) {
   TRAYX.forEach((tx) => { const t = X.add(X.rbox(4.6, 0.1, 3.3, 0.06, "#cbd5e1", { m: 0.7, r: 0.3 }), tx, 0, 0.3); X.tag(t, "Багажны тавиур — авсан эрхтнүүд");
     for (const z of [-0.6, 1.0]) for (const x of [-1.65, -0.55, 0.55, 1.65]) SLOT.push([tx + x, 0.1, 0.3 + z]); });
   const slotOf = { liver: 0, lungR: 1, heart: 2, brain: 3, kidR: 4, vena: 5, trachea: 6, cord: 7, lint: 8, lungL: 9, sint: 10, stomach: 11, aorta: 12, kidL: 13, bladder: 14 };
-  const lbl = X.label("", ORG[2].g, { cls: "hot" }); lbl.show(false);
+  const lbl = X.label("", ORG[2].anc, { cls: "hot" }); lbl.show(false);
   const qlbl = X.label("", [0, 9.55, TZ], { cls: "big" }); qlbl.show(false);
   X.label("Баруун тал", [-2.2, 1.2, 0.6]); X.label("Зүүн тал", [2.2, 1.2, 0.6]);
 
@@ -164,10 +169,10 @@ function simOrgans(X) {
     const list = ORG.filter((q) => q.gm > 0 && (s === "all" || q.sys === s));
     X.bars(list.map((q) => [q.n.replace("Баруун ", "Б.").replace("Зүүн ", "З.").replace(" гэдэс", " г."), q.gm, q.c]));
   }
-  function select(o) { sel = o; if (o) { lbl.obj = o.g; lbl.set(o.n); } lbl.show(!!o && !(quiz && quiz.on)); styleAll(); showInfo(); if (o) X.step(0); }
+  function select(o) { sel = o; if (o) { lbl.obj = o.anc; lbl.set(o.n); } lbl.show(!!o && !(quiz && quiz.on)); styleAll(); showInfo(); if (o) X.step(0); }
   function nextQ() {
     const q = quiz; if (q.i >= q.list.length) return endQuiz();
-    const o = byK[q.list[q.i]], byName = q.i % 2 === 0; q.cur = { o, txt: byName ? `«${o.n.replace("Баруун ", "").replace("Зүүн ", "").replace(/^./, (c) => c.toUpperCase())}»-г ол` : o.clue };
+    const o = byK[q.list[q.i]], byName = q.i % 2 === 0; q.cur = { o, txt: byName ? `«${o.n.replace("Баруун ", "").replace("Зүүн ", "").replace(/^./, (c) => c.toUpperCase())}» хаана байна?` : o.clue };
     qlbl.set(`❓ ${q.i + 1}/${q.list.length}: ${q.cur.txt}`); qlbl.show(true); showInfo();
   }
   function endQuiz() {
@@ -201,8 +206,8 @@ function simOrgans(X) {
     chart: { x: "Эрхтэн", y: "Масс, г" },
     cols: ["Эрхтэн / асуулт", "Тогтолцоо / хариулт", "Масс, хэмжээ / оноо"],
     view: { pos: [0, 6.4, 16.2], target: [0, 4.4, 0] },
-    reset() { quiz = null; sel = null; hlT = 0; lastUi = ""; ORG.forEach((o) => { o.removed = false; o.g.position.set(0, 0, 0); }); ribG.visible = X.p.ribs !== false; qlbl.show(false); lbl.show(false); X.result(null); styleAll(); showInfo(); },
-    onParam(k) { if (k === "ribs") ribG.visible = !!X.p.ribs; if (k === "sys") { styleAll(); showInfo(); if (X.p.sys !== "all") X.step(1); } },
+    reset() { quiz = null; sel = null; hlT = 0; lastUi = ""; ORG.forEach((o) => { o.removed = false; o.g.position.set(0, 0, 0); }); setRibs(X.p.ribs !== false); qlbl.show(false); lbl.show(false); X.result(null); styleAll(); showInfo(); },
+    onParam(k) { if (k === "ribs") setRibs(X.p.ribs); if (k === "sys") { styleAll(); showInfo(); if (X.p.sys !== "all") X.step(1); } },
     onAction(k) {
       if (k === "take") { if (!sel) return X.note("Эхлээд эрхтэн дээр дарж сонгоно", true); setRemoved(sel, !sel.removed); }
       else if (k === "back") ORG.forEach((o) => (o.removed = false));
@@ -243,7 +248,7 @@ function simPulse(X) {
   const FIT = { low: ["Дасгал бага хийдэг", 8, 42, 100, 1.15], avg: ["Дунд зэрэг", 0, 30, 62, 1.0], ath: ["Тамирчин", -16, 22, 34, 0.82] };
   /* ---- 3D: шатны дасгал хийгч ---- */
   X.tag(X.add(X.rbox(4.6, 0.05, 2.6, 0.02, "#334155", { r: 0.9 }), -5.3, 0, 0.2), "Дасгалын дэвсгэр");
-  const HS = 0.8, SX = 0.95, stepB = X.add(X.rbox(1.3, HS, 1.9, 0.05, "#f59e0b", { r: 0.7 }), -4.55, 0.05, 0.2); X.tag(stepB, "Шатны тавцан (Харвардын степ-тест, 1:4 загвар)");
+  const HS = 0.8, SX = 0.95, stepB = X.add(X.rbox(1.3, HS, 1.9, 0.05, "#f59e0b", { r: 0.7 }), -4.55, 0.05, 0.2); X.tag(stepB, "Шатны тавцан 30 см — 3 минутын степ-тест (YMCA), 1:4 загвар");
   const fig = new T.Group(); X.add(fig, -5.85, 0.05, 0.2); X.tag(fig, "Сорилд оролцогч (загвар)");
   const hip = new T.Group(); fig.add(hip);
   const torso = X.cyl(0.4, 0.33, 1.6, "#2563eb", { r: 0.7 }); torso.scale.z = 0.62; hip.add(torso);
@@ -349,7 +354,8 @@ function simPulse(X) {
     tick(dt, rt) {
       const sp = +X.p.spd || 1, ds = dt * sp, f = fit(), r0 = rest();
       if (phase === "ex") {
-        tEx += ds; t += ds; HR += (target() + 1.2 * tEx / 60 - HR) * (1 - Math.exp(-ds / f[2])); peak = Math.max(peak, HR);
+        // зорилтот түвшин + зүрх судасны «шилжилт» (≈1.2 ц/мин минут тутам), гэхдээ насны ЗЦmax-аас хэтрэхгүй
+        tEx += ds; t += ds; HR += (Math.min(hmax(), target() + 1.2 * tEx / 60) - HR) * (1 - Math.exp(-ds / f[2])); peak = Math.max(peak, HR);
         if (tEx >= X.p.dur * 60) stopEx();
       } else if (phase === "rec" || phase === "done") {
         tRec += ds; t += ds; const k1 = Math.exp(-ds / f[3]), k2 = Math.exp(-ds / (f[3] * 4.5)); a1 *= k1; a2 *= k2; HR = r0 + a1 + a2;
@@ -393,7 +399,7 @@ function simLung(X) {
   const dia = new T.Mesh(new T.SphereGeometry(1.58, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), X.mat("#b45309", { r: 0.6, side: 2 })); X.add(dia, LX, 1.2, LZ); X.tag(dia, "Өрц (резинэн хальс) — доошлоход уушги тэлнэ");
   X.tag(lungs[0], "Уушги"); X.tag(lungs[1], "Уушги");
   /* ---- усан хонхот спирометр ---- */
-  X.add(X.rbox(4.6, 0.16, 3.0, 0.06, "#2b3340", { r: 0.4 }), SPX + 0.5, 0, SPZ);
+  X.add(X.rbox(3.9, 0.16, 3.0, 0.06, "#2b3340", { r: 0.4 }), SPX + 0.2, 0, SPZ);
   const tank = X.add(X.cyl(1.3, 1.3, 3.4, X.glass(), { seg: 44, open: true }), SPX, 0.16, SPZ); tank.renderOrder = 2; X.tag(tank, "Спирометрийн усан сав");
   X.add(X.cyl(1.3, 1.3, 0.06, "#64748b", { m: 0.5 }), SPX, 0.16, SPZ); { const rim = X.add(new T.Mesh(new T.TorusGeometry(1.3, 0.035, 8, 48), X.mat("#475569", { m: 0.6 })), SPX, 3.56, SPZ); rim.rotation.x = Math.PI / 2; }
   const water = X.add(X.cyl(1.26, 1.26, 2.9, X.mat("#7cc4f0", { op: 0.42, r: 0.1 }), { seg: 44 }), SPX, 0.2, SPZ); water.renderOrder = 1;
@@ -403,17 +409,21 @@ function simLung(X) {
     const sc = cvPlane(X, 0.5, 2.6, 96, 500, { lit: true }); sc.ctx.fillStyle = "#fffdf5"; sc.ctx.fillRect(0, 0, 96, 500); sc.ctx.fillStyle = "#111827"; sc.ctx.font = FONT(26); sc.ctx.textAlign = "right"; sc.ctx.textBaseline = "middle";
     for (let i = 0; i <= 16; i++) { const y = 490 - i * 30; sc.ctx.fillRect(0, y - 1.5, i % 2 ? 22 : 40, 3); if (i % 2 === 0) sc.ctx.fillText(String(i / 2), 92, y); } sc.refresh(); sc.mesh.position.set(0, 1.55, 1.03); bell.add(sc.mesh); }
   X.tag(bell, "Хөвөгч хонх — доторх агаарын эзлэхүүнээр өндөр нь өөрчлөгдөнө (1 л ≈ 3.06 см)");
-  [-1.75, 1.75].forEach((x) => X.add(X.cyl(0.07, 0.07, 7.9, "#c7ccd4", { m: 0.85, r: 0.25 }), SPX + x, 0.16, SPZ));
-  X.add(X.rbox(3.9, 0.16, 0.2, 0.04, "#475569", { m: 0.5 }), SPX, 8.0, SPZ);
-  const PUY = 7.6, pul = X.add(X.cyl(0.32, 0.32, 0.1, "#94a3b8", { m: 0.8, r: 0.3 }), SPX + 0.32, PUY, SPZ); pul.geometry.rotateX(Math.PI / 2); pul.position.y = PUY;
-  X.add(X.box(0.06, 0.4, 0.06, "#475569"), SPX + 0.32, PUY, SPZ - 0.1);
-  const cordM = X.mat("#111827", { r: 0.8 }), cordA = X.add(X.cyl(0.015, 0.015, 1, cordM, { seg: 6 }), SPX, 0, SPZ), cordB = X.add(X.cyl(0.015, 0.015, 1, cordM, { seg: 6 }), SPX + 0.64, 0, SPZ);
-  const cw = new T.Group(); X.g.add(cw); cw.position.set(SPX + 0.64, 0, SPZ); cw.add(X.cyl(0.16, 0.16, 0.5, "#b45309", { m: 0.6, r: 0.35 }));
-  { const arm = X.box(1.5, 0.04, 0.04, "#334155"); arm.position.set(0.85, 0.22, 0.25); cw.add(arm); const j = X.box(0.04, 0.04, 0.3, "#334155"); j.position.set(0.1, 0.22, 0.12); cw.add(j); const pen = X.cyl(0.0, 0.05, 0.22, "#dc2626"); pen.rotation.z = Math.PI / 2; pen.position.set(1.7, 0.24, 0.25); cw.add(pen); }
-  X.tag(cw, "Эсрэг жин ба бичигч үзэг");
-  // кимограф (бичлэгийн хүрд)
-  const DX = SPX + 3.3, DZ = SPZ + 0.25, DR = 0.8, DH = 3.6, DY0 = 2.6;
-  X.add(X.rbox(1.6, 0.5, 1.6, 0.08, "#e2e8f0", { r: 0.5 }), DX, 0.16, DZ); X.add(X.cyl(0.06, 0.06, DY0 - 0.5, "#94a3b8", { m: 0.8 }), DX, 0.6, DZ);
+  [-1.5, 1.5].forEach((x) => X.add(X.cyl(0.07, 0.07, 7.9, "#c7ccd4", { m: 0.85, r: 0.25 }), SPX + x, 0.16, SPZ));
+  X.add(X.rbox(4.0, 0.16, 0.2, 0.04, "#475569", { m: 0.5 }), SPX + 0.25, 8.0, SPZ);
+  // хоёр дамар: хонхны тэнхлэгийн дээр ба савны гадна — эсрэг жин савнаас гадна, кимографын хүрдний хажууд унжиж, үзэг нь хүрдэнд хүрнэ
+  const PUY = 7.6, PR = 0.32, P2X = 2.58, CWX = P2X + PR, CWH = 0.6, CWR = 0.13, PENY = 0.3, CWK = 9.0; // эсрэг жин: cwy = CWK − хонхны орой (утасны урт тогтмол)
+  const mkPul = (x) => { const p = X.add(X.cyl(PR, PR, 0.1, "#94a3b8", { m: 0.8, r: 0.3 }), x, PUY, SPZ - 0.05); p.geometry.rotateX(Math.PI / 2); X.add(X.box(0.06, 0.4, 0.06, "#475569"), x, PUY, SPZ - 0.08); return p; };
+  const pul = mkPul(SPX + PR), pul2 = mkPul(P2X);
+  const cordM = X.mat("#111827", { r: 0.8 }), cordA = X.add(X.cyl(0.015, 0.015, 1, cordM, { seg: 6 }), SPX, 0, SPZ), cordB = X.add(X.cyl(0.015, 0.015, 1, cordM, { seg: 6 }), CWX, 0, SPZ);
+  { const ct = X.add(X.cyl(0.015, 0.015, P2X - SPX - PR, cordM, { seg: 6 }), SPX + PR, PUY + PR, SPZ); ct.rotation.z = -Math.PI / 2; } // дамруудын дээгүүрх утас
+  const cw = new T.Group(); X.g.add(cw); cw.position.set(CWX, 5, SPZ); cw.add(X.cyl(CWR, CWR, CWH, "#b45309", { m: 0.6, r: 0.35 }));
+  { const eye = X.cyl(0.035, 0.035, 0.06, "#334155", { m: 0.6 }); eye.position.y = CWH; cw.add(eye); const hold = X.box(0.06, 0.08, 0.09, "#334155"); hold.position.set(CWR, PENY - 0.04, 0); cw.add(hold);
+    const pen = X.cyl(0, 0.028, 0.1, "#dc2626"); pen.rotation.z = -Math.PI / 2; pen.position.set(CWR - 0.03, PENY, 0); cw.add(pen); } // үзгийн үзүүр x = CWX + 0.2 = хүрдний гадарга
+  X.tag(cw, "Эсрэг жин ба бичигч үзэг — амьсгал авахад хонх доошилж, үзэг дээшилнэ");
+  // кимограф (бичлэгийн хүрд) — эсрэг жингийн үзэг хүрдний зүүн (−x) талд хүрнэ
+  const DX = SPX + 3.3, DZ = SPZ, DR = 0.8, DH = 3.6, DY0 = 2.6;
+  X.add(X.rbox(1.4, 0.66, 1.4, 0.08, "#e2e8f0", { r: 0.5 }), DX, 0, DZ); X.add(X.cyl(0.06, 0.06, DY0 - 0.6, "#94a3b8", { m: 0.8 }), DX, 0.66, DZ);
   const [kcv, kc] = cv2d(1024, 512), ktex = cvTex(X, kcv); ktex.wrapS = T.RepeatWrapping;
   const drum = X.add(X.cyl(DR, DR, DH, new T.MeshStandardMaterial({ map: ktex, roughness: 0.7 }), { seg: 48 }), DX, DY0, DZ); X.tag(drum, "Кимограф — эргэдэг хүрдэн дээр спирограмм бичигдэнэ");
   X.add(X.cyl(DR + 0.04, DR + 0.04, 0.06, "#475569", { m: 0.5 }), DX, DY0 - 0.06, DZ); X.add(X.cyl(DR + 0.04, DR + 0.04, 0.06, "#475569", { m: 0.5 }), DX, DY0 + DH, DZ);
@@ -429,14 +439,15 @@ function simLung(X) {
   const BX = 6.1, BZ = 1.3, mBal = own(X, "#ef4444", { r: 0.25 }), bal = X.add(X.sphere(1, mBal, { seg: 32 }), BX, 0.3, BZ); X.tag(bal, "Агаарын бөмбөлөг — диаметрээр эзлэхүүнийг тооцно: V = πd³/6");
   const knot = X.add(X.cyl(0.02, 0.07, 0.12, mBal), BX, 0, BZ);
   const rul = cvPlane(X, 3.2, 0.42, 640, 84, { lit: true, side: 2 }); { const c = rul.ctx; c.fillStyle = "#fde68a"; c.fillRect(0, 0, 640, 84); c.fillStyle = "#111827"; c.font = FONT(24); c.textAlign = "center"; for (let i = 0; i <= 30; i++) { const x = 20 + i * 20; c.fillRect(x - 1, 0, 2, i % 5 ? 20 : 34); if (i % 5 === 0) c.fillText(String(i), x, 60); } rul.refresh(); }
-  rul.mesh.position.set(BX, 0.25, BZ - 1.25); rul.mesh.rotation.x = -0.25; X.g.add(rul.mesh); X.add(X.box(3.2, 0.04, 0.3, "#a16207"), BX, 0, BZ - 1.2); X.tag(rul.mesh, "Шугам (см)");
+  rul.mesh.position.set(BX + 0.25, 0.25, BZ - 1.25); rul.mesh.rotation.x = -0.25; X.g.add(rul.mesh); X.add(X.box(3.2, 0.04, 0.3, "#a16207"), BX + 0.25, 0, BZ - 1.2); X.tag(rul.mesh, "Шугам (см)");
   X.label("Уушгины загвар", [LX, 6.1, LZ]); X.label("Усан спирометр", [SPX, 8.5, SPZ]); X.label("Кимограф", [DX, DY0 + DH + 0.5, DZ]);
   const blbl = X.label("Бөмбөлөг", bal), vlbl = X.label("", [SPX - 0.2, 4.6, SPZ + 1.3], { cls: "big" });
 
   /* ---- загвар ---- */
   let seed = newSeed(), v = 0, t = 0, seg = null, q = [], vBal = 0, meas = {}, lastPlot = -1, flow = 0, kx = -1, ky = 0, fStart = null, frame = 0, plotted = 0;
   const pred = () => { const m = X.p.sex === "m"; return (m ? 27.63 - 0.112 * X.p.age : 21.78 - 0.101 * X.p.age) * X.p.ht / 1000; };
-  const V = () => { const R = rng(seed), ind = 0.94 + R() * 0.12, vc = pred() * ind * (X.p.sport ? 1.12 : 1) * (X.p.smoke ? 0.9 : 1), tv = clamp(0.1 * vc * (0.9 + R() * 0.25), 0.3, 0.75), erv = 0.25 * vc * (0.92 + R() * 0.16); return { vc, tv, erv, irv: vc - tv - erv, rv: 0.3 * vc, tau: X.p.smoke ? 0.82 : 0.44 }; };
+  // τ — хүчлэн гаргалтын хугацааны тогтмол: эрүүл 0.44 с (FEV₁/VC ≈ 90%), тамхичин 1.15 с (≈ 58% — 70%-ийн босгоос тодорхой доогуур)
+  const V = () => { const R = rng(seed), ind = 0.94 + R() * 0.12, vc = pred() * ind * (X.p.sport ? 1.12 : 1) * (X.p.smoke ? 0.9 : 1), tv = clamp(0.1 * vc * (0.9 + R() * 0.25), 0.3, 0.75), erv = 0.25 * vc * (0.92 + R() * 0.16); return { vc, tv, erv, irv: vc - tv - erv, rv: 0.3 * vc, tau: X.p.smoke ? 1.15 : 0.44 }; };
   const idle = () => !seg && !q.length;
   function clearDrum() { kc.fillStyle = "#fffdf2"; kc.fillRect(0, 0, 1024, 512); kc.strokeStyle = "rgba(220,60,60,.25)"; kc.lineWidth = 1; kc.beginPath(); for (let x = 0; x <= 1024; x += 32) { kc.moveTo(x, 0); kc.lineTo(x, 512); } for (let y = 0; y <= 512; y += 32) { kc.moveTo(0, y); kc.lineTo(1024, y); } kc.stroke(); ktex.needsUpdate = true; kx = -1; }
   const bellRise = () => { const P = V(); return 0.42 + (P.vc * 0.72 - (X.p.meth === "bal" ? 0 : v)) / 3.27; }; // хонхны доторх агаар = V0 − v
@@ -500,26 +511,30 @@ function simLung(X) {
       else if (k === "force") { fStart = { v0: v, t0: t, fev1: 0 }; if (X.p.meth === "bal") vBal = 0; program("force"); }
     },
     tick(dt, rt) {
-      const P = V(); let pv = v;
+      const P = V(); let pv = v, wrote = false;
       if (!seg && q.length) { seg = q.shift(); seg.t = 0; seg.v0 = v; if (seg.end) { finishSeg(seg.end); seg = null; } }
       if (seg) {
-        seg.t += dt; t += dt;
+        const sk = seg.k; seg.t += dt; t += dt; wrote = true;
         if (seg.hold != null) { if (seg.t >= seg.hold) seg = null; }
         else if (seg.k === "force") { const e = 1 - Math.exp(-seg.t / P.tau); v = seg.v0 + (seg.to - seg.v0) * e; if (fStart && seg.t <= 1) fStart.fev1 = seg.v0 - v; if (seg.t >= seg.d) { v = seg.to + (v - seg.to) * 0; seg = null; } }
         else { const e = 0.5 - 0.5 * Math.cos(Math.PI * clamp(seg.t / seg.d, 0, 1)); v = lerp(seg.v0, seg.to, e); if (seg.t >= seg.d) seg = null; }
         flow = (v - pv) / Math.max(dt, 1e-4);
-        if (X.p.meth === "bal" && v < pv && fStart) vBal += (pv - v) * 0.92;
+        if (X.p.meth === "bal" && v < pv && sk === "force") vBal += (pv - v) * 0.92; // зөвхөн хүчлэн гаргалтын агаар бөмбөлөгт орно
         if (t - lastPlot >= 0.1) { lastPlot = t; X.plot(0, +t.toFixed(1), +v.toFixed(3)); plotted++; }
-        // кимограф: 40 с нэг эргэлт
-        const x = (t % 40) / 40 * 1024, y = 300 - v * 62; if (kx >= 0 && x > kx) { kc.strokeStyle = "#b91c1c"; kc.lineWidth = 3; kc.lineCap = "round"; kc.beginPath(); kc.moveTo(kx, ky); kc.lineTo(x, y); kc.stroke(); ktex.needsUpdate = true; } else if (kx >= 0 && x < kx) { clearDrum(); } kx = x; ky = y;
       } else flow = 0;
       // 3D
       const tot = P.rv + P.erv + v, s = Math.cbrt(tot / (P.rv + P.erv)) * (1 + 0.004 * Math.sin(rt * 2)); lungs[0].scale.set(s, 0.9 + 0.1 * s * s, s); lungs[1].scale.set(s, 0.9 + 0.1 * s * s, s);
       dia.scale.y = clamp(0.5 - v * 0.14, 0.08, 0.75);
       const rise = bellRise(), by = 0.25 + rise; bell.position.y += (by - bell.position.y) * Math.min(1, dt * 14);
-      const topY = bell.position.y + 3.13, cwy = clamp(PUY - 0.3 - (4.3 - (PUY - topY)), 0.3, PUY - 0.9);
-      cordA.position.y = topY; cordA.scale.y = Math.max(0.01, PUY - topY); cw.position.y = cwy; cordB.position.y = cwy + 0.5; cordB.scale.y = Math.max(0.01, PUY - cwy - 0.5);
-      pul.rotation.z = -bell.position.y * 3.1; drum.rotation.y = -(t % 40) / 40 * Math.PI * 2 + Math.PI / 2;
+      const topY = bell.position.y + 3.13, cwy = clamp(CWK - topY, 1.0, PUY - PR - CWH - 0.1);
+      cordA.position.y = topY; cordA.scale.y = Math.max(0.01, PUY - topY); cw.position.y = cwy; cordB.position.y = cwy + CWH; cordB.scale.y = Math.max(0.01, PUY - cwy - CWH);
+      pul.rotation.z = pul2.rotation.z = -bell.position.y * 3.1;
+      // кимограф: 40 с нэг эргэлт; хүрд урагш (камер тийш) эргэнэ. Шинэ цэгийг үзэг хүрч буй (−x тал) текселд, үзгийн бодит өндрөөр бичнэ:
+      // CylinderGeometry-д u → θ = 2πu (x = R·sinθ); хүрдний эргэлт φ = 2πs − π/2 тул u = 1 − s цэг үргэлж θ + φ = 3π/2 (−x) дээр байна
+      const ks = (t % 40) / 40; drum.rotation.y = ks * Math.PI * 2 - Math.PI / 2;
+      if (wrote) { const x = ks * 1024, y = (1 - (cwy + PENY - DY0) / DH) * 512;
+        if (kx >= 0 && x > kx) { kc.strokeStyle = "#b91c1c"; kc.lineWidth = 3; kc.lineCap = "round"; kc.beginPath(); kc.moveTo(1024 - kx, ky); kc.lineTo(1024 - x, y); kc.stroke(); ktex.needsUpdate = true; } else if (kx >= 0 && x < kx) clearDrum();
+        kx = x; ky = y; }
       const rb = Math.max(0.12, Math.cbrt(3 * vBal / (4 * Math.PI))); bal.scale.set(rb, rb * 1.08, rb); bal.position.y = rb * 1.08 + 0.1; knot.position.y = 0.0; knot.visible = true;
       mBal.color.copy(cBal0).lerp(cBal1, clamp(vBal / 4, 0, 1));
       setIf(vlbl, X.p.meth === "bal" ? `d = ${(2 * rb * 10).toFixed(1)} см` : `V = ${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)} л`);
@@ -562,9 +577,10 @@ function simPlant(X) {
     o.mLamp = own(X, "#fff4c2", { e: "#ffe9a0", ei: 1 }); const lp = X.add(X.box(1.3, 0.03, 0.6, o.mLamp), x, 7.13, 0); X.tag(lp, "LED гэрэл (тохируулдаг)");
     o.mCone = new T.MeshBasicMaterial({ color: X.col("#fff1b0"), transparent: true, opacity: 0.1, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false });
     const cone = new T.Mesh(new T.CylinderGeometry(0.55, 1.35, 5.6, 24, 1, true), o.mCone); cone.position.set(x, 4.32, 0); cone.renderOrder = 4; X.g.add(cone);
-    // шугам (см)
+    // шугам (см): ваарны ард тавиур дээр зогсох гадсан дээр бэхэлсэн, 0 нь хөрсний гадаргын түвшинд (ваарны ирмэгт хүрэхгүй: тэнхлэгээс ≥ 0.89)
     const ru = cvPlane(X, 0.34, 5.0, 68, 1000, { lit: true }); { const c = ru.ctx; c.fillStyle = "#fef9c3"; c.fillRect(0, 0, 68, 1000); c.fillStyle = "#1f2937"; c.font = FONT(22); c.textAlign = "right"; c.textBaseline = "middle"; for (let k = 0; k <= 50; k++) { const y = 1000 - k * 20; c.fillRect(0, y - 1, k % 5 ? 14 : 26, 2); if (k % 10 === 0 && k) c.fillText(String(k), 64, y); } ru.refresh(); }
-    ru.mesh.position.set(x + 1.02, SOILY + 2.5, -0.3); X.g.add(ru.mesh); X.tag(ru.mesh, "Шугам (см)"); X.add(X.box(0.38, 5.0, 0.03, "#a16207"), x + 1.02, SOILY, -0.33);
+    ru.mesh.position.set(x + 1.02, SOILY + 2.5, -0.3); X.g.add(ru.mesh); X.tag(ru.mesh, "Шугам (см) — 0 нь хөрсний гадаргын түвшинд");
+    X.add(X.box(0.38, SOILY + 5.0 - 0.12, 0.03, "#a16207"), x + 1.02, 0.12, -0.33); X.add(X.rbox(0.5, 0.08, 0.42, 0.02, "#7c4a14", { r: 0.7 }), x + 1.02, 0.12, -0.33);
     o.card = cvPlane(X, 1.7, 0.86, 340, 172, { lit: true }); o.card.mesh.position.set(x, 0.55, 1.42); o.card.mesh.rotation.x = -0.5; X.g.add(o.card.mesh); X.tag(o.card.mesh, `Бүлэг ${i + 1}-ийн нөхцөл`);
     o.lbl = X.label("", [x, 6.55, 0]);
     return o;
@@ -716,11 +732,15 @@ function simMoist(X) {
 
   /* ---- төлөв ---- */
   let seed = newSeed(), drying = false, tDry = 0, onBal = -1, balVal = 0, cmode = "", infOn = false, tInf = 0, lastPlot = -1, dropAcc = 0, done = [], frame = 0, lastDryPlot = -1;
+  // хатаалт ба нэвчилтийн цэгүүдийг тусад нь хадгалж, зөвхөн тухайн графикийн горимд зурна (хоёр процесс зэрэг явж болно)
+  let dryH = [[], [], [], []], infH = [[], [], [], []];
+  const CHC = { dry: { x: "Хатаасан хугацаа, цаг", y: "Жин (сав + хөрс), г", xr: [0, 24] }, inf: { x: "t, мин", y: "Шүүрсэн ус, мл", xr: [0, 360] } };
+  const addPt = (m, i, x, y) => { (m === "dry" ? dryH : infH)[i].push([x, y]); if (cmode === m) X.plot(i, x, y); };
   const wField = (s) => { const d = X.p.days, th = s.wp + (s.fc - s.wp) * Math.exp(-d / s.td) + (d < 0.5 ? 0.3 * (s.ts - s.fc) : 0); return th / s.rb; }; // г ус / г хуурай хөрс
   function initDish() { const R = rng(seed); D.forEach((d) => { d.m0 = +(40 + R() * 6).toFixed(2); d.dry = 38 + R() * 8; d.w = wField(d.s) * (0.97 + R() * 0.06); d.x = 0; d.xo = 0; d.m1 = d.m2 = null; d.tDry = 0; }); }
   const mass = (d) => d.m0 + d.dry * (1 + d.w * (1 - d.x)) - d.dry * d.xo;
-  function initCol() { C.forEach((o) => { o.pond = o.pond; o.pv = 0; o.zf = 0; o.inf = 0; o.D = 0; o.G = 0; o.brk = false; o.tb = null; o.te = null; o.fin = false; }); infOn = false; tInf = 0; lastPlot = -1; done = []; }
-  function setChart(m) { if (cmode === m) return; cmode = m; X.plotClear(); if (m === "dry") X.chartCfg({ x: "Хатаасан хугацаа, цаг", y: "Жин (сав + хөрс), г", xr: [0, 24] }); else X.chartCfg({ x: "t, мин", y: "Шүүрсэн ус, мл", xr: [0, 360] }); }
+  function initCol() { C.forEach((o) => { o.pond = o.pond; o.pv = 0; o.zf = 0; o.inf = 0; o.D = 0; o.G = 0; o.brk = false; o.tb = null; o.te = null; o.fin = false; }); infOn = false; tInf = 0; lastPlot = -1; done = []; infH = [[], [], [], []]; }
+  function setChart(m) { if (cmode !== m) { cmode = m; X.chartCfg(CHC[m]); } (m === "dry" ? dryH : infH).forEach((p, i) => X.plotSet(i, p)); }
   function goto(d, loc) { if (d.loc === loc) return; const p = loc === "tray" ? TRAY[d.i] : loc === "bal" ? BAL : OV[d.i], c = d.g.position, lift = Math.max(c.y, p[1]) + 1.6; d.loc = loc; d.mv.stop().go([c.x, lift, c.z], 0.3).go([p[0], lift, loc === "oven" ? 1.2 : p[2]], 0.45).go(loc === "oven" ? [p[0], p[1] + 0.25, 0.2] : [p[0], p[1] + 0.3, p[2]], 0.25).go(p, 0.3); }
   function conclude() {
     const got = D.filter((d) => d.m1 != null && d.m2 != null), fin = C.filter((o) => o.fin || (infOn && o.pv <= 0 && o.G < 0.5));
@@ -748,24 +768,24 @@ function simMoist(X) {
     chart: { x: "t, мин", y: "Шүүрсэн ус, мл", type: "line", series: SOIL.map((s, i) => ({ n: s.n, c: SC[i] })) },
     cols: ["Хөрс", "Хэмжилт", "Утга", "Тооцоо"],
     view: { pos: [0.3, 6.8, 16.4], target: [0.3, 2.5, 0] },
-    reset() { seed = newSeed(); drying = false; tDry = 0; onBal = -1; balVal = 0; cmode = ""; lastDryPlot = -1; initDish(); initCol(); D.forEach((d) => { d.loc = "tray"; d.mv.jump(TRAY[d.i]); }); C.forEach((o) => o.cyl.setLevel(0)); setChart("inf"); X.result(null); X.act("dry", { n: "Хатаах (24 ц)", on: false }); },
+    reset() { seed = newSeed(); drying = false; tDry = 0; onBal = -1; balVal = 0; cmode = ""; lastDryPlot = -1; dryH = [[], [], [], []]; initDish(); initCol(); D.forEach((d) => { d.loc = "tray"; d.mv.jump(TRAY[d.i]); }); C.forEach((o) => o.cyl.setLevel(0)); setChart("inf"); X.result(null); X.act("dry", { n: "Хатаах (24 ц)", on: false }); },
     onParam(k) { if (k === "days") { const any = D.some((d) => d.m1 != null || d.x > 0); if (any) X.note("Шинэ дээж авлаа — жинлэлтийг эхнээс хийнэ"); const R = rng(seed); D.forEach((d) => { R(); R(); d.w = wField(d.s) * (0.97 + R() * 0.06); d.x = 0; d.xo = 0; d.m1 = d.m2 = null; d.tDry = 0; }); if (onBal >= 0) balVal = mass(D[onBal]) + X.noise(0.006); } },
     onAction(k) {
       if (k === "weigh") {
         if (drying) return X.note("Хатааж дуустал хүлээнэ (эсвэл «Хатаахыг зогсоох»)", true);
         const d = D[+X.p.soil || 0]; D.forEach((q) => { if (q !== d && q.loc === "bal") goto(q, "tray"); }); goto(d, "bal"); onBal = d.i; balVal = +(mass(d) + X.noise(0.006)).toFixed(2);
         if (d.x < 0.02) { d.m1 = balVal; X.row([d.s.n, "m₁ — нойтон (аяга + хөрс)", balVal.toFixed(2) + " г", `m₀ = ${d.m0.toFixed(2)} г`]); X.step(0); }
-        else { d.m2 = balVal; const w = d.m1 != null ? (d.m1 - d.m2) / (d.m2 - d.m0) * 100 : null, tru = d.w * 100;
+        else { d.m2 = balVal; const w = d.m1 != null ? (d.m1 - d.m2) / (d.m2 - d.m0) * 100 : null, tru = d.w * 100; if (dryH[0].length) setChart("dry"); // хатаалтын муруйг дахин харуулна
           X.row([d.s.n, `m₂ — ${d.tDry.toFixed(0)} ц, ${X.p.temp} °C`, balVal.toFixed(2) + " г", w != null ? `W = (${d.m1.toFixed(2)} − ${d.m2.toFixed(2)}) / (${d.m2.toFixed(2)} − ${d.m0.toFixed(2)}) = ${w.toFixed(1)}%` : "m₁ хэмжээгүй — чийгийг тооцох боломжгүй"]);
           if (w != null) { X.step(2); if (w < tru * 0.93) X.note("Дутуу хатсан — жин тогтворжоогүй байна", true); else if (w > tru * 1.08) X.note("Хэт өндөр температурт органик бодис шатаж, чийг илүү гарлаа", true); conclude(); } }
       } else if (k === "dry") {
         if (drying) { drying = false; X.act("dry", { n: "Хатаах (24 ц)", on: false }); D.forEach((d) => goto(d, "tray")); return; }
         if (D.every((d) => d.m1 == null)) X.note("Анхаар: нойтон жин m₁-ийг хатаахаас өмнө хэмжих ёстой", true);
-        setChart("dry"); drying = true; tDry = 0; lastDryPlot = -1; onBal = -1; D.forEach((d) => goto(d, "oven")); X.act("dry", { n: "Хатаахыг зогсоох", on: true }); X.step(1);
+        dryH = [[], [], [], []]; setChart("dry"); drying = true; tDry = 0; lastDryPlot = -1; onBal = -1; D.forEach((d) => goto(d, "oven")); X.act("dry", { n: "Хатаахыг зогсоох", on: true }); X.step(1);
       } else if (k === "pour") {
-        setChart("inf"); initCol(); C.forEach((o) => { o.V0 = X.p.vol; o.pv = X.p.vol; o.cyl.setLevel(0); X.drop([CX[o.i], 6.6, CZ], SY0 + SH + 0.2, "#7cc4f0"); }); infOn = true; SOIL.forEach((s, i) => X.plot(i, 0, 0)); X.step(3);
+        initCol(); C.forEach((o) => { o.V0 = X.p.vol; o.pv = X.p.vol; o.cyl.setLevel(0); X.drop([CX[o.i], 6.6, CZ], SY0 + SH + 0.2, "#7cc4f0"); }); infOn = true; SOIL.forEach((s, i) => infH[i].push([0, 0])); setChart("inf"); X.step(3);
       } else if (k === "rec") {
-        if (!infOn) return X.note("Эхлээд «Ус асгах» дарна", true);
+        if (!infOn) return X.note("Эхлээд «Ус асгах» дарна", true); setChart("inf");
         C.forEach((o) => X.row([o.s.n, `Нэвчилт ${Math.round(tInf)} мин (V = ${o.V0} мл)`, `шүүрсэн ${Math.round(o.D + X.noise(0.6))} мл`, o.tb != null ? `эхний дусал ${o.tb < 1 ? (o.tb * 60).toFixed(0) + " с" : o.tb.toFixed(0) + " мин"}; барьсан ${Math.round(o.V0 - o.D - Math.max(0, o.pv))} мл` : o.pv > 0 ? "ус гадарга дээр тогтсон хэвээр" : "ус бүрэн шингэсэн, шүүрээгүй"])); X.step(4); conclude(); if (tInf > 60) X.step(5);
       }
     },
@@ -775,7 +795,7 @@ function simMoist(X) {
       if (drying) {
         const dh = dt * 2.4, Tm = +X.p.temp; tDry += dh;
         D.forEach((d) => { if (d.loc !== "oven" || d.mv.busy) return; const tau = d.s.tau * (Tm < 100 ? 4.5 : Tm > 200 ? 0.5 : 1); d.x += (1 - d.x) * (1 - Math.exp(-dh / tau)); d.tDry += dh; if (Tm > 200) d.xo += (d.s.om / 100 * 0.85 - d.xo) * (1 - Math.exp(-dh / 5)); });
-        if (tDry - lastDryPlot >= 0.5) { lastDryPlot = tDry; D.forEach((d) => X.plot(d.i, +Math.min(24, tDry).toFixed(1), +mass(d).toFixed(2))); }
+        if (tDry - lastDryPlot >= 0.5) { lastDryPlot = tDry; D.forEach((d) => addPt("dry", d.i, +Math.min(24, tDry).toFixed(1), +mass(d).toFixed(2))); }
         if (tDry >= 24) { drying = false; X.act("dry", { n: "Хатаах (24 ц)", on: false }); D.forEach((d) => goto(d, "tray")); X.note("24 цаг хатаалаа — дээжүүдийг дахин жинлэнэ"); }
       }
       mHeat.emissiveIntensity += ((drying ? 1.6 : 0) - mHeat.emissiveIntensity) * Math.min(1, dt * 3);
@@ -790,7 +810,7 @@ function simMoist(X) {
               if (o.pv <= 1e-6 && o.brk) { o.G = (s.ts - s.fc) * AREA * LEN; o.te = tInf; } }
             else if (o.G > 0) { const tau = (s.ts - s.fc) * LEN / s.K * 0.9, dg = o.G * (1 - Math.exp(-h / tau)); o.G -= dg; o.D += dg; if (o.G < 0.3 && !o.fin) { o.fin = true; } }
           } }
-        if (tInf - lastPlot >= 1) { lastPlot = tInf; if (tInf <= 362) C.forEach((o) => X.plot(o.i, +tInf.toFixed(1), +o.D.toFixed(1))); }
+        if (tInf - lastPlot >= 1) { lastPlot = tInf; if (tInf <= 362) C.forEach((o) => addPt("inf", o.i, +tInf.toFixed(1), +o.D.toFixed(1))); }
         dropAcc += dt; if (dropAcc > 0.22) { dropAcc = 0; const act = C.filter((o) => o.brk && (o.pv > 0 || o.G > 0.5)); if (act.length) { const o = act[Math.floor(Math.random() * act.length)]; X.drop([CX[o.i], 2.58, CZ], 0.3 + o.cyl.y, o.i === 3 ? "#b98a4a" : "#7cc4f0"); } }
         C.forEach((o) => { if ((o.fin || (o.pv <= 0 && !o.brk)) && !done.includes(o.i) && tInf > 0.5) { done.push(o.i); if (done.length === 4) { conclude(); X.step(4); } } });
       }
@@ -804,7 +824,7 @@ function simMoist(X) {
     snap: () => ({ seed, drying, tDry, onBal, balVal, infOn, tInf, cmode, d: D.map((d) => [d.x, d.xo, d.m1, d.m2, d.tDry, d.loc]), c: C.map((o) => [o.V0 || 0, o.pv, o.zf, o.inf, o.D, o.G, o.brk ? 1 : 0, o.tb, o.fin ? 1 : 0]) }),
     load(s) {
       if (!s || !s.d) return; if (s.seed !== seed) { seed = s.seed; initDish(); }
-      drying = !!s.drying; tDry = s.tDry || 0; onBal = s.onBal ?? -1; balVal = s.balVal || 0; infOn = !!s.infOn; tInf = s.tInf || 0; lastPlot = tInf; lastDryPlot = tDry; if (s.cmode && s.cmode !== cmode) { cmode = s.cmode; X.chartCfg(cmode === "dry" ? { x: "Хатаасан хугацаа, цаг", y: "Жин (сав + хөрс), г", xr: [0, 24] } : { x: "t, мин", y: "Шүүрсэн ус, мл", xr: [0, 360] }); }
+      drying = !!s.drying; tDry = s.tDry || 0; onBal = s.onBal ?? -1; balVal = s.balVal || 0; infOn = !!s.infOn; tInf = s.tInf || 0; lastPlot = tInf; lastDryPlot = tDry; if ((s.cmode === "dry" || s.cmode === "inf") && s.cmode !== cmode) setChart(s.cmode);
       s.d.forEach((a, i) => { const d = D[i]; [d.x, d.xo, d.m1, d.m2, d.tDry] = a; if (a[5] !== d.loc) { d.loc = a[5]; d.mv.jump(a[5] === "tray" ? TRAY[i] : a[5] === "bal" ? BAL : OV[i]); } });
       (s.c || []).forEach((a, i) => { const o = C[i]; [o.V0, o.pv, o.zf, o.inf, o.D, o.G] = a; o.brk = !!a[6]; o.tb = a[7]; o.fin = !!a[8]; });
       X.act("dry", { n: drying ? "Хатаахыг зогсоох" : "Хатаах (24 ц)", on: drying });
@@ -856,23 +876,23 @@ function simNutri(X) {
   FOOD.forEach((f) => {
     const dx = -7.15 + f.i * 1.1, d = model(f.k); X.add(d, dx, 0.5, -2.45); X.tag(d, `${f.n} — ${Math.round(f.kcal)} ккал/100 г · дарж 1 порц (${f.por} г) нэмэх`, () => addFood(f, f.por));
     const tx = X.text(f.sn, { w: 0.98, size: 44, bg: "#ffffff" }); tx.position.set(dx, 0.25, -1.69); X.g.add(tx);
-    f.tm = model(f.k); const s = SL[f.k]; f.base = MAIN[f.k] ? 0.72 : 1; X.add(f.tm, PCX + s[0], MAIN[f.k] ? 0.17 : 0.1, PCZ + s[1]); f.tm.visible = false; X.tag(f.tm, `${f.n} — дарж 1 порц хасах`, () => addFood(f, -f.por)); f.g = 0;
+    f.tm = model(f.k); const s = SL[f.k]; f.base = MAIN[f.k] ? 0.72 : 1; X.add(f.tm, PCX + s[0], MAIN[f.k] ? 0.17 : 0.1, PCZ + s[1]); setVis(f.tm, false); X.tag(f.tm, `${f.n} — дарж 1 порц хасах`, () => addFood(f, -f.por)); f.g = 0;
   });
-  // шошгоны тавиур (урд баруун буланд, намхан — арын эгнээний хүнсийг халхлахгүй)
-  const cardG = new T.Group(); X.add(cardG, 6.35, 0, 2.2, -0.3);
+  // шошгоны тавиур — урд баруун буланд; оройн ирмэг нь анхны камераас арын эгнээний нэрсийн (тэр дундаа «Ундаа») доор харагдана
+  const cardG = new T.Group(); X.add(cardG, 6.1, 0, 2.8, -0.3); cardG.scale.setScalar(0.82);
   cardG.add(X.rbox(1.9, 0.1, 1.1, 0.04, "#64748b", { r: 0.5 }));
   { const st = X.box(0.1, 1.48, 0.06, "#475569", { m: 0.4 }); st.position.set(0, 0.1, -0.5); st.rotation.x = 0.1; cardG.add(st); }
   const easel = new T.Group(); easel.position.set(0, 0.1, 0.35); easel.rotation.x = -0.42; cardG.add(easel);
   { const bk = X.box(1.72, 2.24, 0.05, "#94a3b8", { r: 0.5 }); bk.position.z = -0.035; easel.add(bk); const lip = X.box(1.72, 0.08, 0.12, "#64748b"); lip.position.z = 0.04; easel.add(lip); }
   const card = cvPlane(X, 1.6, 2.112, 500, 660, { lit: true }); card.mesh.position.set(0, 1.13, 0.0); easel.add(card.mesh); X.tag(card.mesh, "Савласан бүтээгдэхүүний шошго — илчлэгийг тооцоол");
   const sc = X.device({ w: 1.7, h: 0.5, d: 1.3, color: "#f1f5f9", label: "", screen: { w: 1.2, h: 0.28, y: 0.36, px: 260 } }); X.add(sc.g, 3.5, 0, 2.3, -0.15); X.tag(sc.g, "Гал тогооны жин — тавагны нийт жин");
-  const tl = X.label("", [PCX, 2.2, PCZ], { cls: "big" });
+  const tl = X.label("", [PCX, 0.42, PCZ + 1.6], { cls: "big" }); // тавагны урд ирмэг дээр
 
   const need = () => { const w = X.p.wt, bmr = X.p.sex === "m" ? 17.686 * w + 658.2 : 13.384 * w + 692.6; return bmr * (+X.p.pal || 1.6); };
   const tot = () => { let g = 0, P = 0, F = 0, C = 0, S = 0; for (const f of FOOD) { g += f.g; P += f.P * f.g / 100; F += f.F * f.g / 100; C += f.C * f.g / 100; S += f.sug * f.g / 100; } return { g, P, F, C, S, E: 4 * P + 9 * F + 4 * C }; };
   function addFood(f, dg) { f.g = clamp(f.g + dg, 0, 1500); refresh(); if (dg > 0) X.step(1); }
   function refresh() {
-    for (const f of FOOD) { f.tm.visible = f.g > 0; if (f.g > 0) f.tm.scale.setScalar(f.base * clamp(Math.cbrt(f.g / f.por), 0.6, 1.45)); }
+    for (const f of FOOD) { setVis(f.tm, f.g > 0); if (f.g > 0) f.tm.scale.setScalar(f.base * clamp(Math.cbrt(f.g / f.por), 0.6, 1.45)); }
     const t = tot(), mn = need() * MEAL[X.p.meal][1], e = t.E || 1, pp = 4 * t.P / e * 100, fp = 9 * t.F / e * 100, cp = 4 * t.C / e * 100, ok = (v, a, b) => v >= a && v <= b ? "#16a34a" : "#e11d48";
     X.bars(t.E > 0 ? [["Уураг %", +pp.toFixed(1), ok(pp, 10, 30)], ["Өөх тос %", +fp.toFixed(1), ok(fp, 25, 35)], ["Нүүрс ус %", +cp.toFixed(1), ok(cp, 45, 65)], ["Илчлэг %", +(t.E / mn * 100).toFixed(0), ok(t.E / mn * 100, 85, 115)]] : null);
     sc.scr.set(`${Math.round(t.g)} г`); tl.set(t.E > 0 ? `${Math.round(t.E)} ккал` : "Хоосон таваг");
@@ -885,7 +905,9 @@ function simNutri(X) {
     if (fp > 35) tips.push("өөх тос их — шарсан хоол, шоколадыг багасгана"); else if (fp < 25) tips.push("өөх тос бага");
     if (cp > 65) tips.push("нүүрс ус их — будаа, талх, чихэрлэг зүйлийг багасгана"); else if (cp < 45) tips.push("нүүрс ус бага — будаа, төмс, талх нэмнэ");
     if (sp > 10) tips.push(`чөлөөт сахар ${sp.toFixed(0)}% (ДЭМБ: <10%) — ундаа, чихрийг хасна`);
-    if (FOOD.find((f) => f.k === "salad").g + FOOD.find((f) => f.k === "apple").g < 100) tips.push("ногоо, жимс бага (нэг хоолонд ≥150 г)");
+    // ногоо, жимс: ДЭМБ өдөрт ≥400 г → энэ хоолны илчлэгийн хувьтай ижил хэсэг (өдрийн хоолонд 140 г, завсрын хоолонд 40 г)
+    const fv = FOOD.find((f) => f.k === "salad").g + FOOD.find((f) => f.k === "apple").g, fvN = Math.round(400 * MEAL[X.p.meal][1] / 10) * 10;
+    if (fv < fvN) tips.push(`ногоо, жимс бага (${Math.round(fv)} г; энэ хоолонд ≥${fvN} г — ДЭМБ: өдөрт ≥400 г)`);
     X.result(`${MEAL[X.p.meal][0]}: <b>${Math.round(e)} ккал</b> — хэрэгцээний (${Math.round(mn)} ккал) ${r.toFixed(0)}%. Уураг ${t.P.toFixed(0)} г (${pp.toFixed(0)}%), өөх тос ${t.F.toFixed(0)} г (${fp.toFixed(0)}%), нүүрс ус ${t.C.toFixed(0)} г (${cp.toFixed(0)}%). ${tips.length ? "⚠ " + tips.join("; ") + "." : "✓ <b>Тэнцвэртэй хоол</b> — илчлэг ба гурван шим тэжээлийн харьцаа зөвлөмжийн хүрээнд байна."}`);
     if (!tips.length) X.step(4);
   }
@@ -953,11 +975,26 @@ function simFoodTest(X) {
   const PREST = [-5.32, 0.22, 0.78]; // дусаагуур ашиглаагүй үедээ дээжийн аяганд байна
   const pip = new T.Group(); X.g.add(pip); { const b = X.cyl(0.035, 0.012, 0.9, X.glass(), { seg: 10 }); pip.add(b); const bulb = ell(X, 0.1, 0.16, 0.1, "#dc2626", 0, 1.02, 0); pip.add(bulb); } const pmv = mover(pip); pip.position.set(...PREST); X.tag(pip, "Дусаагуур");
   const th = X.add(X.cyl(0.03, 0.03, 2.0, "#f8fafc", { r: 0.2 }), HX + 0.7, hp.topY + 0.2, HZ - 0.3); th.rotation.z = -0.2; X.tag(th, "Термометр");
-  X.label("Усан халаагуур", [HX, 3.3, HZ]); const slbl = X.label("", [-5.6, 1.6, 0.9]), dlbl = X.label("", [TU[4].home[0], 2.9, RZ], { cls: "big" }); dlbl.show(false);
+  X.label("Усан халаагуур", [HX, 3.3, HZ]); const slbl = X.label("", [-5.6, 1.05, 1.35]), dlbl = X.label("", [TU[4].home[0], 2.9, RZ], { cls: "big" }); dlbl.show(false);
+  /* ---- дээжийн тавиур: 8 хүнс + үл мэдэгдэх X, дарж дээж сонгоно (урд эгнээ 5, арын өндөр шатан дээр 4) ---- */
+  const JN = ["Төмс", "Сүү", "Өндөг", "Тос", "Алим", "Талх", "Нимбэг", "Ааруул", "X ?"], JX = -5.95, JZ = -1.8;
+  X.tag(X.add(X.rbox(3.2, 0.08, 2.1, 0.03, "#cbd5e1", { m: 0.5, r: 0.4 }), JX, 0, JZ), "Дээжийн тавиур — лонхон дээр дарж дээж сонгоно");
+  X.add(X.rbox(3.2, 0.4, 0.95, 0.03, "#94a3b8", { m: 0.4, r: 0.5 }), JX, 0.08, JZ - 0.55);
+  const JP = JN.map((_, i) => i < 5 ? [JX - 1.2 + i * 0.6, 0.08, JZ + 0.5] : [JX - 0.9 + (i - 5) * 0.6, 0.48, JZ - 0.55]);
+  JN.forEach((nm, i) => { const g = new T.Group(), s = S[i];
+    g.add(X.cyl(0.215, 0.215, 0.36, X.mat(s ? s.c : "#d9d4c4", { r: 0.55 }), { seg: 22 }));
+    const gl = X.cyl(0.24, 0.24, 0.56, X.glass(), { seg: 22, open: true }); gl.renderOrder = 2; g.add(gl);
+    const lid = X.cyl(0.255, 0.255, 0.08, i === 8 ? "#b91c1c" : "#1f2937", { r: 0.5 }); lid.position.y = 0.56; g.add(lid);
+    const tx = X.text(nm, { w: 0.46, size: 44, bg: "#ffffff" }); tx.position.set(0, 0.24, 0.247); g.add(tx);
+    X.add(g, ...JP[i]); X.tag(g, `${s ? s.n : "Үл мэдэгдэх X"} — дарж дээж сонгох`, () => pickJar(i)); });
+  const jring = X.add(new T.Mesh(new T.TorusGeometry(0.3, 0.025, 8, 36), X.mat("#facc15", { e: "#facc15", ei: 0.8 })), 0, 0, 0); jring.rotation.x = Math.PI / 2;
+  X.label("Дээжүүд", [JX, 1.55, JZ - 0.3]);
+  function pickJar(i) { if (TU.some((u) => u.st === 1)) return X.note("Сорил явагдаж байна — дуустал хүлээнэ", true); X.setParam("samp", i === 8 ? "x" : String(i)); wash(); X.result(null); X.step(0); }
 
   let seed = newSeed(), heat = 0, guessed = false;
   const unk = () => Math.floor(rng(seed)() * S.length), cur = () => X.p.samp === "x" ? S[unk()] : S[+X.p.samp || 0], sname = () => X.p.samp === "x" ? "Үл мэдэгдэх X" : cur().n;
-  function wash() { TU.forEach((u) => { u.st = 0; u.p = 0; u.drops = 0; u.t = 0; u.obs = ""; u.lvl = 0; u.mv.jump(u.home); }); guessed = false; const s = cur(); dish.setColor(X.p.samp === "x" ? "#d9d4c4" : s.c, X.p.samp === "x" ? 0.6 : s.op);
+  function wash() { TU.forEach((u) => { u.st = 0; u.p = 0; u.drops = 0; u.t = 0; u.obs = ""; u.lvl = 0; u.mv.jump(u.home); }); guessed = false; const s = cur();
+    { const jp = JP[X.p.samp === "x" ? 8 : clamp(+X.p.samp || 0, 0, 7)]; jring.position.set(jp[0], jp[1] + 0.03, jp[2]); } // сонгосон лонхыг тодруулна dish.setColor(X.p.samp === "x" ? "#d9d4c4" : s.c, X.p.samp === "x" ? 0.6 : s.op);
     const c = sign.ctx; c.fillStyle = "#fffbeb"; c.fillRect(0, 0, 520, 140); c.strokeStyle = "#b45309"; c.lineWidth = 6; c.strokeRect(4, 4, 512, 132); c.fillStyle = "#111827"; c.font = FONT(sname().length > 16 ? 38 : 48, 800); c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(sname(), 260, 72); sign.refresh(); slbl.set("Дээж: " + sname()); dlbl.show(false); showBars(); }
   function showBars() { const s = cur(), d = TU.map((u) => u.st === 2); X.bars([["Цардуул", d[0] ? s.st * 4 / 3 : 0, "#312e81"], ["Сахар", d[1] ? s.su : 0, "#de7a2a"], ["Уураг", d[2] ? s.pr * 4 / 3 : 0, "#7c3aed"], ["Өөх тос", d[3] ? s.fa * 4 / 3 : 0, "#eab308"], ["С вит.", d[4] ? Math.min(4, s.vc / 12.5) : 0, "#16a34a"]]); }
   function run(i) {
@@ -991,7 +1028,7 @@ function simFoodTest(X) {
     actions: [{ k: "iod", n: "Иод", icon: "drop", pri: true }, { k: "ben", n: "Бенедикт", icon: "fire" }, { k: "biu", n: "Биурет", icon: "drop" }, { k: "eth", n: "Этанол", icon: "drop" }, { k: "dcp", n: "DCPIP", icon: "drop" }, { k: "wash", n: "Шил угаах", icon: "reset" }, { k: "chk", n: "Таамаг шалгах", icon: "check" }],
     chart: { x: "Сорил", y: "Илрэлийн эрч (0–4)", yr: [0, 4] },
     cols: ["Дээж", "Сорил", "Ажиглалт", "Дүгнэлт"],
-    view: { pos: [-0.4, 5.3, 11.6], target: [-0.4, 1.0, 0.3] },
+    view: { pos: [-0.6, 8.2, 13.6], target: [-0.6, 0.9, -0.3] }, // дээжийн тавиур (x ≈ −7.5) — халаагуур (x ≈ 5.7) бүгд багтана
     reset() { seed = newSeed(); heat = 0; X.result(null); wash(); },
     onParam(k) { if (k === "samp") { wash(); X.result(null); } },
     onAction(k) {
@@ -1033,7 +1070,7 @@ function simWood(X) {
   // нэр, нягт (12%, кг/м³), Бринелийн хатуулаг (Н/мм²), уян харимхайн модуль E (ГПа), гулзайлтын бат бэх (МПа), өнгө (цайвар, бараан), үеийн зай, ногоон модны чийг %, тэмдэглэл
   const SP = [
     ["Шинэс", 660, 28, 14.3, 97, "#c98a55", "#8f4f28", 7, 60, "давирхайлаг, ялзралд тэсвэртэй"], ["Нарс", 510, 20, 12.0, 85, "#e3bf86", "#b8803f", 10, 100, "зөөлөн, боловсруулахад хялбар"], ["Хус", 640, 30, 14.2, 110, "#ecdcc0", "#d3bb93", 4, 75, "жигд бүтэцтэй, бат бөх"],
-    ["Улиас", 490, 17, 11.2, 60, "#efe6d2", "#dccdb0", 5, 110, "хөнгөн, зөөлөн, үнэргүй"], ["Царс", 690, 37, 12.3, 95, "#b98d5a", "#7d5a33", 6, 80, "хатуу, сүвэрхэг цагираг, тод зураглал"], ["Гацуур", 450, 15, 9.6, 72, "#eed9a8", "#cfae6e", 8, 90, "хөнгөн, дуу сайн дамжуулна"],
+    ["Улиас", 490, 17, 11.2, 60, "#efe6d2", "#dccdb0", 5, 110, "хөнгөн, зөөлөн, үнэргүй"], ["Царс", 690, 37, 12.3, 95, "#b98d5a", "#7d5a33", 6, 80, "хатуу, сүвэрхэг цагираг, тод зураглал"], ["Гацуур", 450, 15, 11.3, 72, "#eed9a8", "#cfae6e", 8, 90, "хөнгөн, дуу сайн дамжуулна"], // E/ρ ≈ 25 — хамгийн их (резонансын мод)
   ].map(([n, rho, hb, E, mor, c1, c2, ring, green, note], i) => ({ n, rho, hb, E, mor, c1, c2, ring, green, note, i }));
   const COND = { kiln: ["Зуухны хатаалттай (≈8%)", () => 8], air: ["Агаарын хуурай (≈13%)", () => 13], wet: ["Чийгтэй агуулахад (≈24%)", () => 24], green: ["Шинэ тайрсан (ногоон)", (s) => s.green] };
   const USE = { floor: ["Шалны хавтан", "hb", "хатуулаг их байх тусам элэгдэл, хонхойлтод тэсвэртэй"], out: ["Гадна талын хашаа, тавцан", "out", "ялзралд тэсвэртэй, нягт, давирхайлаг мод хэрэгтэй"], carve: ["Сийлбэр, тоглоом", "soft", "зөөлөн, жигд бүтэцтэй мод сийлэхэд амар"], music: ["Хөгжмийн зэмсгийн цар (морин хуур)", "spec", "хөнгөн мөртлөө хөшүүн (E/ρ их) мод дууг сайн цуурайтуулна"], furn: ["Тавилга (сандал, ширээ)", "furn", "бат бөх, хатуу, гоё зураглалтай мод"] };
@@ -1086,7 +1123,7 @@ function simWood(X) {
   function start(kind) {
     if (busy > 0) return X.note("Өмнөх сорил дуустал хүлээнэ", true); const s = sp(), w = mc(), p = prop(s, w), rr = rng(seed + s.i * 13 + kind.length); op = kind; X.step(0);
     if (kind === "mass") { busy = 2.2; smv.stop().go([spec.position.x, 1.8, spec.position.z], 0.3).go([P_BAL[0], 1.8, P_BAL[2] - 0.1], 0.5).go([P_BAL[0], P_BAL[1], P_BAL[2] - 0.1], 0.3).wait(1.0, () => { const Lm = 150 + (rr() - 0.5) * 0.8, Wm = 60 + (rr() - 0.5) * 0.5, Hm = 40 + (rr() - 0.5) * 0.5, V = Lm * Wm * Hm / 1000, m = p.rho / 1000 * V * (0.98 + rr() * 0.04) + X.noise(0.05), rho = m / V * 1000; R(s).rho = Math.round(rho); R(s).m = m; X.row([s.n, "Нягт", `${Lm.toFixed(1)}×${Wm.toFixed(1)}×${Hm.toFixed(1)} мм; m = ${m.toFixed(1)} г`, `ρ = m/V = ${Math.round(rho)} кг/м³`]); X.step(1); X.setParam("prop", "rho"); showBars(); }); }
-    else if (kind === "hard") { busy = 4.2; smv.stop().go([spec.position.x, 1.9, spec.position.z], 0.3).go([P_PR[0], 1.9, P_PR[2]], 0.5).go(P_PR, 0.3).wait(2.6, () => { const hb = p.hb * (0.95 + rr() * 0.1), h2 = Math.min(4.9, 2000 / (Math.PI * 10 * hb)), d = Math.sqrt(100 - (10 - h2) ** 2) + X.noise(0.05), HB = 2000 / (Math.PI * 10 * (10 - Math.sqrt(100 - d * d))); R(s).hb = +HB.toFixed(1); dent.visible = true; dent.scale.setScalar(d / 10 / 0.1 * 1.6); X.row([s.n, "Хатуулаг (Бринель)", `F = 1000 Н, D = 10 мм; хонхрын d = ${d.toFixed(2)} мм`, `HB = ${HB.toFixed(1)} Н/мм²`]); X.step(2); X.setParam("prop", "hb"); showBars(); }); }
+    else if (kind === "hard") { busy = 4.2; smv.stop().go([spec.position.x, 1.9, spec.position.z], 0.3).go([P_PR[0], 1.9, P_PR[2]], 0.5).go(P_PR, 0.3).wait(2.6, () => { const hb = p.hb * (0.95 + rr() * 0.1), h2 = Math.min(4.9, 2000 / (Math.PI * 10 * hb)), d = Math.sqrt(100 - (10 - h2) ** 2) + X.noise(0.05), HB = 2000 / (Math.PI * 10 * (10 - Math.sqrt(100 - d * d))); R(s).hb = +HB.toFixed(1); dent.visible = true; dent.scale.setScalar(d / 10 * 1.6); /* CircleGeometry Ø10 мм → бодит d-ээс 1.6 дахин томруулж харуулна */ X.row([s.n, "Хатуулаг (Бринель)", `F = 1000 Н, D = 10 мм; хонхрын d = ${d.toFixed(2)} мм`, `HB = ${HB.toFixed(1)} Н/мм²`]); X.step(2); X.setParam("prop", "hb"); showBars(); }); }
     else if (kind === "moist") { busy = 2.4; const q = spec.position; mmv.stop().go([q.x - 0.25, q.y + BH + 0.9, q.z + 0.8], 0.5).go([q.x - 0.25, q.y + BH + 0.2, q.z + 0.8], 0.3).wait(1.0, () => { const v = Math.min(60, w) * (0.97 + rr() * 0.06) + X.noise(0.3); R(s).mc = +v.toFixed(1); X.row([s.n, "Чийг", `зүүт хэмжигч: ${w > 60 ? ">60" : v.toFixed(1)} %`, v < 10 ? "хэт хуурай" : v <= 15 ? "тавилгад тохирно (8–15%)" : v <= 20 ? "барилгад болно (≤20%)" : "нойтон — хатаах шаардлагатай"]); X.step(3); X.setParam("prop", "mc"); showBars(); }).go(MMH, 0.5); }
     else if (kind === "bend") { // 1 кг-аар нэмж ачаалж, алхам бүрт хазайлтыг уншина
       busy = 1; defl = deflT = 0; broke = false; hangKg = 0; bendPts[s.i] = [[0, 0]];
@@ -1132,7 +1169,7 @@ function simWood(X) {
     onAction(k) {
       if (k !== "chk") return start(k);
       const u = USE[X.p.use], s = sp(), have = SP.filter((q) => res[q.i] && res[q.i].rho && res[q.i].hb); if (have.length < 3) return X.note("Эхлээд дор хаяж 3 модны нягт, хатуулгийг хэмжинэ", true);
-      const score = (q) => u[1] === "hb" ? q.hb : u[1] === "out" ? (q.n === "Шинэс" ? 100 : q.n === "Царс" ? 80 : q.rho / 20) : u[1] === "soft" ? 60 - q.hb - (q.n === "Царс" ? 20 : 0) + (q.n === "Улиас" || q.n === "Хус" ? 6 : 0) : u[1] === "spec" ? q.E / q.rho * 1000 + (q.n === "Гацуур" ? 3 : 0) : q.hb + q.mor / 5 - (q.n === "Шинэс" ? 6 : 0);
+      const score = (q) => u[1] === "hb" ? q.hb : u[1] === "out" ? (q.n === "Шинэс" ? 100 : q.n === "Царс" ? 80 : q.rho / 20) : u[1] === "soft" ? 60 - q.hb - (q.n === "Царс" ? 20 : 0) + (q.n === "Улиас" || q.n === "Хус" ? 6 : 0) : u[1] === "spec" ? q.E / q.rho * 1000 : q.hb + q.mor / 5 - (q.n === "Шинэс" ? 6 : 0);
       const rank = SP.slice().sort((a, b) => score(b) - score(a)), pos = rank.indexOf(s);
       X.result(`<b>${u[0]}</b> — ${u[2]}. Таны сонголт <b>${s.n}</b>: ${pos === 0 ? "✓ хамгийн тохиромжтой" : pos <= 1 ? "✓ сайн сонголт" : pos <= 3 ? "△ болох боловч илүү тохирох нь бий" : "✗ тохиромж муутай"}. Эрэмбэ: ${rank.map((q) => q.n).join(" > ")}.${u[1] === "spec" ? ` (E/ρ: ${rank.slice(0, 3).map((q) => q.n + " " + (q.E / q.rho * 1000).toFixed(1)).join(", ")} ГПа·м³/т)` : ""}`); X.step(5);
     },
@@ -1213,7 +1250,7 @@ function simMeasure(X) {
   let seed = newSeed(), r = 30, rT = 30, c = 24.35, reveal = false, data = {}, dirty = true, uiBox = null, nClamp = 0;
   const part = () => PARTS[+X.p.part || 0], tool = () => X.p.tool, res = () => TOOLS[tool()][1], z0 = () => X.p.zero && tool() !== "rule" ? (tool() === "mic" ? 0.03 : 0.1) : 0;
   const usable = () => { const p = part(), t = tool(); return t === "mic" ? p.kind === "out" && p.v < 25 : t === "rule" ? p.kind === "out" : true; };
-  const freePos = () => { const p = part(); return tool() === "rule" ? c : p.kind === "out" ? c + 8 : p.kind === "in" ? Math.max(0, c - 7) : 0; };
+  const freePos = () => { const p = part(); return tool() === "rule" ? c : p.kind === "out" ? (tool() === "mic" ? Math.min(25, c + 8) : c + 8) : p.kind === "in" ? Math.max(0, c - 7) : 0; }; // микрометр 0–25 мм
   const clamped = () => tool() === "rule" || Math.abs(r - c) < 0.004;
   const reading = () => { const q = res(), v = (tool() === "rule" ? c : r) + z0(); return Math.round(v / q + 1e-6) * q; };
   const key = () => part().i + "|" + tool();
@@ -1221,10 +1258,11 @@ function simMeasure(X) {
   function setup() { newContact(); r = rT = freePos(); reveal = false; dirty = true; drawVernier(); X.setParam("pos", clamp(Math.round(r * 2) / 2, 0, 60)); plotData(); }
   function plotData() { const d = data[key()] || []; X.plotSet(0, d.map((v, i) => [i + 1, v])); X.chartCfg({ lines: d.length ? [{ y: mean(d), n: "дундаж", c: "#16a34a" }] : [] }); }
   function layout() {
-    const p = part(), t = tool(), cal = t === "c05" || t === "c10"; CG.visible = cal; MC.visible = t === "mic"; RG.visible = t === "rule";
-    Object.entries(SH).forEach(([k, m]) => (m.visible = k === p.shape && usable()));
+    // setVis — нуусан багаж, эд ангийн mesh-үүд ч нуугдана (товшилт, tooltip барихгүй); зөвхөн өөрчлөгдөхөд traverse хийнэ
+    const p = part(), t = tool(), cal = t === "c05" || t === "c10"; setVis(CG, cal); setVis(MC, t === "mic"); setVis(RG, t === "rule");
+    Object.entries(SH).forEach(([k, m]) => setVis(m, k === p.shape && usable()));
     const m = SH[p.shape], inn = cal && p.kind === "in"; let x = c / 2, z = 28, y = 0;
-    CG.position.y = inn ? 14.5 : 0; PAR.visible = inn; CH.visible = inn; CH.position.x = c / 2; SH.ring.rotation.x = inn ? Math.PI / 2 : 0;
+    CG.position.y = inn ? 14.5 : 0; setVis(PAR, inn); setVis(CH, inn); CH.position.x = c / 2; SH.ring.rotation.x = inn ? Math.PI / 2 : 0;
     if (cal) { if (inn) { z = -24; y = 16; } if (p.kind === "depth") { x = 210; z = 0; } SG.position.x = r; rod.scale.x = Math.max(0.01, r); rod.position.x = 195 + r / 2; }
     else if (t === "mic") { z = 0; MC.spin.position.x = r; MC.th.position.x = 41 + r; MC.th.rotation.x = -(r / 0.5) * Math.PI * 2; }
     else { z = p.shape === "plate" ? 12 : p.v / 2 + 2; if (p.shape === "plate") z = 12; }
@@ -1319,13 +1357,18 @@ function simTextile(X) {
   /* ---- таталтын машин ---- */
   const TX = -1.1, TZ = -0.5; X.add(X.rbox(2.6, 0.5, 1.7, 0.06, "#334155", { m: 0.4, r: 0.4 }), TX, 0, TZ); [-1, 1].forEach((s) => X.add(X.cyl(0.09, 0.09, 6.0, "#c7ccd4", { m: 0.85, r: 0.25 }), TX + s, 0.5, TZ)); X.add(X.rbox(2.5, 0.3, 0.6, 0.05, "#334155", { m: 0.4 }), TX, 6.4, TZ);
   X.add(X.box(0.8, 0.35, 0.3, "#64748b", { m: 0.5 }), TX, 0.5, TZ); const head = new T.Group(); X.g.add(head); head.position.set(TX, 3.5, TZ); head.add(X.rbox(2.3, 0.28, 0.5, 0.05, "#f59e0b", { r: 0.5 })); { const c = X.box(0.8, 0.35, 0.3, "#64748b", { m: 0.5 }); c.position.y = -0.35; head.add(c); const lc = X.cyl(0.14, 0.14, 0.3, "#1f2937"); lc.position.y = 0.28; head.add(lc); } X.tag(head, "Хөдөлгөөнт хөндлөвч, хүчний мэдрэгч");
-  const sA = X.add(X.box(0.5, 1, 0.02, mFab), TX, 0.85, TZ), sB = X.box(0.5, 1, 0.02, mFab); sB.geometry.translate(0, -1, 0); X.add(sB, TX, 0, TZ); X.tag(sA, "Даавууны тууз 50 × 200 мм");
+  const sA = X.add(X.box(0.5, 1, 0.02, mFab), TX, 0.7, TZ), sB = X.box(0.5, 1, 0.02, mFab); // доод хавчаар 0.5–0.85: туузны үзүүр 0.15 дм хавчигдсан sB.geometry.translate(0, -1, 0); X.add(sB, TX, 0, TZ); X.tag(sA, "Даавууны тууз 50 × 200 мм");
   const tScr = X.screen(1.5, 0.34, { px: 300 }); tScr.mesh.position.set(TX, 0.27, TZ + 0.86); X.g.add(tScr.mesh);
   /* ---- шингээлт ---- */
   const WX = 2.2, WZ = -0.4; X.add(X.cyl(0.5, 0.55, 0.1, "#2b3340"), WX - 1.0, 0, WZ); X.add(X.cyl(0.05, 0.05, 4.6, "#c7ccd4", { m: 0.85 }), WX - 1.0, 0.1, WZ); { const a = X.add(X.cyl(0.035, 0.035, 1.2, "#c7ccd4", { m: 0.85 }), WX - 1.0, 4.3, WZ); a.rotation.z = -Math.PI / 2; }
   const wb = X.vessel("beaker", { r: 0.62, h: 0.9, color: "#2563eb", op: 0.75, level: 0.5 }); X.add(wb.g, WX, 0, WZ); X.tag(wb.g, "Будсан ус");
   X.tag(X.add(X.box(0.32, 4.0, 0.02, mFab), WX, 0.3, WZ), "Туузыг 1 см гүн дүрсэн"); const wet = X.add(X.box(0.33, 1, 0.03, mWet), WX, 0.48, WZ);
-  { const ru = cvPlane(X, 0.3, 2.0, 60, 400, { lit: true }), c = ru.ctx; c.fillStyle = "#fef9c3"; c.fillRect(0, 0, 60, 400); c.fillStyle = "#111827"; c.font = FONT(18); c.textAlign = "right"; c.textBaseline = "middle"; for (let k = 0; k <= 20; k++) { const y = 400 - k * 20; c.fillRect(0, y - 1, k % 5 ? 12 : 22, 2); if (k % 5 === 0 && k) c.fillText(String(k), 58, y); } ru.refresh(); ru.mesh.position.set(WX + 0.42, 1.48, WZ); X.g.add(ru.mesh); X.tag(ru.mesh, "Шугам (см) — усны түвшнээс дээш"); }
+  // шугам: штативын тусдаа хавчаараас туузны хажууд унжина, 0 нь усны түвшинд (≈0.47) — усанд хүрэхгүй
+  { const RW = 0.26, RH = 2.1, RY = 0.47, RX = WX - 0.32, ru = cvPlane(X, RW, RH, 52, 420, { lit: true }), c = ru.ctx; c.fillStyle = "#fef9c3"; c.fillRect(0, 0, 52, 420); c.fillStyle = "#111827"; c.font = FONT(18); c.textAlign = "right"; c.textBaseline = "middle";
+    for (let k = 0; k <= 21; k++) { const y = 420 - k * 20; c.fillRect(0, y - 1, k % 5 ? 11 : 20, 2); if (k % 5 === 0 && k) c.fillText(String(k), 50, y); } ru.refresh();
+    ru.mesh.position.set(RX, RY + RH / 2, WZ + 0.012); X.g.add(ru.mesh); X.tag(ru.mesh, "Шугам (см) — 0 нь усны түвшинд"); X.add(X.box(RW, RH + 0.06, 0.02, "#a16207"), RX, RY, WZ);
+    const arm = X.add(X.cyl(0.03, 0.03, 1.0 - 0.32, "#c7ccd4", { m: 0.85 }), WX - 1.0, RY + RH + 0.1, WZ); arm.rotation.z = -Math.PI / 2;
+    X.add(X.box(0.12, 0.12, 0.12, "#374151", { m: 0.5 }), WX - 1.0, RY + RH + 0.04, WZ); X.add(X.box(0.3, 0.12, 0.08, "#475569", { m: 0.4 }), RX, RY + RH - 0.04, WZ); }
   /* ---- угаалга, агшилт ---- */
   const HX = 5.1, HZ = -1.5, hp = X.hotplate(); X.add(hp.g, HX, 0, HZ); const wash = X.vessel("beaker", { r: 0.95, h: 1.3, color: "#cfe8f5", op: 0.4, level: 0.7 }); X.add(wash.g, HX, hp.topY, HZ); X.tag(wash.g, "Угаалгын уусмал (30 мин)"); const bub = X.bubbles({ x: HX, z: HZ, r: 0.7, y0: hp.topY + 0.1, y1: hp.topY + 0.9, size: 0.03, n: 36, speed: 0.9 });
   const SQ = [4.5, 0.012, 1.5]; { const fr = X.mat("#111827"); [[0, -0.52, 1.08, 0.03], [0, 0.52, 1.08, 0.03], [-0.52, 0, 0.03, 1.08], [0.52, 0, 0.03, 1.08]].forEach(([x, z, w, d]) => X.add(X.box(w, 0.012, d, fr), SQ[0] + x, 0, SQ[2] + z)); }
@@ -1386,8 +1429,9 @@ function simTextile(X) {
         else { const pressed = o.T < 1.0; ang = pressed ? 0 : o.a * Math.PI / 180 * (1 - Math.exp(-(o.T - 1.0) / 0.5)); if (o.T > 3.2) { run = null; done("cre", f, o.a, `сэргэлтийн өнцөг ${o.a.toFixed(0)}° (${(o.a / 180 * 100).toFixed(0)} %)`); } }
       }
       // 3D
-      const st = 1 + eps / 100 * 1.6, L = 2.0 * st; head.position.y = 0.85 + L + 0.52 + 0.14;
-      if (brokeT) { sA.scale.y = L * 0.42; sB.visible = true; sB.position.y = 0.85 + L + 0.2; sB.scale.y = L * 0.5; } else { sA.scale.y = L + 0.2; sB.visible = false; }
+      // тууз 0.7-оос дээд хавчаарын (gb…gb+0.35) дотор 0.15 дм хүртэл үргэлжилнэ; тасарсны дараа хоёр хэсэг тус тусын хавчаараас унжина
+      const st = 1 + eps / 100 * 1.6, L = 2.0 * st, hy = 0.85 + L + 0.66, gb = hy - 0.35, sTop = gb + 0.15, Fl = gb - 0.85; head.position.y = hy;
+      if (brokeT) { sA.scale.y = 0.15 + 0.42 * Fl; sB.visible = true; sB.position.y = sTop; sB.scale.y = 0.15 + 0.5 * Fl; } else { sA.scale.y = sTop - 0.7; sB.visible = false; }
       wet.scale.y = Math.max(0.001, wh / 100 + 0.02); wet.visible = wh > 0.5;
       sq.scale.set(1 - shrS / 100, 1, 1 - shrS / 100); flap.rotation.z = -(Math.PI - ang) + Math.PI * 0 ; flap.rotation.z = Math.PI - ang; wgt.visible = !!run && run.t === "cre" && run.T < 1.0;
       heat += ((heating ? 1 : 0.15) - heat) * Math.min(1, dt * 2); hp.set(heat); bub.set(heating ? 0.8 : 0.05);

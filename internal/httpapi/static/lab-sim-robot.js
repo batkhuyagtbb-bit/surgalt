@@ -127,7 +127,8 @@ function kit(X) {
     X.tag(X.add(X.box(w + 0.5, 0.04, d + 0.5, "#4b5563", { r: 0.8 }), cx, 0, cz), "Талбайн суурь");
     const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ map: tex, roughness: 0.85 })); m.rotation.x = -Math.PI / 2; X.add(m, cx, y, cz); X.tag(m, o.name || "Туршилтын талбай");
     if (o.wall) { const hw = o.wall, c = o.wallC || "#d6b98c";
-      for (const s of [-1, 1]) { X.add(X.box(w + 0.3, hw, 0.1, c, { r: 0.7 }), cx, 0.04, cz + s * (d / 2 + 0.1)); X.add(X.box(0.1, hw, d + 0.1, c, { r: 0.7 }), cx + s * (w / 2 + 0.1), 0.04, cz); } }
+      for (const s of [-1, 1]) { const gl = s > 0 && o.glass, fw = X.add(X.box(w + 0.3, hw, 0.1, gl ? "#cfe3f5" : c, gl ? { r: 0.08, op: 0.28 } : { r: 0.7 }), cx, 0.04, cz + s * (d / 2 + 0.1)); if (gl) X.tag(fw, "Тунгалаг акрил хашлага");
+        X.add(X.box(0.1, hw, d + 0.1, c, { r: 0.7 }), cx + s * (w / 2 + 0.1), 0.04, cz); } }
     let dirty = true;
     const A = { cv, ctx, W, H, wc, hc, y, tex,
       wx: (ax) => cx - w / 2 + ax / 10, wz: (ay) => cz + d / 2 - ay / 10,
@@ -222,18 +223,18 @@ ROBOT.build = (X, K) => {
   const pulse = K.put(root, new T.Mesh(new T.TorusGeometry(0.14, 0.012, 6, 24), K.basic("#38bdf8", 0)), 1.2, 0.86, 0); pulse.rotation.y = Math.PI / 2; pulse.visible = false;
   const buzz = K.rings(R.buz, "#f59e0b", 3, 0.09);
   const DEF = [
-    { k: "ch", n: "Суурь хавтан (шасси)", f: "Бүх эд ангийг тогтоох их бие. Хүндийн төв нам, дугуйн тэнхлэгт ойр байх тусам робот тогтвортой.", need: [], home: [-2.4, 1.2], c: [0.1, 0.2, 0], top: 0.5 },
-    { k: "ml", n: "Зүүн мотор", f: "Редуктортой тогтмол гүйдлийн мотор: 6 В-д ≈ 200 эрг/мин. Редуктор хурдыг бууруулж, эргүүлэх моментыг ≈ 48 дахин өсгөнө.", need: ["ch"], home: [-3.0, -1.25], c: [-0.1, 0.22, -0.36], top: 0.46 },
-    { k: "mr", n: "Баруун мотор", f: "Хоёр моторыг тус тусад нь удирдана: хурд ижил бол шулуун, ялгаатай бол нумаар, эсрэг бол байрандаа эргэнэ (дифференциал хөтлөгч).", need: ["ch"], home: [-2.15, -1.25], c: [-0.1, 0.22, 0.36], top: 0.46 },
-    { k: "wl", n: "Зүүн дугуй", f: "Диаметр 66 мм: нэг эргэлтэд π·6.6 ≈ 20.7 см явна. Резинэн хучлага гулсалтыг багасгана.", need: ["ml"], why: "Дугуй нь моторын гол дээр сууна.", home: [-1.4, -1.25], c: [0, 0, -0.66], top: 0.68 },
-    { k: "wr", n: "Баруун дугуй", f: "Хоёр дугуйн хоорондын зай (13.2 см) нь эргэлтийн радиусыг тодорхойлно.", need: ["mr"], why: "Дугуй нь моторын гол дээр сууна.", home: [-0.65, -1.25], c: [0, 0, 0.66], top: 0.68 },
-    { k: "cs", n: "Тулгуур бөмбөлөг дугуй", f: "Гурав дахь тулах цэг. Аль ч чиглэлд чөлөөтэй өнхөрч, роботыг хазайлгахгүй барина.", need: ["ch"], home: [0.0, -1.25], c: [-0.62, 0, 0], top: 0.46 },
-    { k: "bt", n: "Батарейн хайрцаг 4×AA", f: "Тэжээл: 4 × 1.5 В = 6 В. Моторууд их гүйдэл (≈ 0.2–1 А) авдаг тул хянагчийн USB-ээс биш, батарейгаас тэжээнэ.", need: ["ch"], home: [0.75, -1.25], c: [-0.45, 0.49, 0], top: 0.7 },
-    { k: "dr", n: "Моторын драйвер L298N", f: "Н-гүүр: хянагчийн сул дохиогоор (мА) моторын их гүйдлийг (А) залгаж, чиглэлийг IN1–IN4, хурдыг ENA/ENB-ийн ШИМ (PWM)-ээр удирдана.", need: ["ch"], home: [1.5, -1.25], c: [0.06, 0.49, 0], top: 0.82 },
-    { k: "mc", n: "Хянагч хавтан (микроконтроллер)", f: "Роботын «тархи»: мэдрэгчийг уншиж (оролт), программын дагуу шийдвэр гаргаж, мотор/LED-ийг удирдана (гаралт). Тоон хөл D0–D13, аналог A0–A5.", need: ["ch"], home: [2.25, -1.25], c: [0.58, 0.49, 0], top: 0.68 },
-    { k: "us", n: "Хэт авианы мэдрэгч HC-SR04", f: "40 кГц-ийн хэт авиа илгээж цуурайг хүлээнэ: d = v·t/2 (v ≈ 343 м/с). Хэмжих муж 2–400 см. Тэжээл 5 В.", need: ["ch"], home: [0.2, 1.25], c: [0.93, 0.49, 0], top: 0.98 },
-    { k: "ls", n: "Шугамын мэдрэгч (3 суваг)", f: "Хэт улаан LED + фототранзистор: цагаан гадаргуу гэрлийг сайн ойлгоно, хар нь шингээнэ — аналог оролтоор 0–1023 утга уншина.", need: ["ch"], home: [1.2, 1.25], c: [0.85, 0.03, 0], top: 0.47 },
-    { k: "lb", n: "LED ба дуут дохио", f: "Гаралтын төхөөрөмж: роботын төлөвийг гэрэл, дуугаар мэдээлнэ. LED — тоон гаралт D13, дуут дохио — D8 (давтамжит дохио).", need: ["ch"], home: [-0.9, 1.25], c: [0.06, 0.49, 0.38], top: 0.66 },
+    { k: "ch", n: "Суурь хавтан (шасси)", f: "Бүх эд ангийг тогтоох их бие. Хүндийн төв нам, дугуйн тэнхлэгт ойр байх тусам робот тогтвортой.", need: [], home: [-2.4, 1.2], c: [0.1, 0.2, 0], top: 0.5, s: "Шасси", lv: 0 },
+    { k: "ml", n: "Зүүн мотор", f: "Редуктортой тогтмол гүйдлийн мотор: 6 В-д ≈ 200 эрг/мин. Редуктор хурдыг бууруулж, эргүүлэх моментыг ≈ 48 дахин өсгөнө.", need: ["ch"], home: [-3.15, -1.25], c: [-0.1, 0.22, -0.36], top: 0.46, s: "Зүүн мотор", lv: 0 },
+    { k: "mr", n: "Баруун мотор", f: "Хоёр моторыг тус тусад нь удирдана: хурд ижил бол шулуун, ялгаатай бол нумаар, эсрэг бол байрандаа эргэнэ (дифференциал хөтлөгч).", need: ["ch"], home: [-1.55, -1.25], c: [-0.1, 0.22, 0.36], top: 0.46, s: "Баруун мотор", lv: 0 },
+    { k: "wl", n: "Зүүн дугуй", f: "Диаметр 66 мм: нэг эргэлтэд π·6.6 ≈ 20.7 см явна. Резинэн хучлага гулсалтыг багасгана.", need: ["ml"], why: "Дугуй нь моторын гол дээр сууна.", home: [-2.35, -1.25], c: [0, 0, -0.66], top: 0.68, s: "Зүүн дугуй", lv: 1 },
+    { k: "wr", n: "Баруун дугуй", f: "Хоёр дугуйн хоорондын зай (13.2 см) нь эргэлтийн радиусыг тодорхойлно.", need: ["mr"], why: "Дугуй нь моторын гол дээр сууна.", home: [-0.75, -1.25], c: [0, 0, 0.66], top: 0.68, s: "Баруун дугуй", lv: 1 },
+    { k: "cs", n: "Тулгуур бөмбөлөг дугуй", f: "Гурав дахь тулах цэг. Аль ч чиглэлд чөлөөтэй өнхөрч, роботыг хазайлгахгүй барина.", need: ["ch"], home: [0.05, -1.25], c: [-0.62, 0, 0], top: 0.46, s: "Тулгуур дугуй", lv: 0 },
+    { k: "bt", n: "Батарейн хайрцаг 4×AA", f: "Тэжээл: 4 × 1.5 В = 6 В. Моторууд их гүйдэл (≈ 0.2–1 А) авдаг тул хянагчийн USB-ээс биш, батарейгаас тэжээнэ.", need: ["ch"], home: [0.85, -1.25], c: [-0.45, 0.49, 0], top: 0.7, s: "Батарей 4×AA", lv: 1 },
+    { k: "dr", n: "Моторын драйвер L298N", f: "Н-гүүр: хянагчийн сул дохиогоор (мА) моторын их гүйдлийг (А) залгаж, чиглэлийг IN1–IN4, хурдыг ENA/ENB-ийн ШИМ (PWM)-ээр удирдана.", need: ["ch"], home: [1.65, -1.25], c: [0.06, 0.49, 0], top: 0.82, s: "Драйвер L298N", lv: 0 },
+    { k: "mc", n: "Хянагч хавтан (микроконтроллер)", f: "Роботын «тархи»: мэдрэгчийг уншиж (оролт), программын дагуу шийдвэр гаргаж, мотор/LED-ийг удирдана (гаралт). Тоон хөл D0–D13, аналог A0–A5.", need: ["ch"], home: [2.45, -1.25], c: [0.58, 0.49, 0], top: 0.68, s: "Хянагч хавтан", lv: 1 },
+    { k: "us", n: "Хэт авианы мэдрэгч HC-SR04", f: "40 кГц-ийн хэт авиа илгээж цуурайг хүлээнэ: d = v·t/2 (v ≈ 343 м/с). Хэмжих муж 2–400 см. Тэжээл 5 В.", need: ["ch"], home: [0.25, 1.25], c: [0.93, 0.49, 0], top: 0.98, s: "Хэт авианы мэдрэгч", lv: 1 },
+    { k: "ls", n: "Шугамын мэдрэгч (3 суваг)", f: "Хэт улаан LED + фототранзистор: цагаан гадаргуу гэрлийг сайн ойлгоно, хар нь шингээнэ — аналог оролтоор 0–1023 утга уншина.", need: ["ch"], home: [1.35, 1.25], c: [0.85, 0.03, 0], top: 0.47, s: "Шугамын мэдрэгч", lv: 0 },
+    { k: "lb", n: "LED ба дуут дохио", f: "Гаралтын төхөөрөмж: роботын төлөвийг гэрэл, дуугаар мэдээлнэ. LED — тоон гаралт D13, дуут дохио — D8 (давтамжит дохио).", need: ["ch"], home: [-0.9, 1.25], c: [0.06, 0.49, 0.38], top: 0.66, s: "LED, дуут дохио", lv: 0 },
   ];
   const byK = Object.fromEntries(DEF.map((d) => [d.k, d]));
   const WIRES = [
@@ -246,7 +247,8 @@ ROBOT.build = (X, K) => {
   ];
   const I = {}, Wd = {}, wm = {}, labs = {};
   for (const d of DEF) { const g = R.P[d.k]; d.hp = [d.home[0] - d.c[0], -LIFT - d.c[1], d.home[1] - d.c[2]]; d.a = 0;
-    const an = K.put(g, new T.Object3D(), d.c[0], d.top + 0.06, d.c[2]); labs[d.k] = X.label(d.n, an);
+    // Шошго: богино нэр, хоёр түвшинд ээлжлэн (хөрш шошгууд давхцахгүй); бүтэн нэр — товшиход ба дэлгэцэнд
+    const an = K.put(g, new T.Object3D(), d.c[0], d.c[1] + Math.max(d.top - d.c[1] + 0.08, d.lv ? 0.95 : 0.55), d.c[2]); labs[d.k] = X.label(d.s || d.n, an);
     X.tag(g, d.n, () => pick(d)); }
   let sel = null, pw = false, test = null, auto = null, log = [], wsp = [0, 0], aw = [0, 0], cardZ = 0.2, ledLv = 0, passN = 0, tested = false;
   const pose = (d) => { const e = ease(d.a); R.P[d.k].position.set(d.hp[0] * (1 - e), d.hp[1] * (1 - e) + Math.sin(Math.PI * d.a) * 0.45, d.hp[2] * (1 - e)); };
@@ -292,7 +294,7 @@ ROBOT.build = (X, K) => {
       meas() { const r = this.rpm; return [`${r >= 0 ? "+" : ""}${r.toFixed(0)} эрг/мин${I.wl ? "" : " (дугуйгүй)"}`, r > 150 && !!I.wl, r < -50 ? "мотор ухарч эргэв — OUT1/OUT2 утсыг сольж холбоно" : !I.wl ? "дугуй суулгаагүй" : "эргэлт сул"]; } },
     { n: "Баруун мотор урагш", exp: "+200 эрг/мин", dur: 1.4, pre: () => motPre("mr"), vis(u, on) { wsp[1] = on ? this.v || 0 : 0; }, start() { this.rpm = motRpm(1); this.v = this.rpm * TAU / 60; },
       meas() { const r = this.rpm; return [`+${r.toFixed(0)} эрг/мин${I.wr ? "" : " (дугуйгүй)"}`, r > 150 && !!I.wr, !I.wr ? "дугуй суулгаагүй" : "эргэлт сул"]; } },
-    { n: "Хурд 50 % (ШИМ)", exp: "≈ 70–110 эрг/мин", dur: 1.4, pre: () => motPre("ml") || motPre("mr"), vis(u, on) { wsp[0] = wsp[1] = on ? this.v || 0 : 0; wsp[0] *= X.p.mw === "rev" ? -1 : 1; }, start() { this.rpm = motRpm(X.p.pw === "pwm" ? 0.5 : 1); this.v = this.rpm * TAU / 60; },
+    { n: "Хурд 50 % (ШИМ)", exp: "≈ 70 эрг/мин (60–120)", dur: 1.4, pre: () => motPre("ml") || motPre("mr"), vis(u, on) { wsp[0] = wsp[1] = on ? this.v || 0 : 0; wsp[0] *= X.p.mw === "rev" ? -1 : 1; }, start() { this.rpm = motRpm(X.p.pw === "pwm" ? 0.5 : 1); this.v = this.rpm * TAU / 60; },
       meas() { const r = this.rpm; return [`${r.toFixed(0)} эрг/мин`, r > 60 && r < 120, "хурд буурсангүй — ENA/ENB-г ШИМ (~) гаралттай D5/D6 хөлд холбоно"]; } },
     { n: "Хэт авианы мэдрэгч", exp: "15 ± 1 см", dur: 1.2, pre: () => noPow() || (!I.us ? "мэдрэгч суулгаагүй" : !Wd.w3 ? "утас холбоогүй (TRIG/ECHO)" : null), vis(u, on) { pulse.visible = on; if (on) { const v = u < 0.5 ? u * 2 : 2 - u * 2; pulse.position.x = 1.2 + v * 1.45; pulse.scale.setScalar(1 + v * 2.2); pulse.material.opacity = 0.75 - v * 0.3; } },
       meas() { if (X.p.sv === "3") return ["0 см (цуурай алга)", false, "HC-SR04 нь 5 В-оор ажиллана — VCC-г 3.3V биш 5V хөлд холбоно"]; const d = 15 + X.noise(0.25); return [`${d.toFixed(1)} см (t = ${(d / 0.01715).toFixed(0)} мкс)`, Math.abs(d - 15) < 1, ""]; } },
@@ -378,7 +380,7 @@ ROBOT.drive = (X, K) => {
   const TASK = {
     sq: { n: "Дөрвөлжин зурах (35 см)", s: [30, 10, 0], tgt: [30, 10], def: { prog: "sq", D: 35, A: 90, N: 4 } },
     flag: { n: "Туганд хүрэх", s: [15, 10, 0], tgt: [75, 42], def: { prog: "tf", D: 50, A: 20, N: 1 } },
-    sl: { n: "Слалом (3 конус)", s: [8, 30, 0], tgt: [92, 30], cones: [[22, 30], [50, 30], [78, 30]], def: { prog: "arc", A: 81, N: 3, v1: 17.5, v2: 6.5, Tm: 3.4 } } };
+    sl: { n: "Слалом (3 конус)", s: [11, 30, 0], tgt: [92, 30], cones: [[22, 30], [50, 30], [78, 30]], def: { prog: "arc", A: 90, N: 3, v1: 17.5, v2: 6, Tm: 3.7 } } };
   const PN = { sq: "Олон өнцөгт", tf: "Эргээд урагш", arc: "Нуман слалом", ln: "Шулуун" };
   const flag = X.add(new T.Group()); flag.add(X.cyl(0.13, 0.15, 0.04, "#374151")); flag.add(X.cyl(0.022, 0.022, 1.3, "#e5e7eb", { m: 0.6, seg: 10 })); K.put(flag, X.box(0.5, 0.3, 0.02, "#dc2626"), 0.27, 0.98, 0); X.tag(flag, "Зорилтын туг");
   const cones = [0, 1, 2].map(() => { const g = X.add(new T.Group()); g.add(X.box(0.4, 0.03, 0.4, "#ea580c")); g.add(X.cyl(0.03, 0.17, 0.5, "#f97316", { seg: 18 })); K.put(g, X.cyl(0.085, 0.115, 0.1, "#f8fafc", { seg: 18 }), 0, 0.2, 0); X.tag(g, "Конус — тойрч гарна"); return g; });
@@ -452,7 +454,7 @@ ROBOT.drive = (X, K) => {
       { k: "task", n: "Даалгавар", opts: Object.entries(TASK).map(([k, v]) => [k, v.n]), v: "sq" },
       { k: "prog", n: "Программ", opts: [["sq", "давт N {урагш D; эргэ A}"], ["tf", "эргэ A → урагш D"], ["arc", "эргэ A → N нум (v₁, v₂, T)"], ["ln", "урагш D (шулуун)"]], v: "sq" },
       { k: "D", n: "Урагшлах зам D", u: "см", min: 5, max: 100, step: 1, v: 35 }, { k: "A", n: "Эргэх өнцөг A (зүүн +)", u: "°", min: -180, max: 180, step: 1, v: 90 }, { k: "N", n: "Давталтын тоо N", min: 1, max: 8, step: 1, v: 4 },
-      { k: "v1", n: "Дугуйн хурд v₁", u: "см/с", min: 0, max: 25, step: 0.5, v: 17.5 }, { k: "v2", n: "Дугуйн хурд v₂", u: "см/с", min: 0, max: 25, step: 0.5, v: 6.5 }, { k: "Tm", n: "Нумын хугацаа T", u: "с", min: 0.5, max: 8, step: 0.1, v: 3.4 },
+      { k: "v1", n: "Дугуйн хурд v₁", u: "см/с", min: 0, max: 25, step: 0.5, v: 17.5 }, { k: "v2", n: "Дугуйн хурд v₂", u: "см/с", min: 0, max: 25, step: 0.5, v: 6 }, { k: "Tm", n: "Нумын хугацаа T", u: "с", min: 0.5, max: 8, step: 0.1, v: 3.7 },
       { k: "slip", n: "Баруун дугуйн хурдны зөрүү", u: "%", min: -10, max: 10, step: 0.5, v: 0 }, { k: "rnd", n: "Санамсаргүй гулсалт (≈ 1 %)", bool: true, v: true }, TS()],
     actions: [{ k: "run", n: "Программ ажиллуулах", pri: true }, { k: "sweep", n: "Алдааны шинжилгээ", icon: "timer" }],
     chart: { x: "Баруун дугуйн хурдны зөрүү, %", y: "Эцсийн алдаа, см", type: "both", series: [{ n: "Туршилт", c: "#e11d48" }, { n: "Загвар", c: "#2563eb" }] },
@@ -538,7 +540,7 @@ ROBOT.line = (X, K) => {
     params: [
       { k: "trk", n: "Зам", opts: Object.entries(TRK).map(([k, v]) => [k, v.n]), v: "oval" }, { k: "ns", n: "Мэдрэгчийн тоо", opts: [[3, "3 мэдрэгч (төвийн тооцоо)"], [2, "2 мэдрэгч (ялгавар)"]], v: 3 },
       { k: "ctl", n: "Удирдлага", opts: [["p", "P — пропорциональ"], ["bang", "Хоёр байрлалт (bang-bang)"], ["pd", "PD — пропорциональ-дифференциал"]], v: "p" },
-      { k: "kp", n: "Kp", u: "(см/с)/см", min: 1, max: 40, step: 0.5, v: 10 }, { k: "kd", n: "Kd", u: "с", min: 0, max: 2, step: 0.05, v: 0.3 }, { k: "v0", n: "Суурь хурд v₀", u: "см/с", min: 5, max: 50, step: 1, v: 22 }, TS()],
+      { k: "kp", n: "Kp", u: "(см/с)/см", min: 1, max: 40, step: 0.5, v: 10 }, { k: "kd", n: "Kd (хэмжээсгүй)", min: 0, max: 2, step: 0.05, v: 0.3 }, { k: "v0", n: "Суурь хурд v₀", u: "см/с", min: 5, max: 50, step: 1, v: 22 }, TS()],
     actions: [{ k: "run", n: "Эхлүүлэх", pri: true }, { k: "kick", n: "Хажуу тийш түлхэх", icon: "shuffle" }],
     chart: { x: "t, с", y: "Хазайлт, см", series: [{ n: "Мэдрэгчийн алдаа e", c: "#e11d48" }, { n: "Бодит хазайлт", c: "#2563eb" }], lines: [{ y: 0, c: "#94a3b8" }] },
     cols: ["Зам", "Удирдлага", "Kp", "Kd", "v₀, см/с", "Тойрог, с", "Их хазайлт, см", "ДКХ, см", "Дүн"],
@@ -566,13 +568,13 @@ ROBOT.line = (X, K) => {
 
 /* ======================= robot.sonar — Хэт авианы мэдрэгч, саад тойрох ======================= */
 ROBOT.sonar = (X, K) => {
-  const T = X.T, A = K.arena(110, 60, -2.3, 0, { wall: 0.45, wallC: "#e7d3ac", name: "Хашлагатай талбай 110 × 60 см" }), R = K.robot({ wired: true }); X.add(R.g); R.setSens(0); X.tag(R.g, "Робот: серво дээрх хэт авианы мэдрэгчтэй");
+  const T = X.T, A = K.arena(110, 60, -2.3, 0, { wall: 1.2, wallC: "#e7d3ac", glass: true, name: "Хашлагатай талбай 110 × 60 см" }), R = K.robot({ wired: true }); X.add(R.g); R.setSens(0); X.tag(R.g, "Робот: серво дээрх хэт авианы мэдрэгчтэй");
   const M = X.monitor({ w: 3.0, h: 2.1 }); X.add(M.g, 5.75, 0, -1.5, -0.5); X.tag(M.g, "Цуурайн дохио / радарын дэлгэц");
   const B = 13.2, RW = 3.3, H = 1 / 200, PX = 9.3, EY = 2.4, RR = 9.3, TRUN = 60;
   const OB = [{ x: 38, y: 44, w: 16, h: 10, c: "#60a5fa" }, { x: 74, y: 13, w: 10, h: 16, c: "#f472b6" }, { x: 60, y: 33, r: 6, c: "#fbbf24" }, { x: 92, y: 44, r: 5, c: "#34d399" }, { x: 32, y: 11, w: 9, h: 9, c: "#a78bfa" }];
   const obsG = X.add(new T.Group());
-  for (const o of OB) { const m = o.r ? X.cyl(o.r / 10, o.r / 10, 0.7, o.c, { r: 0.6 }) : X.box(o.w / 10, 0.6, o.h / 10, o.c, { r: 0.6 }); K.put(obsG, m, A.wx(o.x), A.y, A.wz(o.y)); X.tag(m, o.r ? "Саад: цилиндр — дугуй гадаргуу цуурайг сарниулна" : "Саад: хайрцаг"); }
-  const cw = X.add(X.box(0.1, 0.9, 3.0, "#f8fafc")); X.tag(cw, "Зөөдөг хана — зайн жишиг");
+  for (const o of OB) { const m = o.r ? X.cyl(o.r / 10, o.r / 10, 1.3, o.c, { r: 0.6 }) : X.box(o.w / 10, 1.2, o.h / 10, o.c, { r: 0.6 }); K.put(obsG, m, A.wx(o.x), A.y, A.wz(o.y)); X.tag(m, o.r ? "Саад: цилиндр — дугуй гадаргуу цуурайг сарниулна" : "Саад: хайрцаг"); }
+  const cw = X.add(X.box(0.1, 1.2, 3.0, "#8b9bb0", { r: 0.6 })); X.tag(cw, "Зөөдөг хана — зайн жишиг");
   const cg = new T.ConeGeometry(1, 1, 20, 1, true); cg.translate(0, -0.5, 0); cg.rotateZ(Math.PI / 2);
   const cone = K.put(R.head, new T.Mesh(cg, K.basic("#38bdf8", 0.16)), 0.25, 0.125, 0); cone.renderOrder = 4;
   const rg = K.put(R.head, new T.Group(), 0.3, 0.125, 0); rg.rotation.y = Math.PI / 2; const rings = K.rings(rg, "#0ea5e9", 3, 0.13);
@@ -580,6 +582,9 @@ ROBOT.sonar = (X, K) => {
   const COLS = { cal: ["d бодит, см", "t цуурай, мкс", "d хэмжсэн, см", "Алдаа, см"], run: ["t, с", "d урд, см", "d зүүн, см", "d баруун, см", "Шийдвэр"] };
   let segs = [], circs = [], S = null, run = false, acc = 0, cal = { d: null, t: 0, dm: null }, pingT = 9, auto = null, pts = [], inst = null, sum = null;
   const tk = every(8), vs = () => (331.3 + 0.606 * X.p.T) * 1e-4;
+  // Цацрагийн конус: урт = зай (см), хагас өнцөг 7.5° (tg 7.5° = 0.132)
+  const setCone = (cm) => { const l = clamp(cm, 2, 80) / 10; cone.scale.set(l, l * 0.132, l * 0.132); };
+  const beamLen = () => { const [ox, oy, a] = eye(), h = ray(ox, oy, Math.cos(a), Math.sin(a)); return h ? Math.min(h[0], 60) : 60; };
   function geom() { segs = [[0, 0, 110, 0], [110, 0, 110, 60], [110, 60, 0, 60], [0, 60, 0, 0]]; circs = [];
     if (X.p.part === "cal") { const cx = 26.7 + X.p.d, a = X.p.wa * D2R, dx = Math.sin(a) * 15, dy = Math.cos(a) * 15; segs.push([cx - dx, 30 - dy, cx + dx, 30 + dy]); }
     else for (const o of OB) { if (o.r) circs.push(o); else { const x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, y0 = o.y - o.h / 2, y1 = o.y + o.h / 2; segs.push([x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]); } } }
@@ -596,12 +601,12 @@ ROBOT.sonar = (X, K) => {
     inst.cols = COLS[X.p.part]; X.clearRows(); X.plotClear(); X.result(null); pts = [];
     X.chartCfg(calm ? { x: "Бодит зай, см", y: "Хэмжсэн зай, см", type: "scatter", fit: true, lines: [], series: [{ n: "Хэмжилт", c: "#2563eb" }] } : { x: "t, с", y: "Урдах зай, см", type: "line", fit: false, yr: [0, 120], lines: [{ y: X.p.thr, n: "босго", c: "#e11d48" }], series: [{ n: "d урд", c: "#2563eb" }] });
     S = { x: calm ? 15 : 14, y: 30, th: 0, sv: calm ? X.p.sa * D2R : 0, sd: 1, mode: "scan", mt: 0.6, rem: 0, dir: 1, bins: new Array(13).fill(200), bt: new Array(13).fill(-9), pt: 0, t: 0, odo: 0, col: 0, nav: 0, front: Infinity, aL: 0, aR: 0, wl: 0, wr: 0, lx: 14, ly: 30, pk: 0, rp: [] };
-    X.act("run", { n: "Саад тойрох программ", icon: "play", on: false }); X.act("ping", { disabled: !calm }); X.act("auto", { disabled: !calm }); place(); show(); draw(); }
-  function place() { if (X.p.part !== "cal") return; A.place(cw, 26.7 + X.p.d + 0.5, 30, -X.p.wa * D2R); S.sv = X.p.sa * D2R; geom(); }
+    X.act("run", { n: "Саад тойрох программ", icon: "play", on: false }); X.act("ping", { disabled: !calm }); X.act("auto", { disabled: !calm }); place(); if (!calm) setCone(60); show(); draw(); }
+  function place() { if (X.p.part !== "cal") return; A.place(cw, 26.7 + X.p.d + 0.5, 30, -X.p.wa * D2R); S.sv = X.p.sa * D2R; geom(); setCone(beamLen()); }
   const eye = () => { const a = S.th + S.sv; return [S.x + PX * Math.cos(S.th) + EY * Math.cos(a), S.y + PX * Math.sin(S.th) + EY * Math.sin(a), a]; };
   const show = () => { A.place(R.g, S.x, S.y, S.th); R.spin(S.aL, S.aR); R.head.rotation.y = S.sv; };
   function ping() { const [ox, oy, a] = eye(), m = measure(sonar(ox, oy, a)); cal = { d: X.p.d, t: m.t, dm: m.dm }; pingT = 0;
-    const len = (m.dm ?? 60) / 10; cone.scale.set(len, len * 0.132, len * 0.132);
+    setCone(m.dm ?? 60);
     if (m.dm == null) X.row([X.p.d, "> 38 000", "цуурай алга", "—"]); else { X.row([X.p.d, +m.t.toFixed(0), +m.dm.toFixed(1), +(m.dm - X.p.d).toFixed(1)]); pts.push([X.p.d, +m.dm.toFixed(2)]); X.plot(0, X.p.d, +m.dm.toFixed(2)); }
     X.step(0); if (pts.length >= 6) { X.step(1); const f = X.linfit(pts); if (f) X.result(`Шулууны налалт k = <b>${f.a.toFixed(3)}</b>, шилжилт ${f.b.toFixed(2)} см (R² = ${f.r2.toFixed(4)}). Программ v = 343 м/с гэж тооцдог тул агаарын бодит дууны хурд ≈ 343/k = <b>${(343 / f.a).toFixed(0)} м/с</b> (${X.p.T} °C-д онолоор ${(331.3 + 0.606 * X.p.T).toFixed(0)} м/с). ${Math.abs(f.a - 1) > 0.015 ? "Температурын засвар оруулбал системт алдаа арилна." : "Мэдрэгч сайн тохирч байна."}`); }
     if (X.p.T !== 20 || X.p.wa > 0 || X.p.sa !== 0) X.step(2); draw(); }
@@ -649,7 +654,7 @@ ROBOT.sonar = (X, K) => {
   inst = {
     title: "Хэт авиагаар зай хэмжиж, саад тойрох",
     goal: "Хэт авианы мэдрэгчийн цуурайн хугацаанаас зайг d = v·t/2 томьёогоор тооцож шалгах (1-р хэсэг); босго зай, эргэх өнцгөөр саад тойрох программыг тохируулж мөргөлтгүй явуулах (2-р хэсэг).",
-    kit: ["Робот: серво дээр суурилуулсан HC-SR04 мэдрэгч", "Хашлагатай талбай 110 × 60 см, хайрцаг ба цилиндр саадууд", "Зөөдөг цагаан хана, см-ийн хуваарь", "Цуурайн дохио / радарын дэлгэц", "Агаарын термометр"],
+    kit: ["Робот: серво дээр суурилуулсан HC-SR04 мэдрэгч", "Хашлагатай талбай 110 × 60 см, хайрцаг ба цилиндр саадууд", "Зөөдөг хана (хуванцар самбар), см-ийн хуваарь", "Цуурайн дохио / радарын дэлгэц", "Агаарын термометр"],
     theory: "<p><b>Зай:</b> d = v·t/2 — дуу саад хүрээд буцах тул 2-т хуваана. t = 1000 мкс → d ≈ 17.2 см.</p><p><b>Дууны хурд:</b> v ≈ 331.3 + 0.606·T (м/с); 20 °C-д 343 м/с. Программ 343 гэж тооцвол хүйтэнд зайг илүү, халуунд дутуу заана.</p><p><b>Цацраг:</b> ≈ ±7.5° конус; гадаргууд 25°-аас ташуу тусвал цуурай хажуу тийш ойж буцаж ирэхгүй. Хэмжих муж 2–400 см, хариу хүлээх дээд хугацаа 38 мс.</p><p><b>Саад тойрох:</b> ХЭРЭВ d<sub>урд</sub> &lt; босго БОЛ зогсоод зүүн/баруун талын зайг харьцуулж, чөлөөтэй тал руу эргэнэ.</p>",
     safety: "Хэт авиа (40 кГц) хүнд сонсогдохгүй, аюулгүй. Зөөлөн даавуу, хөөсөнцөр дууг шингээж, налуу гадаргуу ойлгон зайлуулдаг тул робот ийм саадыг «харахгүй» байж болохыг анхаар.",
     steps: ["1-р хэсэг: ханыг тодорхой зайд тавьж «Зай хэмжих» дарна", "5-аас дээш зайд хэмжиж (эсвэл «Автомат шалгалт») хэмжсэн–бодит зайн графикийг байгуулна", "Агаарын температур, ханын хазайлт, сервоны өнцгийг өөрчилж нөлөөг ажиглана", "2-р хэсэг: саад тойрох программыг 60 с ажиллуулна", "Босго зай, эргэх өнцөг, хурдыг тааруулж мөргөлтгүй явуулна"],
@@ -675,7 +680,7 @@ ROBOT.sonar = (X, K) => {
       pingT += dt; rings.set(pingT < 0.5 ? 1 : 0);
       if (run) { acc += dt * X.p.ts; let n = Math.min(500, Math.floor(acc / H)); acc -= n * H;
         while (n-- > 0 && S.t < TRUN) { stepRun(); if (S.t >= S.pk) { S.pk += 0.1; X.plot(0, +S.t.toFixed(1), Math.min(S.front, 120)); } if (Math.hypot(S.x - S.lx, S.y - S.ly) > 1) { A.seg(S.lx, S.ly, S.x, S.y, "rgba(37,99,235,.6)", 5); S.lx = S.x; S.ly = S.y; } }
-        const len = Math.min(S.bins[Math.round((S.sv / D2R + 60) / 10)], 60) / 10; cone.scale.set(len, len * 0.132, len * 0.132); show(); if (S.t >= TRUN) finish(); else if (tk(dt)) draw(); }
+        setCone(Math.min(S.bins[Math.round((S.sv / D2R + 60) / 10)], 60)); show(); if (S.t >= TRUN) finish(); else if (tk(dt)) draw(); }
       if (tk.l !== (tk.l = X.p.part === "cal" ? (cal.dm == null ? "—" : `d = ${cal.dm.toFixed(1)} см`) : isFinite(S.front) ? `${S.front.toFixed(0)} см` : "…")) lbl.set(tk.l);
       A.flush();
     },
@@ -683,7 +688,7 @@ ROBOT.sonar = (X, K) => {
       : [["Урдах зай", isFinite(S.front) ? S.front.toFixed(0) : "—", "см"], ["Төлөв", { fwd: "урагш", scan: "скан", turn: "эргэж байна", back: "ухарч байна" }[S.mode]], ["Туулсан зам", S.odo.toFixed(0), "см"], ["Мөргөлт", S.col], ["Тойролт", S.nav], ["Хугацаа", S.t.toFixed(1), "с"]],
     busy: () => run || !!auto,
     snap: () => ({ S: { ...S, bins: S.bins.slice(), bt: S.bt.slice(), rp: [] }, run, cal, pts }),
-    load(s) { if (!s || !s.S) return; const calm = X.p.part === "cal"; inst.cols = COLS[X.p.part]; geom(); obsG.visible = !calm; cw.visible = calm; S = s.S; S.rp = []; run = !!s.run; cal = s.cal || cal; pts = s.pts || []; if (calm) A.place(cw, 26.7 + X.p.d + 0.5, 30, -X.p.wa * D2R); show(); draw(); X.act("run", run ? { n: "Зогсоох", icon: "stop", on: true } : { n: "Саад тойрох программ", icon: "play", on: false }); },
+    load(s) { if (!s || !s.S) return; const calm = X.p.part === "cal"; inst.cols = COLS[X.p.part]; geom(); obsG.visible = !calm; cw.visible = calm; S = s.S; S.rp = []; run = !!s.run; cal = s.cal || cal; pts = s.pts || []; if (calm) A.place(cw, 26.7 + X.p.d + 0.5, 30, -X.p.wa * D2R); show(); setCone(calm ? beamLen() : 60); draw(); X.act("run", run ? { n: "Зогсоох", icon: "stop", on: true } : { n: "Саад тойрох программ", icon: "play", on: false }); },
   };
   return inst;
 };
@@ -691,6 +696,8 @@ ROBOT.sonar = (X, K) => {
 /* ======================= robot.home — Ухаалаг гэр ======================= */
 ROBOT.home = (X, K) => {
   const T = X.T, FY = 0.12, HW = 2.4, ZB = -2.3, C = 9e5, UA0 = 60, PMAX = 3000;
+  // Өдрийн дундаж дулааны орлого (Вт): нар 600·(11/24)·(2/π) ≈ 175 + хүн 100·(14.5/24) ≈ 60
+  const QAVG = 600 * (11 / 24) * (2 / Math.PI) + 100 * (1440 - 570) / 1440;
   const hs = X.add(new T.Group(), 0, 0, 0.2);
   const P = (o, x, y, z) => K.put(hs, o, x, y, z);
   X.tag(P(X.box(9.8, FY, 5.0, "#c8a877", { r: 0.8 }), -1.7, 0, 0), "Гэрийн загварын шал");
@@ -722,7 +729,7 @@ ROBOT.home = (X, K) => {
   P(X.rbox(1.9, 0.38, 1.3, 0.08, "#e0e7ff", { r: 0.9 }), 1.5, FY, -0.9); P(X.rbox(0.5, 0.14, 0.9, 0.05, "#f8fafc", { r: 0.9 }), 2.15, FY + 0.38, -0.9); P(X.box(0.5, 0.5, 0.5, "#8b5e34"), 2.6, FY, -1.8);
   const man = P(K.pawn("#2563eb", 1.25), 0, FY, 0), thief = P(K.pawn("#111827", 1.25), 0, FY, 0); X.tag(man, "Оршин суугч"); X.tag(thief, "Зөвшөөрөлгүй зочин (туршилт)");
   const sun = X.add(new T.Mesh(new T.SphereGeometry(0.38, 20, 14), K.own("#fde047", { e: "#ffd21f", ei: 2.2 }))), moon = X.add(new T.Mesh(new T.SphereGeometry(0.26, 16, 12), K.own("#e2e8f0", { e: "#cbd5e1", ei: 0.9 }))); X.tag(sun, "Нар"); X.tag(moon, "Сар");
-  const M = X.monitor({ w: 3.0, h: 2.1 }); X.add(M.g, 5.75, 0, -1.3, -0.5); X.tag(M.g, "Ухаалаг гэрийн самбар");
+  const M = X.monitor({ w: 2.8, h: 1.96 }); X.add(M.g, 5.25, 0, -2.5, -0.3); X.tag(M.g, "Ухаалаг гэрийн самбар");
   const lblT = X.label("", [-3.0, 3.3, -2.0], { cls: "big" });
   const POS = { bed: [1.0, FY, 0.35], liv: [-3.2, FY, 1.5], out: [-5.45, FY, -3.2] };
   const RN = { rl: "гэрэл", rh: "термостат", rs: "хуваарь", rb: "хөшиг", rf: "сэнс", ra: "дохиолол" };
@@ -742,7 +749,7 @@ ROBOT.home = (X, K) => {
     if (r.rl) { s.lL = dark && s.pL > 0 ? 1 : 0; s.lB = dark && s.pB > 0 ? 1 : 0; }
     else { if (awake && dark) { if (loc === "liv") s.lL = 1; else s.lB = 1; } if (asleep) s.lL = s.lB = 0; }
     if (r.rh) { const away = t >= 480 && t < 1020, night = t >= 1380 || t < 360, set = p.tset - (r.rs && (away || night) ? 4 : 0); if (s.T < set - p.hy / 2) s.heat = 1; else if (s.T > set + p.hy / 2) s.heat = 0; }
-    else s.heat = clamp(UA0 * (p.tset + 2 - (p.tm - 5)) / PMAX, 0, 1);
+    else s.heat = clamp((UA0 * (p.tset - p.tm) - QAVG) / PMAX, 0, 1);
     s.Hm += (40 - s.Hm) / 90 + (t >= 405 && t < 420 ? 1.5 : 0) + (t >= 1110 && t < 1155 ? 0.9 : 0) - (s.fan ? (s.Hm - 35) / 8 : 0);
     if (r.rf) { if (s.Hm > 65) s.fan = 1; else if (s.Hm < 55) s.fan = 0; } else s.fan = 0;
     const Ph = s.heat * PMAX, Pl = s.lL * 30 + s.lB * 12 + s.fan * 30 + (s.siren ? 15 : 0), Q = (s.blind ? 0 : 600 * day) + (loc !== "out" ? 100 : 0) + Pl, UA = UA0 * (s.blind ? 0.88 : 1) + (s.door ? 200 : 0) + (s.fan ? 8 : 0);
@@ -756,7 +763,7 @@ ROBOT.home = (X, K) => {
   const summ = (s) => ({ eH: s.eH, eL: s.eL, tot: s.eH + s.eL, cf: s.occ ? 100 * s.ok / s.occ : 0, Tmin: s.Tmin, Tmax: s.Tmax, alarms: s.alarms, stolen: s.stolen, Hmax: s.Hmax });
   function rowOf(name, q) { X.row([name, +q.eH.toFixed(1), +q.eL.toFixed(2), +q.tot.toFixed(1), +q.cf.toFixed(0), `${q.Tmin.toFixed(0)}…${q.Tmax.toFixed(0)}`, X.p.brk ? (q.alarms ? "дохио өгсөн" : "илрүүлээгүй") : "—"]); }
   function compare() { if (!base || !autoR) return; const sv = (1 - autoR.tot / base.tot) * 100; X.step(4);
-    X.result(`Автоматжуулалттай өдөр: <b>${autoR.tot.toFixed(1)} кВт·ц</b>, тав тух ${autoR.cf.toFixed(0)} %. Автоматжуулалтгүй: <b>${base.tot.toFixed(1)} кВт·ц</b>, тав тух ${base.cf.toFixed(0)} %. → Энерги <b>${sv >= 0 ? sv.toFixed(0) + " % хэмнэв" : (-sv).toFixed(0) + " % илүү зарцуулав"}</b>${autoR.cf > base.cf + 3 ? ", тав тух сайжрав" : ""}. Гол хэмнэлт нь халаалтын термостат ба эзгүй/шөнийн хуваариас гарна; гэрэл, сэнсний хэрэглээ харьцангуй бага.${X.p.brk ? (autoR.alarms ? " Хамгаалалттай үед хаалга нээгдэхэд дохиолол ажиллав." : " Дохиоллын дүрэм идэвхгүй тул халдлага илрээгүй.") : ""}`); }
+    X.result(`Автоматжуулалттай өдөр: <b>${autoR.tot.toFixed(1)} кВт·ц</b>, тав тух ${autoR.cf.toFixed(0)} %. Автоматжуулалтгүй: <b>${base.tot.toFixed(1)} кВт·ц</b>, тав тух ${base.cf.toFixed(0)} %. → Энерги <b>${sv >= 0 ? sv.toFixed(0) + " % хэмнэв" : (-sv).toFixed(0) + " % илүү зарцуулав"}</b>${autoR.cf > base.cf + 3 ? ", тав тух сайжрав" : ""}. Термостат (эргэх холбоо) температурыг тогтвортой барьж тав тухыг, эзгүй/шөнийн хуваарь эрчим хүчний гол хэмнэлтийг өгнө; гэрэл, сэнсний хэрэглээ харьцангуй бага.${X.p.brk ? (autoR.alarms ? " Хамгаалалттай үед хаалга нээгдэхэд дохиолол ажиллав." : " Дохиоллын дүрэм идэвхгүй тул халдлага илрээгүй.") : ""}`); }
   function finish() { run = false; X.act("run", { n: "Өдрийг эхлүүлэх", icon: "play", on: false }); autoR = summ(S); rowOf(rname(rules()), autoR); X.step(2); X.step(3);
     if (!base) X.result(`Өдрийн дүн: халаалт ${autoR.eH.toFixed(1)} кВт·ц, гэрэл/сэнс ${autoR.eL.toFixed(2)} кВт·ц, тав тухтай хугацаа <b>${autoR.cf.toFixed(0)} %</b> (T = ${autoR.Tmin.toFixed(0)}…${autoR.Tmax.toFixed(0)} °C). «Автоматжуулалтгүй харьцуулах» товчоор хэмнэлтийг тооцоолно.`); compare(); draw(); }
   function visual(dt) { const s = S, h = s.t / 60, f = dayF(h);
@@ -784,7 +791,7 @@ ROBOT.home = (X, K) => {
     title: "Ухаалаг гэрийн автоматжуулалт",
     goal: "Гэрэл, температур, хөдөлгөөн, хаалга, чийгийн мэдрэгч болон «ХЭРЭВ … БОЛ …» дүрмээр гэрэл, халаалт, хөшиг, сэнс, дохиоллыг удирдах загвар гэрийн 24 цагийг загварчилж, автоматжуулалттай ба автоматжуулалтгүй үеийн эрчим хүч, тав тухыг харьцуулах.",
     kit: ["Зүсэлттэй загвар гэр: зочны ба унтлагын өрөө, хаалга, 2 цонх", "Мэдрэгч: LDR (гэрэл), DHT22 (температур, чийг), PIR 2 ш (хөдөлгөөн), хаалганы соронзон контакт", "Гүйцэтгэгч: LED гэрэл 2 ш, халаагуур 3 кВт, моторт хөшиг, сэнс, дуут дохио", "Ухаалаг гэрийн хянагч (hub), самбарын дэлгэц", "Цахилгааны тоолуур"],
-    theory: "<p><b>Дүрэм:</b> ХЭРЭВ (харанхуй) БА (хөдөлгөөн) БОЛ гэрэл асна. ХЭРЭВ T &lt; T<sub>тог</sub> − Δ/2 БОЛ халаагуур асна; T &gt; T<sub>тог</sub> + Δ/2 БОЛ унтарна (Δ — гистерезис, ойр ойрхон залгахаас сэргийлнэ).</p><p><b>Дулааны баланс:</b> C·dT/dt = P<sub>хал</sub> + Q<sub>нар, хүн</sub> − UA·(T − T<sub>гадна</sub>); UA = 60 Вт/К, C = 0.9 МЖ/К, P = 3 кВт.</p><p><b>Энерги:</b> E = P·t (кВт·ц). T<sub>тог</sub>-ыг 1 °C бууруулахад халаалтын зардал ≈ 3–6 % буурна.</p><p><b>Тав тух:</b> гэртээ байх хугацаанд T нь T<sub>тог</sub> ± 1.5 °C мужид байсан хувь (унтах үед −5 °C хүртэл зөвшөөрнө).</p><p>Автоматжуулалтгүй үед халаагуурыг хамгийн хүйтэн цагт тааруулан тогтмол чадлаар ажиллуулна гэж үзнэ.</p>",
+    theory: "<p><b>Дүрэм:</b> ХЭРЭВ (харанхуй) БА (хөдөлгөөн) БОЛ гэрэл асна. ХЭРЭВ T &lt; T<sub>тог</sub> − Δ/2 БОЛ халаагуур асна; T &gt; T<sub>тог</sub> + Δ/2 БОЛ унтарна (Δ — гистерезис, ойр ойрхон залгахаас сэргийлнэ).</p><p><b>Дулааны баланс:</b> C·dT/dt = P<sub>хал</sub> + Q<sub>нар, хүн</sub> − UA·(T − T<sub>гадна</sub>); UA = 60 Вт/К, C = 0.9 МЖ/К, P = 3 кВт.</p><p><b>Энерги:</b> E = P·t (кВт·ц). T<sub>тог</sub>-ыг 1 °C бууруулахад халаалтын зардал ≈ 3–6 % буурна.</p><p><b>Тав тух:</b> гэртээ байх хугацаанд T нь T<sub>тог</sub> ± 1.5 °C мужид байсан хувь (унтах үед −5 °C хүртэл зөвшөөрнө).</p><p><b>Автоматжуулалтгүй үед</b> халаагуурыг өдрийн дундаж алдагдлыг нөхөх тогтмол чадлаар ажиллуулна: P = UA·(T<sub>тог</sub> − T<sub>гадна, дундаж</sub>) − Q<sub>дундаж</sub> (−10 °C-д ≈ 1.6 кВт); гэрлийг гараар асааж унтраана. Энерги ойролцоо ч эргэх холбоогүй тул өглөө хүйтэн, өдөр нарны дулаанаар хэт халуун болно. Термостат (эргэх холбоо) тав тухыг, эзгүй/шөнийн хуваарь эрчим хүчийг хэмнэнэ.</p>",
     safety: "Бодит гэрт 220 В-ын төхөөрөмжийг зөвхөн реле/ухаалаг залгуураар, мэргэжлийн хүний хяналтад холбоно. Халаагуурыг хэт халалтын хамгаалалтгүйгээр эзэнгүй орхиж болохгүй.",
     steps: ["Тогтоох температур, гистерезис, гадна температурыг сонгоно", "Автоматжуулалтын дүрмүүдийг идэвхжүүлнэ", "«Өдрийг эхлүүлэх» дарж 24 цагийн турш төхөөрөмжүүдийг ажиглана", "Температур, халаагуурын графикийг тайлбарлана (гистерезис, шөнийн бууралт)", "«Автоматжуулалтгүй харьцуулах» дарж энерги, тав тухыг харьцуулна", "Дүрмүүдийг нэг нэгээр унтрааж аль нь хамгийн их хэмнэдгийг олно"],
     params: [
@@ -795,7 +802,7 @@ ROBOT.home = (X, K) => {
     actions: [{ k: "run", n: "Өдрийг эхлүүлэх", pri: true }, { k: "base", n: "Автоматжуулалтгүй харьцуулах", icon: "timer" }],
     chart: { x: "Цаг", y: "T, °C", xr: [0, 24], series: [{ n: "Дотор", c: "#e11d48" }, { n: "Гадна", c: "#2563eb" }, { n: "Халаагуур (ассан = 5)", c: "#f59e0b" }] },
     cols: ["Дүрэм", "Халаалт, кВт·ц", "Гэрэл, кВт·ц", "Нийт, кВт·ц", "Тав тух, %", "T, °C", "Халдлага"],
-    view: { pos: [-0.6, 8.6, 12.6], target: [-0.9, 0.6, -0.6] },
+    view: { pos: [-0.35, 8.9, 13.1], target: [-0.65, 0.6, -0.6] },
     reset() { S = mk(X.p); stepMin(S, X.p, rules()); S.t = 0; S.eH = S.eL = 0; S.occ = S.ok = 0; run = false; acc = 0; base = null; autoR = null; mp = [1.5, FY + 0.5, -0.9]; tp = POS.out.slice(); doorA = 0; X.plotClear(); X.act("run", { n: "Өдрийг эхлүүлэх", icon: "play", on: false }); visual(1); draw(); },
     onParam(k) { if (k === "tset" || k === "hy" || k === "tm") X.step(0); else if (k !== "ts") X.step(1); if (!run) draw(); },
     onAction(k) {
@@ -885,18 +892,18 @@ ELX.led = (X, K) => {
   const SRC = { 3: { n: "2×AA батарей", r: 0.3 }, 5: { n: "USB тэжээл", r: 0.15 }, 9: { n: "9 В батарей", r: 1.7 } }, RAMM = 1.0, IMAX = 0.03;
   const CFG = { one: "1 LED", ser: "2 LED цуваа", par: "2 LED зэрэгцээ" };
   const B = K.bboard(); X.add(B.g, -0.6, 0, 0.9); X.tag(B.g, "Туршилтын хавтан: a–e (f–j) мөрийн 5 нүх босоо чигтээ холбоотой, «+» ба «−» шугам хэвтээ чигтээ");
-  const bat = {}; for (const k of [3, 5, 9]) { bat[k] = E.batt(k); X.add(bat[k].g, -3.85, 0, 0.75); X.tag(bat[k].g, SRC[k].n + " — тэжээлийн эх үүсвэр"); }
+  const bat = {}; for (const k of [3, 5, 9]) { bat[k] = E.batt(k); X.add(bat[k].g, -3.7, 0, 0.75); X.tag(bat[k].g, SRC[k].n + " — тэжээлийн эх үүсвэр"); }
   const res = K.resistor(0.64); E.resAt(B, res, [10, "c"], [18, "c"]); X.tag(res.g, "Резистор — өнгөт цагиргаар эсэргүүцлээ заана");
   const mkL = () => { const led = K.led("#ff2a1a", 1.3, false), pool = new T.Mesh(new T.CircleGeometry(0.4, 28), K.basic("#ff2a1a", 0)); pool.rotation.x = -Math.PI / 2; B.g.add(pool); X.tag(led.g, "LED — гэрэл цацруулагч диод (урт хөл — анод +)"); return { led, pool, smoke: K.smoke(led.g), dmg: 0, burnt: false, sp: X.noise(0.012) }; };
   const LD = [mkL(), mkL()];
   const am = K.dmm("АМПЕРМЕТР", { color: "#f59e0b", dial: 1.2 }), vm = K.dmm("ВОЛЬТМЕТР", { color: "#38bdf8", dial: 0.3 });
   X.add(am.g, -2.0, 0, -0.45); X.add(vm.g, 0.95, 0, -0.45); X.tag(am.g, "Амперметр (200 мА) — хэлхээнд цуваа холбоно"); X.tag(vm.g, "Вольтметр (20 В) — LED-д зэрэгцээ холбоно");
-  const M = X.monitor({ w: 2.9, h: 1.98 }); X.add(M.g, 3.85, 0, -1.6, -0.36); X.tag(M.g, "Хэлхээний схем ба тооцоо");
+  const M = X.monitor({ w: 2.9, h: 1.98 }); X.add(M.g, 3.7, 0, -1.6, -0.36); X.tag(M.g, "Хэлхээний схем ба тооцоо");
   // Эд ангийн тавиур
   const tray = X.add(new T.Group(), 2.75, 0, 1.6); tray.scale.setScalar(0.85); tray.add(X.rbox(1.9, 0.1, 1.1, 0.04, "#cbd5e1", { r: 0.6 })); for (const x of [-0.32, 0.32]) K.put(tray, X.box(0.03, 0.12, 1.0, "#94a3b8"), x, 0.08, 0); X.tag(tray, "Нөөц эд анги: резистор, янз бүрийн өнгийн LED");
   [[220, -0.62, -0.25], [1000, -0.62, 0.05], [100, -0.62, 0.32]].forEach(([o, x, z]) => { const r = K.resistor(0.5); r.set(o); r.g.scale.setScalar(0.8); r.g.rotation.x = Math.PI / 2; r.g.rotation.z = 0.3; K.put(tray, r.g, x, 0.17, z); });
   ["#ff2a1a", "#ffc400", "#2ee85a", "#3b74ff", "#f3f6ff"].forEach((h, i) => { const l = K.led(h, 0.8); l.g.rotation.z = Math.PI / 2; l.g.rotation.y = 0.4 * i; K.put(tray, l.g, -0.05 + (i % 2) * 0.22, 0.15, -0.38 + i * 0.18); });
-  const lblU = X.label("", [-3.85, 1.0, 0.75], { cls: "big" });
+  const lblU = X.label("", [-3.7, 1.0, 0.75], { cls: "big" });
   let st = null, pts = [], disp = { t: 9 }, did = new Set(), sw = null, lastSig = "", tmon = 0;
   const dio = (i) => { const t = LEDS[X.p.clr], nv = t.nid * VT, uf = t.uf * (1 + LD[i].sp), is = 0.02 / Math.exp((uf - 0.02 * t.rs) / nv); return { rs: t.rs, V: (I) => (I <= 0 ? 0 : nv * Math.log(I / is + 1) + I * t.rs) }; };
   const invI = (d, v) => { if (v <= 0) return 0; let a = 0, b = v / d.rs; for (let k = 0; k < 48; k++) { const m = (a + b) / 2; if (d.V(m) > v) b = m; else a = m; } return (a + b) / 2; };
@@ -919,7 +926,7 @@ ELX.led = (X, K) => {
     const pr = (dmm, a, b) => { const ta = E.probe(L, B.at(a[0], a[1], 0), "#dc2626"), tb = E.probe(L, B.at(b[0], b[1], 0), "#111827"), jr = K.wpos(dmm.jR), jb = K.wpos(dmm.jB);
       L.add(X.g, X.wire(jr, ta, "#dc2626", { sag: Math.min(jr[1], ta[1]) - 0.05, r: 0.016 })); L.add(X.g, X.wire(jb, tb, "#111827", { sag: Math.min(jb[1], tb[1]) - 0.04, r: 0.016 })); };
     pr(am, [6, "+t"], [10, "a"]); pr(vm, [18, "a"], [18, "g"]);
-    lblU.pos = [-3.85, U === 9 ? 0.95 : 0.85, 0.75]; lblU.set(`${SRC[U].n}: ${U} В`); }
+    lblU.pos = [-3.7, U === 9 ? 0.95 : 0.85, 0.75]; lblU.set(`${SRC[U].n}: ${U} В`); }
   const ledHex = () => LEDS[X.p.clr].c;
   function recolor() { const h = ledHex(); for (const l of LD) { l.led.color(h); l.pool.material.color.copy(X.col(h)); } }
   function recalc() { st = solve(); disp.t = 9; }
@@ -933,8 +940,8 @@ ELX.led = (X, K) => {
   function ivPlot() { if (X.p.gr !== "iv") return; const d = dio(0), c1 = [], c2 = [], U = +X.p.U, Rt = E12[X.p.ri] + SRC[U].r + RAMM, cfg = X.p.cfg;
     for (let v = 0; v <= 4.0001; v += 0.05) { const i = invI(d, v) * 1000; if (i <= 45) c1.push([+v.toFixed(2), +i.toFixed(3)]); const il = (cfg === "ser" ? (U - 2 * v) / Rt : cfg === "par" ? (U - v) / (2 * Rt) : (U - v) / Rt) * 1000; if (il >= -1 && il <= 60) c2.push([+v.toFixed(2), +il.toFixed(3)]); }
     X.plotSet(0, c1); X.plotSet(1, c2); X.plotSet(2, LD[0].burnt ? [] : [[+st.v[0].toFixed(3), +(st.i[0] * 1000).toFixed(3)]]); X.step(5); }
-  function fitRes() { if (pts.length < 4) return; const f = X.linfit(pts); if (!f) return; const m = X.p.cfg === "ser" ? 2 : 1, U = +X.p.U, k = f.a * (X.p.cfg === "par" ? 2 : 1), uf = (U - k) / m; X.step(1);
-    X.result(`Шугаман хамаарал I = k·(1/R): налалт k = <b>${f.a.toFixed(2)} мА·кОм = ${f.a.toFixed(2)} В</b> (R² = ${f.r2.toFixed(4)}). Ом-ын хуулиар k ≈ U − ${m === 2 ? "2·" : ""}U<sub>f</sub>${X.p.cfg === "par" ? " (зэрэгцээд нийт гүйдэл 2 дахин)" : ""} → LED-ийн шууд хүчдэл <b>U<sub>f</sub> ≈ ${uf.toFixed(2)} В</b> (${LEDS[X.p.clr].n.toLowerCase()} LED-ийн лавлах утга ≈ ${LEDS[X.p.clr].uf.toFixed(1)} В). Бага гүйдэлд U<sub>f</sub> бага зэрэг буурдаг тул цэгүүд шулуунаас үл ялиг хазайна.`); }
+  function fitRes() { if (pts.length < 4) return; const f = X.linfit(pts); if (!f) return; const m = X.p.cfg === "ser" ? 2 : 1, U = +X.p.U, k = f.a, uf = (U - k) / m; X.step(1);
+    X.result(`Шугаман хамаарал I = k·(1/R): налалт k = <b>${f.a.toFixed(2)} мА·кОм = ${f.a.toFixed(2)} В</b> (R² = ${f.r2.toFixed(4)}). Ом-ын хуулиар k ≈ U − ${m === 2 ? "2·" : ""}U<sub>f</sub>${X.p.cfg === "par" ? " (зэрэгцээ үед резистороор гүйх нийт гүйдэл (U − U<sub>f</sub>)/R хоёр LED-д хуваагдана — нэг LED-д ойролцоогоор хагас нь)" : ""} → LED-ийн шууд хүчдэл <b>U<sub>f</sub> ≈ ${uf.toFixed(2)} В</b> (${LEDS[X.p.clr].n.toLowerCase()} LED-ийн лавлах утга ≈ ${LEDS[X.p.clr].uf.toFixed(1)} В). Бага гүйдэлд U<sub>f</sub> бага зэрэг буурдаг тул цэгүүд шулуунаас үл ялиг хазайна.`); }
   function record() { if (!st) return; const s = st, n = X.p.cfg === "one" ? 1 : 2, burnt = LD.slice(0, n).some((l) => l.burnt), Ri = E12[X.p.ri];
     X.row([+X.p.U, LEDS[X.p.clr].n, CFG[X.p.cfg], Ri, +(s.I * 1000).toFixed(2), +s.v[0].toFixed(3), +s.ur.toFixed(3), +(s.I * s.I * Ri * 1000).toFixed(1), burnt ? "шатсан LED" : s.i[0] > IMAX ? "хэт их гүйдэл" : s.i[0] < 0.002 ? "бүдэг" : "хэвийн"]);
     if (!burnt && s.I > 0) { pts.push([+(1000 / Ri).toFixed(4), +(s.I * 1000 * (1 + X.noise(0.002))).toFixed(3)]); if (X.p.gr === "ir") X.plotSet(0, pts); }
@@ -975,7 +982,7 @@ ELX.led = (X, K) => {
     actions: [{ k: "rec", n: "Хэмжилт бүртгэх", icon: "plus", pri: true }, { k: "calc", n: "R тооцоолж тавих", icon: "check" }, { k: "sweep", n: "R автоматаар", icon: "timer" }, { k: "fix", n: "LED солих", icon: "reset" }],
     chart: { x: "1/R, 1/кОм", y: "I, мА", type: "scatter", fit: true, series: [{ n: "Хэмжилт", c: "#e11d48" }] },
     cols: ["U, В", "LED", "Холболт", "R, Ом", "I, мА", "U_LED, В", "U_R, В", "P_R, мВт", "Төлөв"],
-    view: { pos: [0.4, 7.3, 7.7], target: [0.4, 0.45, -0.05] },
+    view: { pos: [0.35, 7.8, 8.3], target: [0.35, 0.45, -0.1] },
     reset() { pts = []; did = new Set(); sw = null; fix(); layout(); recolor(); recalc(); chartMode(); X.result(null); lastSig = ""; },
     onParam(k) {
       if (k === "U" || k === "cfg") { layout(); pts = []; X.plotClear(); }
@@ -1030,9 +1037,9 @@ ELX.sensor = (X, K) => {
   const poolM = K.basic("#ffe9a8", 0, true), pool = new T.Mesh(new T.CircleGeometry(0.55, 32), poolM); pool.rotation.x = -Math.PI / 2; X.add(pool, sp[0], B.h + 0.01, sp[2]);
   X.tag(lamp, "Гэрлийн эх үүсвэр / халаагч — түвшинг гулсуураар өөрчилнө");
   // Эталон хэмжүүр (люксметр / термометр)
-  const ref = X.device({ w: 1.1, h: 0.42, d: 0.7, color: "#e5e7eb", screen: { w: 0.85, h: 0.26, y: 0.26, px: 256, bg: "#0f1d16" } }); X.add(ref.g, -4.35, 0, 1.3, 0.45);
+  const ref = X.device({ w: 1.1, h: 0.42, d: 0.7, color: "#e5e7eb", screen: { w: 0.85, h: 0.26, y: 0.26, px: 256, bg: "#0f1d16" } }); X.add(ref.g, -2.55, 0, 2.35, 0.35);
   const refHead = X.add(new T.Group(), sp[0] - 0.05, B.h, sp[2] + 0.62); refHead.add(X.cyl(0.07, 0.08, 0.06, "#111827", { seg: 16 })); K.put(refHead, X.sphere(0.06, "#f8fafc", { seg: 14 }), 0, 0.06, 0);
-  X.g.add(X.tube([[-3.95, 0.3, 1.05], [-3.6, 0.06, 1.0], [sp[0] - 0.5, 0.2, sp[2] + 0.85], [sp[0] - 0.05, B.h + 0.05, sp[2] + 0.66]], 0.014, "#111827", { seg: 24 })); X.tag(ref.g, "Эталон хэмжүүр — бодит гэрэлтүүлэг / температур");
+  const rb = K.wpos(ref.g, [0, 0.25, -0.34]); X.g.add(X.tube([rb, [rb[0] + 0.07, 0.1, 1.82], [sp[0] - 0.62, 0.27, 1.5], [sp[0] - 0.18, 0.22, sp[2] + 0.7], [sp[0] - 0.11, B.h + 0.04, sp[2] + 0.64]], 0.014, "#111827", { seg: 30 })); X.tag(ref.g, "Эталон хэмжүүр — бодит гэрэлтүүлэг / температур");
   const lblS = X.label("", [sp[0], 0.65, sp[2]], { cls: "big" });
   const part = { g: 1 + X.noise(0.06), r10: 15000 * (1 + X.noise(0.08)), b: 3950 + X.noise(40) }; part.g = 0.75 * part.g;
   let env = { E: 3, T: 22 }, cal = [], lin = [], buf = new Float32Array(NB), bi = 0, bn = 0, smp = 0, last = null, auto = null, did = new Set(), fr = 0, mon = 0, bars = false;
@@ -1180,9 +1187,17 @@ ELX.autolight = (X, K) => {
   const Eamb = (t) => { const e = elev(t); let v = e >= 0 ? 400 + 70000 * Math.pow(Math.sin(e * D2R), 1.15) : 400 * Math.pow(10, e / 2.4); return Math.max(v, 0.3); };
   const R10 = 15000, GM = 0.75, Rl = (e) => R10 * Math.pow(Math.max(e, 0.01) / 10, -GM) * 1.5e6 / (R10 * Math.pow(Math.max(e, 0.01) / 10, -GM) + 1.5e6);
   const Eof = (u) => { const r = RF0 * u / Math.max(1e-6, 5 - u); return r >= 1.49e6 ? 0 : 10 * Math.pow((r * 1.5e6 / (1.5e6 - r)) / R10, -1 / GM); };
-  let S = null, run = false, acc = 0, runs = [], bin = { on: 0, n: 0 }, mon = 0, swF = 0, did = new Set();
-  const mk = () => ({ t: 0, lnR: Math.log(Rl(Eamb(0))), u: 0, cmp: 0, relay: 0, rd: 0, light: 0, car: 0, carT: 0, sw: 0, onT: 0, Wh: 0, tOn: null, tOff: null, E: Eamb(0), Es: Eamb(0), first: true });
+  let S = null, run = false, acc = 0, runs = [], bin = { on: 0, n: 0 }, mon = 0, swF = 0, did = new Set(), dusk = null;
+  const D0 = 18.5 * 3600, D1 = (19 + 5 / 60) * 3600; // «бүрэнхий»-г удаан үзэх цонх 18:30–19:05
+  // Шөнө дунд (00:00) хуваагчийн хүчдэл, харьцуулагч, реле, чийдэнгийн төлөв хоорондоо тохирно
+  const mk = () => { const E0 = Eamb(0), R0 = Rl(E0), u0 = 5 * R0 / (R0 + RF0), on = u0 > uth() ? 1 : 0;
+    return { t: 0, lnR: Math.log(R0), u: u0, cmp: on, relay: on, rd: 0, light: on, car: 0, carT: 0, sw: 0, onT: 0, Wh: 0, tOn: null, tOff: null, E: E0, Es: E0, first: true }; };
   const uth = () => 5 * X.p.pot / 100, uon = () => Math.min(4.98, uth() + X.p.hy / 2), uoff = () => Math.max(0.02, uth() - X.p.hy / 2);
+  // E12 цувааны ойрын утга (дурын декад)
+  const e12 = (x) => { const b = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82, 100], p = Math.pow(10, Math.floor(Math.log10(x)) - 1), m = x / p; return b.reduce((a, v) => (Math.abs(Math.log(v / m)) < Math.abs(Math.log(a / m)) ? v : a), 10) * p; };
+  // Гистерезисийн резистор: ΔU ≈ 5 В·R_Тев/(R_Тев + R_г + R_тат); R_Тев = R_LDR ∥ R₁ босгын цэг дээр, R_тат = 10 кОм
+  const rgOf = () => { const u = uth(), rl = RF0 * u / (5 - u), rth = rl * RF0 / (rl + RF0); return e12(Math.max(1000, rth * (5 / Math.max(0.05, X.p.hy) - 1) - 10000)); };
+  function hyst() { const on = X.p.hy > 0.02; rset.h.g.visible = on; if (!on) return; const r = rgOf(); rset.h.set(r); X.tag(rset.h.g, `R_г ≈ ${fmtR(r)} — гистерезисийн эерэг эргэх холбоо (ΔU ≈ 5 В·R_Тев/(R_Тев + R_г + R_тат))`); }
   function stepS(s) { const t = s.t; let e = Eamb(t) * (1 - X.p.cl / 100 * 0.8 * clamp(noiseC(t) + 0.1 * Math.sin(t / 9 + ph[4]) * X.p.cl / 100, 0, 1));
     if (X.p.car) { if (s.car > 0) { s.car -= H; e += 80; } else if (Eamb(t) < 50 && Math.random() < H / 420) s.car = 2.5; }
     s.E = e; const es = e + (X.p.fb ? 45 * s.light : 0); s.Es = es; const tg = Math.log(Rl(es)), tau = tg < s.lnR ? 0.03 : 0.35; s.lnR += (tg - s.lnR) * Math.min(1, H / tau);
@@ -1197,7 +1212,7 @@ ELX.autolight = (X, K) => {
     const oh = s.onT / 3600; if (oh > 10.5 && oh < 13.5) X.step(1); if (did.has("flick")) X.step(2); if (did.has("flick") && did.has("stable")) X.step(3); if (X.p.cl >= 50 || X.p.car) X.step(4); X.step(5);
     X.result(`Өдрийн дүн: чийдэн <b>${oh.toFixed(1)} цаг</b> асаалттай, реле <b>${s.sw} удаа</b> шилжив, зарцуулсан энерги <b>${s.Wh.toFixed(0)} Вт·ц</b> (тогтмол таймер 18:00–07:00: ${timer} Вт·ц → ${s.Wh <= timer ? "хэмнэлт " + (100 * (1 - s.Wh / timer)).toFixed(0) + " %" : "илүү " + (100 * (s.Wh / timer - 1)).toFixed(0) + " %"}). ${s.sw > 20 ? "<b>Анивчилт:</b> " + (X.p.fb ? "чийдэнгийн өөрийн гэрэл мэдрэгчид тусаж, асмагц U босгоос доош унаж унтардаг — гистерезис (ΔU) нэмнэ." : "үүл, машины гэрэл босгын ойролцоо хэлбэлзэл үүсгэв — гистерезис нэмнэ.") : hy > 0.05 ? "Гистерезис (асах ба унтрах босгын ялгаа) нь бүрэнхийн үед хэлбэлзлийг дарж, нэг удаа л шилжүүлэв." : "Гистерезисгүй үед босгын ойролцоо шуугиан, эргэх холбоо анивчилт үүсгэж болно."}`, s.sw > 20); draw(); }
   function lines() { X.chartCfg({ lines: X.p.hy > 0.02 ? [{ y: uon(), n: "асах", c: "#e11d48" }, { y: uoff(), n: "унтрах", c: "#16a34a" }] : [{ y: uth(), n: "босго", c: "#e11d48" }] }); }
-  function home() { S = mk(); run = false; acc = 0; bin = { on: 0, n: 0 }; X.plotClear(); lines(); visual(1); draw(); X.act("run", { n: "Өдрийг эхлүүлэх", icon: "play", on: false }); }
+  function home() { S = mk(); run = false; acc = 0; dusk = null; bin = { on: 0, n: 0 }; X.plotClear(); lines(); hyst(); visual(1); draw(); X.act("run", { n: "Өдрийг эхлүүлэх", icon: "play", on: false }); }
   function visual(dt) { const s = S, h = s.t / 3600, e = elev(s.t), day = clamp((e + 8) / 20, 0, 1), fl = swF > 1;
     skyM.color.copy(X.col("#0b1530")).lerp(X.col(e > -3 && e < 8 ? "#fb923c" : "#7dd3fc"), day); starM.opacity = (1 - day) * 0.9;
     const a = Math.PI * (h - 6.5) / 12; sun.position.set(-3.0 * Math.cos(a), 0.3 + 2.8 * Math.sin(a), -1.2); sun.visible = sun.position.y > 0.25;
@@ -1211,7 +1226,7 @@ ELX.autolight = (X, K) => {
     c.beginPath(); c.moveTo(90, 191); c.lineTo(300, 191); c.moveTo(250, 120); c.lineTo(250, 159); c.lineTo(300, 159); c.stroke(); c.strokeRect(234, 70, 32, 50); txt(c, `U_б = ${uth().toFixed(2)} В`, 200, 60, 20, "#7dd3fc", "center");
     c.beginPath(); c.moveTo(300, 130); c.lineTo(300, 220); c.lineTo(390, 175); c.closePath(); c.stroke(); txt(c, "+", 312, 191, 22, "#e2e8f0"); txt(c, "−", 312, 159, 22, "#e2e8f0");
     c.beginPath(); c.moveTo(390, 175); c.lineTo(450, 175); c.stroke(); txt(c, `U = ${s.u.toFixed(2)} В`, 150, 191 + 24, 20, "#a7f3d0");
-    if (X.p.hy > 0.02) { c.setLineDash([]); c.beginPath(); c.moveTo(420, 175); c.lineTo(420, 250); c.lineTo(250, 250); c.lineTo(250, 191); c.stroke(); c.strokeRect(310, 238, 60, 24); txt(c, "R_г", 340, 276, 18, "#94a3b8", "center"); }
+    if (X.p.hy > 0.02) { c.setLineDash([]); c.beginPath(); c.moveTo(420, 175); c.lineTo(420, 250); c.lineTo(250, 250); c.lineTo(250, 191); c.stroke(); c.strokeRect(310, 238, 60, 24); txt(c, "R_г ≈ " + fmtR(rgOf()), 340, 276, 18, "#94a3b8", "center"); }
     c.fillStyle = s.cmp ? "#22c55e" : "#334155"; c.beginPath(); c.arc(470, 175, 18, 0, TAU); c.fill(); txt(c, s.cmp ? "OUT=1" : "OUT=0", 470, 215, 18, "#cbd5e1", "center");
     c.strokeStyle = "#e2e8f0"; c.beginPath(); c.moveTo(488, 175); c.lineTo(540, 175); c.stroke(); c.strokeRect(540, 150, 80, 50); txt(c, "реле", 580, 176, 20, s.relay ? "#4ade80" : "#94a3b8", "center");
     const lc = s.light > 0.5 ? "#fde047" : "#475569"; c.fillStyle = lc; c.beginPath(); c.arc(700, 175, 34, 0, TAU); c.fill(); txt(c, "40 Вт", 700, 230, 20, "#cbd5e1", "center"); c.strokeStyle = "#e2e8f0"; c.beginPath(); c.moveTo(620, 175); c.lineTo(666, 175); c.stroke();
@@ -1224,34 +1239,36 @@ ELX.autolight = (X, K) => {
     title: "Харанхуйд асдаг автомат гэрэлтүүлэг",
     goal: "Фоторезисторын хүчдэл хуваагч, босгын потенциометр, харьцуулагч (LM393) ба транзистор-релеэр гудамжны гэрлийг харанхуй болоход автоматаар асааж, үүрээр унтраах; босго ба гистерезисийн нөлөөг, анивчилт үүсэх шалтгааныг, асаалттай хугацаа ба эрчим хүчийг судлах.",
     kit: ["Фоторезистор GL5528 (гэрлийн мэдрэгч), резистор 10 кОм", "Потенциометр 10 кОм (босго), LM393 харьцуулагч", "Гистерезисийн резистор, татах резистор, BC547 транзистор", "5 В-ын реле модуль, 12 В адаптер, 40 Вт LED гудамжны гэрэл", "Туршилтын хавтан, 5 В тэжээлийн модуль", "Гудамжны загвар (байшин, зам, тэнгэр)"],
-    theory: "<p><b>Хуваагч:</b> LDR доод талд: U = 5·R<sub>LDR</sub>/(R<sub>LDR</sub> + 10 кОм) — харанхуйд R<sub>LDR</sub> өсөж U ихэснэ.</p><p><b>Харьцуулагч:</b> U<sub>+</sub> &gt; U<sub>−</sub> бол гаралт 1 (реле, чийдэн асна). U<sub>−</sub> = U<sub>босго</sub> — потенциометрээр тохируулна.</p><p><b>Гистерезис (Шмиттийн триггер):</b> гаралтаас эерэг оролт руу R<sub>г</sub> резистор холбоход асах ба унтрах босго ялгаатай болно: U<sub>асах</sub> = U<sub>б</sub> + ΔU/2, U<sub>унтрах</sub> = U<sub>б</sub> − ΔU/2. Ингэснээр босгын ойролцоох шуугиан, үүл, чийдэнгийн өөрийн ойсон гэрэл анивчилт үүсгэхгүй.</p><p><b>Энерги:</b> W = P·t; 40 Вт × 12 ц = 480 Вт·ц. Гудамжны гэрэл ихэвчлэн 10–30 лк-д асаж, 20–70 лк-д унтардаг.</p><p>Гадна гэрэлтүүлэг: нартай өдөр 10–70 мянган лк, нар жаргахад ≈ 400 лк, иргэний бүрэнхий дуусахад ≈ 1–3 лк.</p>",
+    theory: "<p><b>Хуваагч:</b> LDR доод талд: U = 5·R<sub>LDR</sub>/(R<sub>LDR</sub> + 10 кОм) — харанхуйд R<sub>LDR</sub> өсөж U ихэснэ.</p><p><b>Харьцуулагч:</b> U<sub>+</sub> &gt; U<sub>−</sub> бол гаралт 1 (реле, чийдэн асна). U<sub>−</sub> = U<sub>босго</sub> — потенциометрээр тохируулна.</p><p><b>Гистерезис (Шмиттийн триггер):</b> гаралтаас эерэг оролт руу R<sub>г</sub> резистор холбоход асах ба унтрах босго ялгаатай болно: U<sub>асах</sub> = U<sub>б</sub> + ΔU/2, U<sub>унтрах</sub> = U<sub>б</sub> − ΔU/2. Ингэснээр босгын ойролцоох шуугиан, үүл, чийдэнгийн өөрийн ойсон гэрэл анивчилт үүсгэхгүй. ΔU ≈ 5 В·R<sub>Тев</sub>/(R<sub>Тев</sub> + R<sub>г</sub> + R<sub>тат</sub>) — R<sub>г</sub> бага байх тусам ΔU их (R<sub>Тев</sub> — хуваагчийн эквивалент эсэргүүцэл, R<sub>тат</sub> = 10 кОм).</p><p><b>Энерги:</b> W = P·t; 40 Вт × 12 ц = 480 Вт·ц. Гудамжны гэрэл ихэвчлэн 10–30 лк-д асаж, 20–70 лк-д унтардаг.</p><p>Гадна гэрэлтүүлэг: нартай өдөр 10–70 мянган лк, нар жаргахад ≈ 400 лк, иргэний бүрэнхий дуусахад ≈ 1–3 лк.</p>",
     safety: "220 В-ын гэрлийг зөвхөн тусгаарлагдсан реле модулиар, мэргэжилтний хяналттайгаар холбоно. Энэ загварт аюулгүй 12 В ашиглав. Реле ороомогт зэрэгцээ диод (эсвэл бэлэн модуль) заавал байна.",
     steps: ["«Өдрийг эхлүүлэх» дарж 24 цагийн туршид чийдэн хэзээ асаж, унтрахыг ажиглана", "Потенциометрээр босгыг тааруулж чийдэнг 11–13 цаг асаалттай болгоно", "«Чийдэнгийн гэрэл мэдрэгчид тусна»-г асааж гистерезисгүй (ΔU = 0) үед анивчилтыг (>20 шилжилт) ажиглана", "Гистерезисийг нэмж эргэх холбоотой ч ≤ 4 шилжилттэй тогтвортой ажиллуулна", "Үүлшилт, машины гэрлийн нөлөөг шалгана", "Энергийн зарцуулалтыг тогтмол таймертай харьцуулна"],
     params: [
       { k: "pot", n: "Босгын потенциометр", u: "%", min: 5, max: 95, step: 1, v: 47 }, { k: "hy", n: "Гистерезис ΔU", u: "В", min: 0, max: 1.5, step: 0.05, v: 0 },
       { k: "fb", n: "Чийдэнгийн гэрэл мэдрэгчид тусна", bool: true, v: false }, { k: "cl", n: "Үүлшилт", u: "%", min: 0, max: 100, step: 5, v: 20 }, { k: "car", n: "Шөнө машины гэрэл тусна", bool: true, v: false },
       { k: "spd", n: "Симуляцийн хурд", opts: [[1800, "×1800 (өдөр ≈ 48 с)"], [600, "×600"], [120, "×120"], [30, "×30 (бүрэнхийг нарийвчлах)"]], v: 1800 }],
-    actions: [{ k: "run", n: "Өдрийг эхлүүлэх", pri: true }, { k: "dusk", n: "Бүрэнхий рүү (17:45, ×30)", icon: "timer" }],
+    actions: [{ k: "run", n: "Өдрийг эхлүүлэх", pri: true }, { k: "dusk", n: "Бүрэнхий рүү (18:30–19:05, ×120)", icon: "timer" }],
     chart: { x: "Цаг", y: "U, В", xr: [0, 24], yr: [0, 5], series: [{ n: "U (LDR хуваагч)", c: "#2563eb" }, { n: "Чийдэн (асаалттай = 5)", c: "#f59e0b" }] },
     cols: ["Босго, В", "ΔU, В", "Эргэх холбоо", "Үүл, %", "Унтарсан", "Асасан", "Асаалттай, ц", "Шилжилт", "Энерги, Вт·ц"],
     view: { pos: [1.1, 6.0, 9.4], target: [1.1, 0.9, -0.4] },
     reset() { runs = []; did = new Set(); home(); X.result(null); },
-    onParam(k) { if (k === "pot" || k === "hy") { lines(); if (k === "hy") rset.h.g.visible = X.p.hy > 0.02; } if (!run) { visual(0); draw(); } },
+    onParam(k) { if (k === "pot" || k === "hy") { lines(); hyst(); } if (!run) { visual(0); draw(); } },
     onAction(k) {
-      if (k === "dusk") { if (!S || S.t >= 86400) S = mk(); if (S.t > 17.75 * 3600) { S = mk(); X.plotClear(); } const pre = mk(); while (pre.t < 17.75 * 3600) { pre.t += 30; } S.t = Math.max(S.t, 17.75 * 3600); S.lnR = Math.log(Rl(Eamb(S.t))); S.first = true; X.setParam("spd", 30); run = true; X.act("run", { n: "Түр зогсоох", icon: "pause", on: true }); return; }
+      if (k === "dusk") { if (!S || S.t >= D1) { S = mk(); acc = 0; bin = { on: 0, n: 0 }; X.plotClear(); lines(); X.result(null); }
+        dusk = { prev: dusk ? dusk.prev : X.p.spd, slow: false }; run = true; X.act("run", { n: "Түр зогсоох", icon: "pause", on: true }); return; }
       if (run) { run = false; X.act("run", { n: "Үргэлжлүүлэх", icon: "play", on: false }); return; }
-      if (S.t >= 86400 || S.t === 0) { S = mk(); X.plotClear(); lines(); }
+      if (S.t >= 86400 || S.t === 0) { S = mk(); dusk = null; X.plotClear(); lines(); }
       run = true; X.result(null); X.act("run", { n: "Түр зогсоох", icon: "pause", on: true }); },
     tick(dt) {
-      if (run) { acc += dt * X.p.spd; let n = Math.min(12000, Math.floor(acc / H)); acc -= n * H; if (n >= 12000) acc = 0;
-        while (n-- > 0 && S.t < 86400) { stepS(S); if (bin.n >= 18000 || (X.p.spd <= 120 && bin.n >= 3000)) { const hh = S.t / 3600; X.plot(0, +hh.toFixed(3), +S.u.toFixed(3)); X.plot(1, +hh.toFixed(3), +(5 * bin.on / bin.n).toFixed(2)); bin = { on: 0, n: 0 }; } }
+      if (run) { const ff = !!dusk && S.t < D0, lim = ff ? D0 : 86400; acc += dt * (ff ? 7200 : X.p.spd); let n = Math.min(12000, Math.floor(acc / H)); acc -= n * H; if (n >= 12000) acc = 0;
+        while (n-- > 0 && S.t < lim) { stepS(S); if (bin.n >= 18000 || (X.p.spd <= 120 && bin.n >= 3000)) { const hh = S.t / 3600; X.plot(0, +hh.toFixed(3), +S.u.toFixed(3)); X.plot(1, +hh.toFixed(3), +(5 * bin.on / bin.n).toFixed(2)); bin = { on: 0, n: 0 }; } }
+        if (dusk) { if (!dusk.slow && S.t >= D0) { dusk.slow = true; acc = 0; X.setParam("spd", 120); } else if (dusk.slow && S.t >= D1) { if (X.p.spd === 120) X.setParam("spd", dusk.prev); dusk = null; } }
         if (S.t >= 86400) finish(); }
       visual(dt); if ((mon += dt) > 0.2) { mon = 0; draw(); lbl.set(`${hm(S.t / 3600)} · ${S.E < 10 ? S.E.toFixed(1) : S.E.toFixed(0)} лк`); }
     },
     read: () => { const s = S; return [["Цаг", hm(s.t / 3600)], ["Гадна гэрэлтүүлэг", s.E < 10 ? s.E.toFixed(1) : s.E.toFixed(0), "лк"], ["U (хуваагч)", s.u.toFixed(2), "В"], ["Босго асах / унтрах", `${uon().toFixed(2)} / ${uoff().toFixed(2)}`, "В"], ["Чийдэн", s.relay ? "асаалттай" : "унтарсан"], ["Шилжилт", String(s.sw)], ["Энерги", s.Wh.toFixed(0), "Вт·ц"]]; },
     busy: () => run,
     snap: () => ({ S, run, did: [...did] }),
-    load(s) { if (!s || !s.S) return; S = s.S; run = !!s.run; did = new Set(s.did || []); rset.h.g.visible = X.p.hy > 0.02; lines(); X.act("run", run ? { n: "Түр зогсоох", icon: "pause", on: true } : { n: "Өдрийг эхлүүлэх", icon: "play", on: false }); draw(); },
+    load(s) { if (!s || !s.S) return; S = s.S; run = !!s.run; did = new Set(s.did || []); dusk = null; hyst(); lines(); X.act("run", run ? { n: "Түр зогсоох", icon: "pause", on: true } : { n: "Өдрийг эхлүүлэх", icon: "play", on: false }); draw(); },
   };
 };
 
@@ -1291,7 +1308,11 @@ ELX.alarm = (X, K) => {
   const wireC = "#64748b"; [[[-1.42, FY + 1.97, ZB + 0.1], [-1.4, FY + 2.12, ZB + 0.1], [1.6, FY + 2.12, ZB + 0.1], [2.95, FY + 2.12, ZB + 0.12], [3.05, FY + 1.0, ZB + 0.3], [2.9, FY + 0.5, 0.2]], [[1.75, FY + 1.89, ZB + 0.1], [1.9, FY + 2.08, ZB + 0.12]], [[2.85, FY + 1.85, ZB + 0.12], [2.98, FY + 1.6, ZB + 0.2]], [[-0.95, FY + 1.36, ZB + 0.07], [-0.95, FY + 2.1, ZB + 0.1]], [[-3.0, FY + 1.95, -0.25], [-3.0, FY + 2.12, -1.0], [-2.6, FY + 2.12, ZB + 0.1]]]
     .forEach((p) => rm.add(X.tube(p, 0.015, wireC, { seg: 30 })));
   const man = P(K.pawn("#2563eb", 1.15), -1.8, FY, -2.4); X.tag(man, "Хүн");
-  const pet = P(new T.Group(), -2.4, FY, 0.75); { const b = K.cylX(0.1, 0.42, "#a16207", { r: 0.8 }); K.put(pet, b, 0, 0.2, 0); K.put(pet, X.sphere(0.09, "#a16207", { seg: 12 }), 0.25, 0.3, 0); K.put(pet, X.box(0.06, 0.06, 0.1, "#78350f"), 0.33, 0.28, 0); for (const [x, z] of [[-0.15, -0.06], [-0.15, 0.06], [0.13, -0.06], [0.13, 0.06]]) K.put(pet, X.cyl(0.025, 0.025, 0.16, "#78350f", { seg: 8 }), x, 0, z); const tl0 = K.put(pet, K.cylX(0.015, 0.16, "#78350f"), -0.27, 0.27, 0); tl0.rotation.z = -0.5; } X.tag(pet, "Тэжээвэр амьтан");
+  const pet = P(new T.Group(), -2.4, FY, 0.75), dogG = K.put(pet, new T.Group()), catG = K.put(pet, new T.Group());
+  { const b = K.cylX(0.1, 0.42, "#a16207", { r: 0.8 }); K.put(dogG, b, 0, 0.2, 0); K.put(dogG, X.sphere(0.09, "#a16207", { seg: 12 }), 0.25, 0.3, 0); K.put(dogG, X.box(0.06, 0.06, 0.1, "#78350f"), 0.33, 0.28, 0); for (const [x, z] of [[-0.15, -0.06], [-0.15, 0.06], [0.13, -0.06], [0.13, 0.06]]) K.put(dogG, X.cyl(0.025, 0.025, 0.16, "#78350f", { seg: 8 }), x, 0, z); const tl0 = K.put(dogG, K.cylX(0.015, 0.16, "#78350f"), -0.27, 0.27, 0); tl0.rotation.z = -0.5; }
+  { K.put(catG, K.cylX(0.065, 0.28, "#9ca3af", { r: 0.85 }), 0, 0.13, 0); K.put(catG, X.sphere(0.06, "#9ca3af", { seg: 12 }), 0.17, 0.2, 0); for (const z of [-0.03, 0.03]) K.put(catG, X.cyl(0, 0.022, 0.05, "#6b7280", { seg: 8 }), 0.17, 0.245, z);
+    for (const [x, z] of [[-0.1, -0.04], [-0.1, 0.04], [0.09, -0.04], [0.09, 0.04]]) K.put(catG, X.cyl(0.016, 0.016, 0.1, "#6b7280", { seg: 8 }), x, 0, z); catG.add(X.tube([[-0.13, 0.15, 0], [-0.2, 0.2, 0], [-0.22, 0.3, 0], [-0.18, 0.36, 0]], 0.012, "#6b7280", { seg: 16 })); }
+  const petShape = () => { const dog = X.p.pet === "dog"; dogG.visible = dog; catG.visible = !dog; X.tag(pet, dog ? "Тэжээвэр амьтан: нохой (≈ 15 кг)" : "Тэжээвэр амьтан: муур (≈ 4 кг)"); };
   const M = X.monitor({ w: 2.75, h: 1.88 }); X.add(M.g, 4.0, 0, -1.1, -0.45); X.tag(M.g, "Төлөвийн диаграм (төгсгөлөг автомат)");
   const lbl = X.label("", [-0.95 - 0.9, FY + 2.55, ZB - 0.35], { cls: "big" });
   let S = null, scen = null, keyQ = [], trs = -1, tl = [], pirD = null, mon = 0, did = new Set(), hold = 0;
@@ -1319,7 +1340,7 @@ ELX.alarm = (X, K) => {
   function startScen(kind) { if (scen) return; const s = S;
     if (kind === "walk") scen = s.inside ? { k: "out", t: 0, ev: [[0.2, () => setDoor(1)], [1.6, () => setDoor(0)], [1.65, () => { s.inside = false; X.act("walk", { n: "Хүн орж ирэх" }); }]], path: [[0, -1.0, -1.05], [0.8, -1.8, -1.1], [1.4, -1.8, -2.4]] }
       : { k: "in", t: 0, ev: [[0.4, () => setDoor(1)], [1.4, () => pirEval("hum")], [2.4, () => setDoor(0)], [2.8, () => pirEval("hum")], [3.2, () => { s.inside = true; X.act("walk", { n: "Хүн гарах" }); }]], path: [[0, -1.8, -2.4], [0.5, -1.8, -2.4], [1.6, -1.8, -0.8], [3.2, -1.0, -1.05]] };
-    else scen = { k: "pet", t: 0, ev: [[1.0, () => pirEval(X.p.pet)], [2.1, () => pirEval(X.p.pet)], [3.2, () => { if (S.st === 2 && X.p.imm) X.step(5); }]], path: [[0, -2.4, 0.75], [3.2, 1.6, 0.6]] }; }
+    else scen = { k: "pet", t: 0, ev: [[1.0, () => pirEval(X.p.pet)], [2.1, () => pirEval(X.p.pet)], [3.2, () => { if (S.st === 2 && X.p.imm) X.step(5); }]], path: [[0, -2.4, 0.75], [3.2, 1.2, 0.6]] }; }
   function scenTick(dt) { const c = scen; c.t += dt; for (const e of c.ev) if (!e.d && c.t >= e[0]) { e.d = 1; e[1](); }
     const p = c.path; let i = 0; while (i < p.length - 2 && c.t > p[i + 1][0]) i++; const a = p[i], b = p[i + 1], u = clamp((c.t - a[0]) / Math.max(1e-6, b[0] - a[0]), 0, 1), x = lerp(a[1], b[1], u), z = lerp(a[2], b[2], u);
     if (c.k === "pet") { pet.position.set(x, FY + Math.abs(Math.sin(c.t * 14)) * 0.03, z); pet.rotation.y = Math.atan2(-(b[2] - a[2]), b[1] - a[1]); } else { man.position.set(x, FY + Math.abs(Math.sin(c.t * 9)) * 0.02, z); }
@@ -1329,10 +1350,14 @@ ELX.alarm = (X, K) => {
     else { X.chartCfg({ x: "PIR-ийн мэдрэмж (1 … 10)", y: "Магадлал, %", type: "both", xr: [1, 10], yr: [0, 100], lines: [{ x: sens(), n: "одоогийн", c: "#0f172a" }], series: [{ n: "Хүнийг илрүүлэх", c: "#16a34a" }, { n: "Амьтнаас худал дохио", c: "#e11d48" }] }); const p = mc(); X.plotSet(0, p[0]); X.plotSet(1, p[1]); return p; } }
   function draw() { const s = S; K.mon(M, (c, W, Hh) => {
     txt(c, "ДОХИОЛЛЫН ТӨЛӨВИЙН ДИАГРАМ", 24, 34, 25, "#fdba74", "left", 800); mono(c, `t = ${s.t.toFixed(1)} с`, W - 24, 36, 24, "#94a3b8", "right");
-    const BX = [[30, 80], [370, 80], [710, 80], [540, 300], [200, 300]], bw = 280, bh = 76, ctr = (i) => [BX[i][0] + bw / 2, BX[i][1] + bh / 2];
-    const arr = (a, b, lab, lx, ly, act) => { c.strokeStyle = act ? "#fde047" : "#475569"; c.fillStyle = c.strokeStyle; c.lineWidth = act ? 5 : 3; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); const an = Math.atan2(b[1] - a[1], b[0] - a[0]); c.beginPath(); c.moveTo(b[0], b[1]); c.lineTo(b[0] - 16 * Math.cos(an - 0.4), b[1] - 16 * Math.sin(an - 0.4)); c.lineTo(b[0] - 16 * Math.cos(an + 0.4), b[1] - 16 * Math.sin(an + 0.4)); c.fill(); txt(c, lab, lx, ly, 18, act ? "#fde047" : "#94a3b8", "center", 700); };
-    arr([310, 106], [370, 106], "код", 340, 92, trs === 0); arr([650, 106], [710, 106], "t ≥ T", 680, 92, trs === 1); arr([400, 156], [250, 300], "нээлттэй", 360, 220, trs === 2); arr([830, 156], [740, 300], "хаалга", 830, 226, trs === 3);
-    arr([780, 156], [480, 300], "цонх/PIR", 640, 196, trs === 4); arr([540, 330], [480, 330], "t ≥ T", 510, 316, trs === 6); arr([600, 300], [260, 156], "", 0, 0, trs === 5); arr([220, 300], [140, 156], "код", 155, 226, trs === 7); txt(c, "код", 455, 252, 18, trs === 5 ? "#fde047" : "#94a3b8", "center");
+    // Дээд мөр: хамгаалалтгүй → гарах саатал → хамгаалалттай; доод мөр: дохио (дунд), орох саатал (баруун)
+    const BX = [[24, 70], [382, 70], [740, 70], [740, 300], [382, 300]], bw = 260, bh = 76;
+    const arr = (pts, lab, lx, ly, act, al = "center") => { c.strokeStyle = act ? "#fde047" : "#475569"; c.fillStyle = c.strokeStyle; c.lineWidth = act ? 5 : 3; c.lineJoin = "round"; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); c.stroke();
+      const a = pts[pts.length - 2], b = pts[pts.length - 1], an = Math.atan2(b[1] - a[1], b[0] - a[0]); c.beginPath(); c.moveTo(b[0], b[1]); c.lineTo(b[0] - 16 * Math.cos(an - 0.4), b[1] - 16 * Math.sin(an - 0.4)); c.lineTo(b[0] - 16 * Math.cos(an + 0.4), b[1] - 16 * Math.sin(an + 0.4)); c.fill(); txt(c, lab, lx, ly, 18, act ? "#fde047" : "#94a3b8", al, 700); };
+    arr([[284, 94], [382, 94]], "код", 333, 80, trs === 0); arr([[382, 124], [284, 124]], "нээлттэй", 333, 166, trs === 2); arr([[642, 108], [740, 108]], "t ≥ T", 691, 92, trs === 1);
+    arr([[935, 146], [935, 300]], "хаалга", 948, 223, trs === 3, "left"); arr([[775, 146], [600, 300]], "цонх/PIR", 680, 205, trs === 4, "right"); arr([[640, 300], [815, 146]], "t ≥ T_сир", 735, 238, trs === 8, "left");
+    arr([[740, 338], [642, 338]], "t ≥ T", 691, 322, trs === 6); arr([[230, 350], [382, 350]], "3× буруу код", 306, 330, trs === 9);
+    arr([[870, 376], [870, 394], [110, 394], [110, 146]], "код", 124, 280, trs === 5, "left"); arr([[400, 300], [230, 146]], "код", 318, 240, trs === 7, "right");
     for (let i = 0; i < 5; i++) { const on = s.st === i, [x, y] = BX[i]; c.fillStyle = on ? SC[i] : "#1e293b"; rrect(c, x, y, bw, bh, 16); c.fill(); c.strokeStyle = on ? "#f8fafc" : "#334155"; c.lineWidth = on ? 4 : 2; c.stroke(); txt(c, SN[i], x + bw / 2, y + (on && (i === 1 || i === 3 || i === 4) ? 28 : 39), 24, on ? "#ffffff" : "#94a3b8", "center", 800);
       if (on && (i === 1 || i === 3)) mono(c, `${Math.max(0, (i === 1 ? X.p.xd : X.p.ed) - s.tm).toFixed(1)} с`, x + bw / 2, y + 56, 24, "#fde68a", "center"); if (on && i === 4) mono(c, `сирен ${Math.max(0, X.p.siren - s.tm).toFixed(0)} с`, x + bw / 2, y + 56, 22, "#fde68a", "center"); }
     c.fillStyle = "#111c33"; c.fillRect(0, 410, W, Hh - 410); txt(c, "ОРОЛТ", 24, 440, 20, "#94a3b8", "left", 800); txt(c, "ГАРАЛТ", 24, 540, 20, "#94a3b8", "left", 800);
@@ -1356,8 +1381,8 @@ ELX.alarm = (X, K) => {
     chart: { x: "t, с", y: "Төлөв (0 … 4)", yr: [-0.2, 4.4], series: [{ n: "Төлөв", c: "#dc2626" }, { n: "Мэдрэгч (хаалга+цонх+PIR)", c: "#2563eb" }] },
     cols: ["t, с", "Үйл явдал", "Хаалга", "Цонх", "PIR", "Төлөв", "Гаралт"],
     view: { pos: [0.5, 6.6, 8.6], target: [0.5, 0.95, -0.7] },
-    reset() { S = mk(); scen = null; keyQ = []; trs = -1; tl = [[0, 0]]; pirD = null; did = new Set(); man.position.set(-1.8, FY, -2.4); pet.position.set(-2.4, FY, 0.75); X.act("walk", { n: "Хүн орж ирэх" }); X.act("door", { n: "Хаалга нээх" }); X.act("win", { n: "Цонх нээх" }); chartMode(); table(); draw(); X.result(null); },
-    onParam(k) { if (k === "gr" || (k === "sens" && X.p.gr === "pir") || ((k === "pet" || k === "imm") && X.p.gr === "pir")) chartMode(); draw(); },
+    reset() { S = mk(); scen = null; keyQ = []; trs = -1; tl = [[0, 0]]; pirD = null; did = new Set(); man.position.set(-1.8, FY, -2.4); pet.position.set(-2.4, FY, 0.75); petShape(); X.act("walk", { n: "Хүн орж ирэх" }); X.act("door", { n: "Хаалга нээх" }); X.act("win", { n: "Цонх нээх" }); chartMode(); table(); draw(); X.result(null); },
+    onParam(k) { if (k === "pet") petShape(); if (k === "gr" || (k === "sens" && X.p.gr === "pir") || ((k === "pet" || k === "imm") && X.p.gr === "pir")) chartMode(); draw(); },
     onAction(k) { const s = S;
       if (k === "code") pressSeq("1234", true); else if (k === "wrong") pressSeq("0000", false);
       else if (k === "door") { if (scen && scen.k !== "pet") return; setDoor(s.door ? 0 : 1); X.act("door", { n: s.door ? "Хаалга хаах" : "Хаалга нээх" }); }
@@ -1387,7 +1412,7 @@ ELX.alarm = (X, K) => {
     read: () => { const s = S; return [["Төлөв", SN[s.st].toLowerCase()], ["Хугацаа", s.st === 1 || s.st === 3 ? Math.max(0, (s.st === 1 ? X.p.xd : X.p.ed) - s.tm).toFixed(1) : s.st === 4 ? Math.max(0, X.p.siren - s.tm).toFixed(0) : "—", "с"], ["Хаалга / цонх", `${s.door ? "нээлттэй" : "хаалттай"} / ${s.win ? "нээлттэй" : "хаалттай"}`], ["PIR", s.pir ? "хөдөлгөөн" : "тайван"], ["Буззер", buzzOn() ? "дуугарч байна" : "чимээгүй"], ["Буруу код", `${s.wrong} / 3`], ["Дохионы санах ой", String(s.memo)]]; },
     busy: () => S.st === 1 || S.st === 3 || S.st === 4 || !!scen || keyQ.length > 0,
     snap: () => ({ S: { ...S }, tl: tl.slice(-200), trs }),
-    load(s) { if (!s || !s.S) return; S = Object.assign(mk(), s.S); tl = s.tl || tl; trs = s.trs ?? -1; man.position.set(S.inside ? -1.0 : -1.8, FY, S.inside ? -1.05 : -2.4); X.act("walk", { n: S.inside ? "Хүн гарах" : "Хүн орж ирэх" }); X.act("door", { n: S.door ? "Хаалга хаах" : "Хаалга нээх" }); X.act("win", { n: S.win ? "Цонх хаах" : "Цонх нээх" }); chartMode(); table(); draw(); },
+    load(s) { if (!s || !s.S) return; S = Object.assign(mk(), s.S); tl = s.tl || tl; trs = s.trs ?? -1; man.position.set(S.inside ? -1.0 : -1.8, FY, S.inside ? -1.05 : -2.4); X.act("walk", { n: S.inside ? "Хүн гарах" : "Хүн орж ирэх" }); X.act("door", { n: S.door ? "Хаалга хаах" : "Хаалга нээх" }); X.act("win", { n: S.win ? "Цонх хаах" : "Цонх нээх" }); petShape(); chartMode(); table(); draw(); },
   };
 };
 
