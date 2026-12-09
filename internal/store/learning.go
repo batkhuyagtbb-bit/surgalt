@@ -25,6 +25,12 @@ type ExamAttempt struct {
 	Violations int             `json:"violations"`
 	Results    map[string]bool `json:"results,omitempty"` // асуулт → зөв эсэх
 	Order      []string        `json:"order,omitempty"`   // холисон дараалал
+	// Mix — хариултын хувилбаруудыг энэ оролдлогод холисон (эхлэх үеийн тохиргоо; багш дундуур нь сольсон ч
+	// суралцагчийн харсан дараалал, дүгнэлт таарна).
+	Mix bool `json:"mix,omitempty"`
+	// OptN — холисон нэг/олон сонголттой асуулт бүрийн эхлэх үеийн хувилбарын тоо (дундуур нь нэмсэн хувилбар
+	// холилтыг эвдэхгүй). Зөвхөн сервер ашиглана.
+	OptN map[string]int `json:"-"`
 }
 
 const (

@@ -334,4 +334,27 @@ void main() {
     expect(j.cells['u2']!['l1']!.done, isTrue);
     expect(j.cells['u2']!['l1']!.pts, 90);
   });
+
+  test("exam shuffle settings and quiz level", () {
+    final e = ExamInfo.fromJson({
+      "time_min": 90,
+      "attempts": 3,
+      "pass_pct": 70,
+      "shuffle": true,
+      "shuffle_options": true,
+      "pick": 30,
+      "levels": ["medium", "hard"],
+    });
+    expect(e.shuffle, isTrue);
+    expect(e.shuffleOptions, isTrue);
+    expect(e.pick, 30);
+    expect(e.levels, ["medium", "hard"]);
+    final old = ExamInfo.fromJson({"time_min": 20});
+    expect(old.shuffleOptions, isFalse);
+    expect(old.levels, isEmpty);
+    final q = Quiz.fromJson({"kind": "single", "question": "?", "options": ["a", "b"], "level": "hard"});
+    expect(q.level, "hard");
+    expect(q.levelName, "Хүнд");
+    expect(Quiz.fromJson({"question": "?"}).levelName, "");
+  });
 }

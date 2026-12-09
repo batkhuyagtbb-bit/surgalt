@@ -262,6 +262,8 @@ var chMigrations = []string{
 	"ALTER TABLE courses ADD COLUMN IF NOT EXISTS program_id String DEFAULT ''",    // байгууллагын мэргэжлийн хөтөлбөр
 	"ALTER TABLE courses ADD COLUMN IF NOT EXISTS teachers Array(String)",          // байгууллагын сургалтад холбосон багш нар
 	"ALTER TABLE users ADD COLUMN IF NOT EXISTS cover_y Int32 DEFAULT 50",          // нүүр зургийн босоо байрлал (%)
+	"ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS mix Bool DEFAULT false",    // хариултын хувилбарыг холисон оролдлого
+	"ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS opt_n Map(String, Int32)",  // холисон асуултын эхлэх үеийн хувилбарын тоо
 	// Эцэг эхийн зөвшөөрлийн боломжийг хассан: хадгалсан нас, эцэг эхийн нэр, утсыг устгана.
 	"ALTER TABLE users DROP COLUMN IF EXISTS age_group",
 	"ALTER TABLE users DROP COLUMN IF EXISTS guardian_name",
@@ -421,7 +423,7 @@ var chTables = []chTable{
 	{"exam_attempts", `(id String, user_id String, user_name String, course_id String, lesson_id String,
 		teacher_id String, started_at ` + tsType + `, deadline_at Nullable(` + tsType + `),
 		finished_at Nullable(` + tsType + `), status String, reason String, score Float64, max Float64,
-		pct Int32, passed Bool, violations Int32, results Map(String, Bool), order_ids Array(String), ver UInt64,
+		pct Int32, passed Bool, violations Int32, results Map(String, Bool), order_ids Array(String), mix Bool DEFAULT false, opt_n Map(String, Int32), ver UInt64,
 		INDEX ix_user user_id TYPE bloom_filter GRANULARITY 1,
 		INDEX ix_teacher teacher_id TYPE bloom_filter GRANULARITY 1)
 	ENGINE = ReplacingMergeTree(ver) ORDER BY id`},

@@ -182,6 +182,13 @@ class _QuizViewState extends State<QuizView> {
             if (prev != null && r == null)
               Tag(prev ? '✓ Өмнө нь зөв хариулсан' : 'Өмнөх хариулт буруу — дахин оролдоорой',
                   color: prev ? Brand.success : Brand.amberInk),
+            if (q.levelName.isNotEmpty)
+              Tag('📶 ${q.levelName}',
+                  color: q.level == 'hard'
+                      ? Brand.danger
+                      : q.level == 'easy'
+                          ? Brand.success
+                          : Brand.amberInk),
             if (q.hintN > 0 && r == null) Tag('💡 ${q.hintN} сэжүүртэй', color: Brand.amberInk),
           ]),
           const SizedBox(height: 8),

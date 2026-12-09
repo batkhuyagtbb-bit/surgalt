@@ -12,6 +12,7 @@ class Quiz {
     required this.points,
     this.hintN = 0,
     this.blanks = 0,
+    this.level = '',
   });
 
   factory Quiz.fromJson(Json j) {
@@ -27,6 +28,7 @@ class Quiz {
       points: asInt(j['points']),
       hintN: asInt(j['hint_n']),
       blanks: asInt(j['blanks']),
+      level: asString(j['level']),
     );
   }
 
@@ -44,6 +46,11 @@ class Quiz {
 
   /// fill: хоосон зайн тоо (асуултын текстэд `[[ ]]` болж ирнэ).
   final int blanks;
+
+  /// Хүндийн түвшин: easy | medium | hard (хоосон = заагаагүй).
+  final String level;
+
+  String get levelName => const {'easy': 'Хөнгөн', 'medium': 'Дунд', 'hard': 'Хүнд'}[level] ?? '';
 
   bool get nativeSupported => const {'single', 'multi', 'text', 'match', 'order', 'fill', 'group'}.contains(kind);
 }
@@ -248,12 +255,41 @@ class Highlight {
 }
 
 class ExamInfo {
-  ExamInfo({required this.timeMin, required this.attempts, required this.passPct});
-  factory ExamInfo.fromJson(Json j) =>
-      ExamInfo(timeMin: asInt(j['time_min']), attempts: asInt(j['attempts']), passPct: asInt(j['pass_pct']));
+  ExamInfo({
+    required this.timeMin,
+    required this.attempts,
+    required this.passPct,
+    this.shuffle = false,
+    this.shuffleOptions = false,
+    this.pick = 0,
+    this.levels = const [],
+  });
+  factory ExamInfo.fromJson(Json j) => ExamInfo(
+        timeMin: asInt(j['time_min']),
+        attempts: asInt(j['attempts']),
+        passPct: asInt(j['pass_pct']),
+        shuffle: j['shuffle'] == true,
+        shuffleOptions: j['shuffle_options'] == true,
+        pick: asInt(j['pick']),
+        levels: (j['levels'] is List) ? (j['levels'] as List).map((e) => '$e').toList() : const [],
+      );
   final int timeMin;
   final int attempts;
   final int passPct;
+
+  /// Асуултуудын дарааллыг суралцагч бүрт холино.
+  final bool shuffle;
+
+  /// Хариултын хувилбаруудыг оролдлого бүрт холино.
+  final bool shuffleOptions;
+
+  /// Оролдлого бүрт сангаас санамсаргүй сонгох асуултын тоо (0 = бүгд).
+  final int pick;
+
+  /// Оруулах түвшин: easy / medium / hard (хоосон = бүгд).
+  final List<String> levels;
+
+  static const levelNames = {'easy': 'хөнгөн', 'medium': 'дунд', 'hard': 'хүнд'};
 }
 
 /// GET /api/courses/{id}/lessons/{lid} — store.Lesson.

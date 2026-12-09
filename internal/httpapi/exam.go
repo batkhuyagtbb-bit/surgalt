@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"time"
 
 	"surgalt/internal/store"
@@ -33,8 +35,95 @@ func validateExam(e *store.Exam) string {
 		return "оролдлогын тоо 0-100 хооронд байх ёстой"
 	case e.PassPct < 0 || e.PassPct > 100:
 		return "тэнцэх хувь 0-100 хооронд байх ёстой"
+	case e.Pick < 0 || e.Pick > maxBlocks:
+		return fmt.Sprintf("оролдлого бүрт гарах асуултын тоо 0-%d хооронд байх ёстой", maxBlocks)
 	}
+	var lv []string // давхардалгүй, тогтмол дараалал (хөнгөн → хүнд)
+	for _, k := range []string{"easy", "medium", "hard"} {
+		if slices.Contains(e.Levels, k) {
+			lv = append(lv, k)
+		}
+	}
+	for _, k := range e.Levels {
+		if store.QuizLevels[k] == "" {
+			return "шалгалтын түвшин хөнгөн, дунд, хүнд-ээс сонгогдоно"
+		}
+	}
+	if len(lv) == len(store.QuizLevels) { // бүгдийг сонгосон = шүүлтгүй
+		lv = nil
+	}
+	e.Levels = lv
 	return validateDue(&e.Due)
+}
+
+// examPool — шалгалтын асуултын сан: Levels заасан бол зөвхөн тэр түвшний асуултууд (түвшингүй асуулт орохгүй).
+func examPool(l *store.Lesson) []store.Block {
+	all := examQuestions(l, nil)
+	if l.Exam == nil || len(l.Exam.Levels) == 0 {
+		return all
+	}
+	out := make([]store.Block, 0, len(all))
+	for _, b := range all {
+		if slices.Contains(l.Exam.Levels, b.Quiz.Level) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// examCount — нэг оролдлогод гарах асуултын тоо.
+func examCount(l *store.Lesson) int {
+	n := len(examPool(l))
+	if l.Exam != nil && l.Exam.Pick > 0 && l.Exam.Pick < n {
+		return l.Exam.Pick
+	}
+	return n
+}
+
+// pickQuestions — сангаас n асуултыг түвшин бүрийн эзлэх хувийг хадгалан санамсаргүй сонгоно (жишээ нь 100
+// асуултын 35 хөнгөн, 40 дунд, 25 хүнд бол 20-оос 7, 8, 5). Анхны (багшийн) дарааллаар буцаана.
+func pickQuestions(pool []store.Block, n int) []store.Block {
+	if n <= 0 || n >= len(pool) {
+		return pool
+	}
+	groups := map[string][]int{}
+	var keys []string
+	for i, b := range pool {
+		k := b.Quiz.Level
+		if _, ok := groups[k]; !ok {
+			keys = append(keys, k)
+		}
+		groups[k] = append(groups[k], i)
+	}
+	// Хамгийн их үлдэгдлийн арга: бүхэл хэсгийг өгөөд үлдсэнийг бутархай нь их бүлгүүдэд нэг нэгээр.
+	quota, frac, given := map[string]int{}, map[string]float64{}, 0
+	for _, k := range keys {
+		exact := float64(n) * float64(len(groups[k])) / float64(len(pool))
+		quota[k] = int(exact)
+		frac[k] = exact - float64(quota[k])
+		given += quota[k]
+	}
+	order := slices.Clone(keys)
+	slices.SortStableFunc(order, func(a, b string) int { return cmp.Compare(frac[b], frac[a]) })
+	for i := 0; given < n; i++ {
+		k := order[i%len(order)]
+		if quota[k] < len(groups[k]) {
+			quota[k]++
+			given++
+		}
+	}
+	var picked []int
+	for _, k := range keys {
+		idx := slices.Clone(groups[k])
+		rand.Shuffle(len(idx), func(i, j int) { idx[i], idx[j] = idx[j], idx[i] })
+		picked = append(picked, idx[:quota[k]]...)
+	}
+	slices.Sort(picked)
+	out := make([]store.Block, len(picked))
+	for i, k := range picked {
+		out[i] = pool[k]
+	}
+	return out
 }
 
 // examQuestions — шалгалтын асуултууд (оролдлогын дарааллаар).
@@ -63,7 +152,7 @@ func (s *Server) attemptView(a *store.ExamAttempt, l *store.Lesson) map[string]a
 	qs := examQuestions(l, a.Order)
 	view := make([]store.Block, len(qs))
 	for i, b := range qs {
-		b.Quiz = s.viewerQuiz(b.ID, b.Quiz)
+		b.Quiz = s.viewerQuizV(attemptQuizView(a, b.ID), b.Quiz)
 		view[i] = b
 	}
 	out := map[string]any{"attempt": a, "questions": view, "now": time.Now()}
@@ -97,7 +186,7 @@ func (s *Server) handleExamInfo(w http.ResponseWriter, r *http.Request) {
 	if course != nil {
 		ds = s.dueFor(r, c.UID, course, l)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"exam": l.Exam, "questions": len(examQuestions(l, nil)), "attempts": atts, "left": left, "due": ds})
+	writeJSON(w, http.StatusOK, map[string]any{"exam": l.Exam, "questions": examCount(l), "pool": len(examPool(l)), "attempts": atts, "left": left, "due": ds})
 }
 
 // handleExamStart: POST .../exam/start — шинэ оролдлого (эсвэл дуусаагүйг үргэлжлүүлнэ).
@@ -114,8 +203,7 @@ func (s *Server) handleExamStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "энэ хичээл шалгалт биш")
 		return
 	}
-	qs := examQuestions(l, nil)
-	if len(qs) == 0 {
+	if len(examQuestions(l, nil)) == 0 {
 		writeErr(w, http.StatusConflict, "энэ шалгалтад асуулт нэмэгдээгүй байна")
 		return
 	}
@@ -141,17 +229,31 @@ func (s *Server) handleExamStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, fmt.Sprintf("боломжит бүх оролдлогоо (%d) ашигласан байна — нэмэлт оролдлого хэрэгтэй бол багшдаа хандана уу", allowed))
 		return
 	}
+	// Шинэ оролдлогын асуултын сан (идэвхтэй оролдлого дээрх давталтад өөрийн Order-оор үргэлжилсэн тул энд л шүүнэ).
+	qs := examPool(l)
+	if len(qs) == 0 {
+		writeErr(w, http.StatusConflict, "шалгалтын тохиргоонд сонгосон түвшинд асуулт алга — багшдаа хандана уу")
+		return
+	}
 	a := &store.ExamAttempt{UserID: c.UID, UserName: s.displayName(r.Context(), c.UID, c.Name), CourseID: course.ID, LessonID: l.ID, TeacherID: course.TeacherID,
 		StartedAt: time.Now(), Status: store.AttemptActive}
 	if l.Exam.TimeMin > 0 {
 		d := a.StartedAt.Add(time.Duration(l.Exam.TimeMin) * time.Minute)
 		a.DeadlineAt = &d
 	}
-	for _, b := range qs {
+	for _, b := range pickQuestions(qs, l.Exam.Pick) {
 		a.Order = append(a.Order, b.ID)
 	}
 	if l.Exam.Shuffle {
 		rand.Shuffle(len(a.Order), func(i, j int) { a.Order[i], a.Order[j] = a.Order[j], a.Order[i] })
+	}
+	if a.Mix = l.Exam.ShuffleOptions; a.Mix {
+		a.OptN = map[string]int{}
+		for _, b := range qs {
+			if k := b.Quiz.QuizKind(); (k == "single" || k == "multi") && slices.Contains(a.Order, b.ID) {
+				a.OptN[b.ID] = len(b.Quiz.Options)
+			}
+		}
 	}
 	if err := s.store.CreateExamAttempt(r.Context(), a); s.storeErr(w, r, err) {
 		return
@@ -205,8 +307,8 @@ func (s *Server) handleExamSubmit(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"attempt": a}
 	if l.Exam != nil && l.Exam.ShowAnswers {
 		rev := map[string]any{}
-		for _, b := range examQuestions(l, nil) {
-			rev[b.ID] = revealQuiz(b.ID, b.Quiz)
+		for _, b := range examQuestions(l, a.Order) { // зөвхөн энэ оролдлогод гарсан асуултууд, харсан дарааллаар нь
+			rev[b.ID] = revealQuizV(attemptQuizView(a, b.ID), b.Quiz)
 		}
 		out["reveal"] = rev
 	}
@@ -220,7 +322,7 @@ func (s *Server) finishAttempt(r *http.Request, a *store.ExamAttempt, l *store.L
 	for _, b := range examQuestions(l, a.Order) {
 		pts := quizPoints(b.Quiz)
 		a.Max += pts
-		ok := gradeQuiz(b.ID, b.Quiz, answers[b.ID])
+		ok := gradeQuizV(attemptQuizView(a, b.ID), b.Quiz, answers[b.ID])
 		a.Results[b.ID] = ok
 		if ok {
 			a.Score += pts

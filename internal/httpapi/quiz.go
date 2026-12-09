@@ -48,6 +48,51 @@ func fillBlanks(question string) [][]string {
 // shufflePerm — order/group төрлийн зүйлсийг суралцагчид холих тогтмол дараалал (matchPerm-ээс өөр үр).
 func shufflePerm(blockID string, n int) []int { return matchPerm(blockID+"~", n) }
 
+// quizView — асуултыг суралцагчид харуулах холилтын түлхүүр. Seed нь энгийн асуултад блокийн ID (хүн бүрт ижил),
+// хариулт холих шалгалтад оролдлого+блок (оролдлого бүрт өөр). Mix үед нэг/олон сонголттой асуултын хувилбарууд ч
+// холилдоно. Бүх дараалал Seed-ээс тогтмол гардаг тул хадгалахгүйгээр дүгнэхэд дахин гаргана.
+type quizView struct {
+	Seed string
+	Mix  bool
+	// N — оролдлого эхлэх үеийн хувилбарын тоо (0 = одоогийнх). Багш шалгалтын дундуур хувилбар нэмбэл хуучнууд нь
+	// суралцагчийн харсан байрлалдаа үлдэж, шинэ нь араас нь (холилтгүй) гарна — дүгнэлт зөрөхгүй.
+	N int
+}
+
+func plainView(blockID string) quizView { return quizView{Seed: blockID} }
+
+// attemptQuizView — шалгалтын оролдлогын асуултын харагдац (эхлэх үед хариулт холихоор тохируулсан бол).
+func attemptQuizView(a *store.ExamAttempt, blockID string) quizView {
+	if a != nil && a.Mix && a.ID != "" {
+		return quizView{Seed: a.ID + ":" + blockID, Mix: true, N: a.OptN[blockID]}
+	}
+	return plainView(blockID)
+}
+
+// optPerm — нэг/олон сонголттой асуултын хувилбаруудын холих дараалал: view[j] = Options[perm[j]]. Холихгүй бол nil.
+// matchPerm-ээс ялгаатай нь анхны дараалал ч гарч болно (тэгш санамсаргүй) — эс бөгөөс 2 хувилбартай асуулт хүн бүрт
+// ижилхэн урвуу гарна.
+func (v quizView) optPerm(n int) []int {
+	if !v.Mix || n < 2 {
+		return nil
+	}
+	if v.N > 1 && v.N < n {
+		p := seededPerm(v.Seed+"#", v.N)
+		for i := v.N; i < n; i++ {
+			p = append(p, i)
+		}
+		return p
+	}
+	return seededPerm(v.Seed+"#", n)
+}
+
+// seededPerm — үрээс тогтмол гарах тэгш санамсаргүй сэлгэмэл.
+func seededPerm(seed string, n int) []int {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(seed))
+	return rand.New(rand.NewPCG(h.Sum64(), 0x0b75)).Perm(n)
+}
+
 // validateQuiz нь асуултыг төрлөөр нь шалгаж цэвэрлэнэ.
 func validateQuiz(q *store.Quiz, teacherID string) string {
 	q.Kind = q.QuizKind()
@@ -55,8 +100,11 @@ func validateQuiz(q *store.Quiz, teacherID string) string {
 		return "асуултын төрлөө сонгоно уу"
 	}
 	q.Question, q.Explain, q.Image = strings.TrimSpace(q.Question), strings.TrimSpace(q.Explain), stripSig(strings.TrimSpace(q.Image))
+	q.Level = strings.TrimSpace(q.Level)
 	name := "«" + q.Question + "» асуулт"
 	switch {
+	case q.Level != "" && store.QuizLevels[q.Level] == "":
+		return name + ": түвшин хөнгөн, дунд, хүнд-ийн аль нэг байх ёстой"
 	case q.Question == "" || utf8.RuneCountInString(q.Question) > 1000:
 		return "асуулт 1-1000 тэмдэгт байх ёстой"
 	case utf8.RuneCountInString(q.Explain) > 1000:
@@ -197,11 +245,25 @@ func normText(s string) string {
 	return strings.TrimRightFunc(s, func(r rune) bool { return unicode.IsPunct(r) })
 }
 
-// gradeQuiz — хариулт зөв эсэх.
+// gradeQuiz — хариулт зөв эсэх (энгийн асуулт: блокийн ID-гаар холисон харагдац).
 func gradeQuiz(blockID string, q *store.Quiz, a QuizAnswer) bool {
+	return gradeQuizV(plainView(blockID), q, a)
+}
+
+// gradeQuizV — суралцагчийн харсан (v) дарааллын индексүүдээр ирсэн хариултыг шалгана.
+func gradeQuizV(v quizView, q *store.Quiz, a QuizAnswer) bool {
+	blockID := v.Seed
 	switch q.QuizKind() {
 	case "single", "multi":
 		ans := slices.Clone(a.Answer)
+		if p := v.optPerm(len(q.Options)); p != nil { // харагдах индекс → багшийн бичсэн индекс
+			for k, j := range ans {
+				if j < 0 || j >= len(p) {
+					return false
+				}
+				ans[k] = p[j]
+			}
+		}
 		slices.Sort(ans)
 		return slices.Equal(slices.Compact(ans), q.Correct)
 	case "text":
@@ -269,10 +331,31 @@ func (a QuizAnswer) empty() bool {
 
 // revealQuiz — хариулсны дараа харуулах зөв хариулт.
 func revealQuiz(blockID string, q *store.Quiz) map[string]any {
+	return revealQuizV(plainView(blockID), q)
+}
+
+// revealQuizV — зөв хариултыг суралцагчийн харсан (v) дарааллын индексээр буцаана.
+func revealQuizV(v quizView, q *store.Quiz) map[string]any {
+	blockID := v.Seed
 	out := map[string]any{"explain": q.Explain}
 	switch q.QuizKind() {
 	case "single", "multi":
-		out["answer"] = q.Correct
+		if p := v.optPerm(len(q.Options)); p != nil {
+			inv := make([]int, len(p)) // багшийн индекс → харагдах индекс
+			for j, i := range p {
+				inv[i] = j
+			}
+			ans := make([]int, 0, len(q.Correct))
+			for _, c := range q.Correct {
+				if c >= 0 && c < len(inv) {
+					ans = append(ans, inv[c])
+				}
+			}
+			slices.Sort(ans)
+			out["answer"] = ans
+		} else {
+			out["answer"] = q.Correct
+		}
 	case "text":
 		out["answers"] = q.Answers
 	case "match":
@@ -315,8 +398,20 @@ func revealQuiz(blockID string, q *store.Quiz) map[string]any {
 
 // viewerQuiz — суралцагчид илгээх хуулбар: зөв хариултгүй, баруун багана холилдсон.
 func (s *Server) viewerQuiz(blockID string, q *store.Quiz) *store.Quiz {
-	v := store.Quiz{Kind: q.QuizKind(), Question: q.Question, Options: slices.Clone(q.Options), Multi: q.QuizKind() == "multi", Left: slices.Clone(q.Left), Points: q.Points, HintN: len(q.Hints)}
+	return s.viewerQuizV(plainView(blockID), q)
+}
+
+// viewerQuizV — viewerQuiz, харагдацын түлхүүрээр (шалгалтын оролдлогод хариултын хувилбарууд ч холилдоно).
+func (s *Server) viewerQuizV(qv quizView, q *store.Quiz) *store.Quiz {
+	blockID := qv.Seed
+	v := store.Quiz{Kind: q.QuizKind(), Question: q.Question, Options: slices.Clone(q.Options), Multi: q.QuizKind() == "multi", Left: slices.Clone(q.Left), Points: q.Points, Level: q.Level, HintN: len(q.Hints)}
 	switch v.Kind {
+	case "single", "multi":
+		if p := qv.optPerm(len(q.Options)); p != nil {
+			for j, i := range p {
+				v.Options[j] = q.Options[i]
+			}
+		}
 	case "order", "group": // зүйлсийг холино (order-т зөв дараалал, group-т багшийн бичсэн бүлэглэл нь мэдэгдэхгүй)
 		perm := shufflePerm(blockID, len(q.Options))
 		for j, i := range perm {

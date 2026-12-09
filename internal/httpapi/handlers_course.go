@@ -322,7 +322,16 @@ func (in *lessonInput) validate(teacherID string, course *store.Course) string {
 	if msg := validateAssignment(in.Assignment); msg != "" {
 		return msg
 	}
-	return validateBlocks(in.Blocks, teacherID)
+	if msg := validateBlocks(in.Blocks, teacherID); msg != "" {
+		return msg
+	}
+	// Түвшнээр шүүсэн шалгалтад тэр түвшний асуулт дор хаяж нэг байх ёстой (эс бөгөөс хэн ч эхлүүлж чадахгүй).
+	if in.Exam != nil && len(in.Exam.Levels) > 0 && !slices.ContainsFunc(in.Blocks, func(b store.Block) bool {
+		return b.Type == "quiz" && b.Quiz != nil && slices.Contains(in.Exam.Levels, b.Quiz.Level)
+	}) {
+		return "шалгалтад сонгосон түвшний асуулт алга — асуултуудад түвшин тавих эсвэл бүх түвшнийг сонгоно уу"
+	}
+	return ""
 }
 
 func lessonFromInput(in lessonInput, courseID string) *store.Lesson {

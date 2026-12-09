@@ -480,6 +480,16 @@ class _LessonScreenState extends State<LessonScreen> with WidgetsBindingObserver
             if (e.attempts > 0) '${e.attempts} оролдлого',
             if (e.passPct > 0) 'тэнцэх ${e.passPct}%',
           ].join(' · '),
+          [
+            if (e.shuffle && e.shuffleOptions)
+              '🔀 Асуулт, хариултууд холилдоно'
+            else if (e.shuffle)
+              '🔀 Асуултууд холилдоно'
+            else if (e.shuffleOptions)
+              '🔀 Хариултууд холилдоно',
+            if (e.pick > 0) '🎲 Асуултууд сангаас санамсаргүй сонгогдоно',
+            if (e.levels.isNotEmpty) '📶 Түвшин: ${e.levels.map((k) => ExamInfo.levelNames[k] ?? k).join(', ')}',
+          ].join('\n'),
         ].where((s) => s.isNotEmpty).join('\n'),
         action: FilledButton(onPressed: () => openWeb(context, webPath, title: 'Шалгалт'), child: const Text('Шалгалт өгөх')),
       );

@@ -15,19 +15,19 @@ import (
 )
 
 // Тестийн Excel загвар: нэг мөр = нэг асуулт.
-var quizSheetHeader = []string{"Төрөл", "Асуулт", "Хариулт 1", "Хариулт 2", "Хариулт 3", "Хариулт 4", "Хариулт 5", "Хариулт 6", "Зөв хариулт", "Оноо", "Тайлбар"}
+var quizSheetHeader = []string{"Төрөл", "Асуулт", "Хариулт 1", "Хариулт 2", "Хариулт 3", "Хариулт 4", "Хариулт 5", "Хариулт 6", "Зөв хариулт", "Оноо", "Тайлбар", "Түвшин"}
 
 var quizSheetExamples = [][]string{
-	{"нэг", "Монгол Улсын нийслэл аль вэ?", "Дархан", "Улаанбаатар", "Эрдэнэт", "", "", "", "2", "1", "Улаанбаатар 1639 онд үүсгэн байгуулагдсан"},
-	{"олон", "Аль нь анхны тоо вэ?", "2", "4", "5", "9", "", "", "1,3", "2", ""},
-	{"бичих", "5 × 6 = ?", "", "", "", "", "", "", "30; гучин", "1", ""},
-	{"харгалзуулах", "Улсыг нийслэлтэй нь холбоно уу", "Япон=Токио", "Франц=Парис", "Хятад=Бээжин", "", "", "", "", "3", "Хариултын баганад «зүүн=баруун» хэлбэрээр бичнэ"},
+	{"нэг", "Монгол Улсын нийслэл аль вэ?", "Дархан", "Улаанбаатар", "Эрдэнэт", "", "", "", "2", "1", "Улаанбаатар 1639 онд үүсгэн байгуулагдсан", "хөнгөн"},
+	{"олон", "Аль нь анхны тоо вэ?", "2", "4", "5", "9", "", "", "1,3", "2", "", "дунд"},
+	{"бичих", "5 × 6 = ?", "", "", "", "", "", "", "30; гучин", "1", "", "хөнгөн"},
+	{"харгалзуулах", "Улсыг нийслэлтэй нь холбоно уу", "Япон=Токио", "Франц=Парис", "Хятад=Бээжин", "", "", "", "", "3", "Хариултын баганад «зүүн=баруун» хэлбэрээр бичнэ", "хүнд"},
 }
 
 // handleQuizTemplate: GET /api/quiz-template.xlsx — багшид татаж бөглөх загвар.
 func (s *Server) handleQuizTemplate(w http.ResponseWriter, r *http.Request) {
 	rows := append([][]string{quizSheetHeader}, quizSheetExamples...)
-	rows = append(rows, []string{}, []string{"Төрөл: нэг (нэг сонголттой), олон (олон сонголттой), бичих (бичгээр хариулах), харгалзуулах (хос). Зөв хариултыг дугаараар нь бичнэ (1,3); бичих төрөлд хэд хэдэн зөв хариултыг «;»-ээр тусгаарлана."})
+	rows = append(rows, []string{}, []string{"Төрөл: нэг (нэг сонголттой), олон (олон сонголттой), бичих (бичгээр хариулах), харгалзуулах (хос). Зөв хариултыг дугаараар нь бичнэ (1,3); бичих төрөлд хэд хэдэн зөв хариултыг «;»-ээр тусгаарлана. Түвшин: хөнгөн, дунд, хүнд (заавал биш)."})
 	b, err := writeXLSX("Асуултууд", rows)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "загвар үүсгэж чадсангүй")
@@ -74,16 +74,18 @@ func (s *Server) handleQuizImport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "файлыг уншиж чадсангүй: "+err.Error())
 		return
 	}
-	blocks, problems := parseQuizRows(rows, c.UID)
+	blocks, problems, warnings := parseQuizRows(rows, c.UID)
 	if len(blocks) == 0 && len(problems) == 0 {
 		problems = append(problems, "асуулт олдсонгүй — загварын дагуу бөглөнө үү")
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"blocks": blocks, "problems": problems})
+	writeJSON(w, http.StatusOK, map[string]any{"blocks": blocks, "problems": problems, "warnings": warnings})
 }
 
-func parseQuizRows(rows [][]string, teacherID string) ([]store.Block, []string) {
+// parseQuizRows — асуулт блокууд, алгассан мөрүүд (problems), оруулсан ч анхааруулах мөрүүд (warnings).
+func parseQuizRows(rows [][]string, teacherID string) ([]store.Block, []string, []string) {
 	kinds := map[string]string{"нэг": "single", "нэг сонголт": "single", "single": "single", "олон": "multi", "олон сонголт": "multi", "multi": "multi",
 		"бичих": "text", "бичгээр": "text", "text": "text", "харгалзуулах": "match", "хос": "match", "match": "match"}
+	levels := map[string]string{"хөнгөн": "easy", "дунд": "medium", "хүнд": "hard", "easy": "easy", "medium": "medium", "hard": "hard"}
 	cell := func(row []string, i int) string {
 		if i < len(row) {
 			return strings.TrimSpace(row[i])
@@ -91,7 +93,7 @@ func parseQuizRows(rows [][]string, teacherID string) ([]store.Block, []string) 
 		return ""
 	}
 	out := []store.Block{}
-	problems := []string{}
+	problems, warnings := []string{}, []string{}
 	for n, row := range rows {
 		kind := kinds[strings.ToLower(cell(row, 0))]
 		if n == 0 || kind == "" { // гарчиг, хоосон, тайлбар мөр
@@ -106,6 +108,10 @@ func parseQuizRows(rows [][]string, teacherID string) ([]store.Block, []string) 
 		}
 		q := &store.Quiz{Kind: kind, Question: cell(row, 1), Explain: cell(row, 10)}
 		q.Points, _ = strconv.Atoi(cell(row, 9))
+		q.Level = levels[strings.ToLower(cell(row, 11))]
+		if v := cell(row, 11); v != "" && q.Level == "" {
+			warnings = append(warnings, fmt.Sprintf("%d-р мөр: «%s» түвшин танигдсангүй (хөнгөн, дунд, хүнд) — түвшингүй авлаа", n+1, v))
+		}
 		var opts []string
 		for i := 2; i <= 7; i++ {
 			if v := cell(row, i); v != "" {
@@ -143,7 +149,7 @@ func parseQuizRows(rows [][]string, teacherID string) ([]store.Block, []string) 
 		}
 		out = append(out, store.Block{ID: fmt.Sprintf("imp%05d", len(out)+1), Type: "quiz", Quiz: q})
 	}
-	return out, problems
+	return out, problems, warnings
 }
 
 // ---- хамгийн бага XLSX уншигч/бичигч (гадны сангүй) ----
@@ -250,7 +256,7 @@ func readXLSX(raw []byte) ([][]string, error) {
 
 func writeXLSX(sheetName string, rows [][]string) ([]byte, error) {
 	var sb strings.Builder
-	sb.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="2" width="44" customWidth="1"/><col min="3" max="8" width="18" customWidth="1"/><col min="9" max="9" width="16" customWidth="1"/><col min="10" max="10" width="8" customWidth="1"/><col min="11" max="11" width="36" customWidth="1"/></cols><sheetData>`)
+	sb.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="2" width="44" customWidth="1"/><col min="3" max="8" width="18" customWidth="1"/><col min="9" max="9" width="16" customWidth="1"/><col min="10" max="10" width="8" customWidth="1"/><col min="11" max="11" width="36" customWidth="1"/><col min="12" max="12" width="10" customWidth="1"/></cols><sheetData>`)
 	for i, row := range rows {
 		fmt.Fprintf(&sb, `<row r="%d">`, i+1)
 		for j, v := range row {

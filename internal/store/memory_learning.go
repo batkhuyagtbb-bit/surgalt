@@ -202,6 +202,7 @@ func cloneAttempt(a *ExamAttempt) ExamAttempt {
 	c := *a
 	c.Results = maps.Clone(a.Results)
 	c.Order = slices.Clone(a.Order)
+	c.OptN = maps.Clone(a.OptN)
 	return c
 }
 

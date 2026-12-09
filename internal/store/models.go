@@ -322,7 +322,9 @@ type Quiz struct {
 	Right    []string `json:"right,omitempty"`   // match: Right[i] нь Left[i]-ийн хос
 	Spot     *Spot    `json:"spot,omitempty"`    // image: зөв хэсэг (хувиар)
 	Points   int      `json:"points,omitempty"`  // шалгалтын оноо (0 = 1)
-	Explain  string   `json:"explain,omitempty"`
+	// Level — хүндийн түвшин (QuizLevels): "easy" хөнгөн, "medium" дунд, "hard" хүнд. Хоосон = заагаагүй.
+	Level   string `json:"level,omitempty"`
+	Explain string `json:"explain,omitempty"`
 	// Hints — сэжүүрүүд: буруу хариулах бүрт дараагийнх нь гарч, дахин оролдоно; дууссаны дараа л зөв хариу харагдана.
 	// Суралцагчид урьдчилж илгээгдэхгүй (HintN — хэдэн сэжүүртэйг л мэдэгдэнэ). Шалгалтад хэрэглэгдэхгүй.
 	Hints []string `json:"hints,omitempty"`
@@ -337,6 +339,9 @@ type Spot struct {
 	Y float64 `json:"y"`
 	R float64 `json:"r"`
 }
+
+// QuizLevels — асуултын хүндийн түвшний түлхүүр → монгол нэр.
+var QuizLevels = map[string]string{"easy": "хөнгөн", "medium": "дунд", "hard": "хүнд"}
 
 // QuizKind нь хуучин (Kind хоосон) асуултыг Multi-аар нь ангилна.
 func (q *Quiz) QuizKind() string {
@@ -357,6 +362,13 @@ type Exam struct {
 	Shuffle     bool `json:"shuffle"`      // асуултын дарааллыг холих
 	ShowAnswers bool `json:"show_answers"` // дууссаны дараа зөв хариултыг харуулах
 	Due         Due  `json:"due"`          // дуусах хугацаа ба хоцорсон тохиолдлын бодлого
+	// ShuffleOptions — хариултын хувилбаруудыг (сонголт, харгалзуулах, дараалал, ангилах) оролдлого бүрт өөр
+	// дарааллаар холино: хажуугийн суралцагчийнхаас хуулах, «3-р хариулт» гэж цээжлэхээс сэргийлнэ.
+	ShuffleOptions bool `json:"shuffle_options"`
+	// Pick — оролдлого бүрт асуултын сангаас санамсаргүй сонгох асуултын тоо (түвшний харьцааг хадгална). 0 = бүгд.
+	Pick int `json:"pick,omitempty"`
+	// Levels — шалгалтад оруулах түвшнүүд (QuizLevels-ийн түлхүүр). Хоосон = бүх асуулт.
+	Levels []string `json:"levels,omitempty"`
 }
 
 // Due — шалгалт, даалгаврын дуусах хугацаа. At хоосон бол хугацаагүй. Хугацаа өнгөрсний дараа:

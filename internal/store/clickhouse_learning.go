@@ -44,15 +44,22 @@ func limitClause(limit int) string {
 // ---- шалгалт ----
 
 const attemptCols = `id, user_id, user_name, course_id, lesson_id, teacher_id, started_at, deadline_at, finished_at, status,
-	reason, score, max, pct, passed, violations, results, order_ids`
+	reason, score, max, pct, passed, violations, results, order_ids, mix, opt_n`
 
 func scanAttempt(r driver.Rows) (ExamAttempt, error) {
 	var a ExamAttempt
 	var pct, viol int32
 	var deadline, finished *time.Time
+	var optN map[string]int32
 	err := r.Scan(&a.ID, &a.UserID, &a.UserName, &a.CourseID, &a.LessonID, &a.TeacherID, &a.StartedAt, &deadline, &finished,
-		&a.Status, &a.Reason, &a.Score, &a.Max, &pct, &a.Passed, &viol, &a.Results, &a.Order)
+		&a.Status, &a.Reason, &a.Score, &a.Max, &pct, &a.Passed, &viol, &a.Results, &a.Order, &a.Mix, &optN)
 	a.Pct, a.Violations, a.DeadlineAt, a.FinishedAt = int(pct), int(viol), deadline, finished
+	if len(optN) > 0 {
+		a.OptN = make(map[string]int, len(optN))
+		for k, v := range optN {
+			a.OptN[k] = int(v)
+		}
+	}
 	if len(a.Results) == 0 {
 		a.Results = nil
 	}
@@ -68,10 +75,14 @@ func (c *ClickHouse) writeAttempt(ctx context.Context, a *ExamAttempt) error {
 	if order == nil {
 		order = []string{}
 	}
+	optN := make(map[string]int32, len(a.OptN))
+	for k, v := range a.OptN {
+		optN[k] = int32(v)
+	}
 	return c.insert(ctx, "exam_attempts", []string{"id", "user_id", "user_name", "course_id", "lesson_id", "teacher_id", "started_at",
-		"deadline_at", "finished_at", "status", "reason", "score", "max", "pct", "passed", "violations", "results", "order_ids", "ver"},
+		"deadline_at", "finished_at", "status", "reason", "score", "max", "pct", "passed", "violations", "results", "order_ids", "mix", "opt_n", "ver"},
 		a.ID, a.UserID, a.UserName, a.CourseID, a.LessonID, a.TeacherID, a.StartedAt.UTC(), nullTime(a.DeadlineAt), nullTime(a.FinishedAt),
-		a.Status, a.Reason, a.Score, a.Max, int32(a.Pct), a.Passed, int32(a.Violations), results, order, ver())
+		a.Status, a.Reason, a.Score, a.Max, int32(a.Pct), a.Passed, int32(a.Violations), results, order, a.Mix, optN, ver())
 }
 
 func (c *ClickHouse) attemptsWhere(ctx context.Context, where, order string, args ...any) ([]ExamAttempt, error) {

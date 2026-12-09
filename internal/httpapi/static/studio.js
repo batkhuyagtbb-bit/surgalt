@@ -1105,6 +1105,7 @@ function beBlockHTML(b) {
     const q = b.quiz || { kind: "single", question: "", options: ["", ""], correct: [0], explain: "" };
     const kind = q.kind || (q.multi ? "multi" : "single");
     body = `<div class="be-qhead"><select class="be-qkind" aria-label="Асуултын төрөл">${QKINDS.map(([k, t]) => `<option value="${k}" ${k === kind ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <label class="be-pts be-lvl">Түвшин<select class="be-level" aria-label="Асуултын хүндийн түвшин">${[["", "—"], ["easy", "🟢 Хөнгөн"], ["medium", "🟡 Дунд"], ["hard", "🔴 Хүнд"]].map(([k, t]) => `<option value="${k}" ${(q.level || "") === k ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label class="be-pts">Оноо<input class="be-points" type="number" min="0" max="100" value="${q.points || 1}"></label></div>
       <input class="be-q" maxlength="1000" placeholder="Асуултаа бичнэ үү" value="${esc(q.question || "")}">
       <div class="be-qimg" data-url="${esc(stripQ(q.image || ""))}" data-preview="${esc(q.image || "")}" data-x="${q.spot?.x ?? ""}" data-y="${q.spot?.y ?? ""}">${qimgHTML(kind, q.image, q.spot)}</div>
@@ -1388,6 +1389,7 @@ function mountBlockEditor(f, blocks) {
   const quizOf = (el) => {
     const kind = $(".be-qkind", el).value, qi = $(".be-qimg", el);
     const q = { kind, question: $(".be-q", el).value.trim(), points: +$(".be-points", el).value || 1, explain: $(".be-ex", el).value, image: qi.dataset.url || "" };
+    const lv = $(".be-level", el)?.value; if (lv) q.level = lv;
     const hints = ($(".be-hints", el)?.value || "").split("|").map((h) => h.trim()).filter(Boolean).slice(0, 3); if (hints.length) q.hints = hints;
     if (kind === "order") q.options = $$(".be-ans", el).map((i) => i.value);
     if (kind === "group") { const R = $$(".be-rr", el).map((i) => i.value.trim()), cats = []; q.options = $$(".be-l", el).map((i) => i.value); q.correct = R.map((r) => { let k = cats.findIndex((c) => c.toLowerCase() === r.toLowerCase()); if (k < 0) { cats.push(r); k = cats.length - 1; } return k; }); q.left = cats; }
@@ -1422,8 +1424,10 @@ function mountBlockEditor(f, blocks) {
       const fd = new FormData(); fd.append("file", file);
       const d = await api("/api/me/quiz-import", { method: "POST", body: fd });
       d.blocks.forEach((b) => add("quiz", null, { quiz: b.quiz }));
-      d.problems ||= []; toast(`${d.blocks.length} асуулт нэмэгдлээ${d.problems.length ? ` · ${d.problems.length} мөр алгассан` : ""}`);
-      if (d.problems.length) alert("Дараах мөрүүдийг алгаслаа:\n\n" + d.problems.join("\n"));
+      d.problems ||= []; d.warnings ||= [];
+      toast(`${d.blocks.length} асуулт нэмэгдлээ${d.problems.length ? ` · ${d.problems.length} мөр алгассан` : ""}${d.warnings.length ? ` · ${d.warnings.length} мөр түвшингүй` : ""}`);
+      if (d.problems.length || d.warnings.length) alert([d.problems.length ? "Дараах мөрүүдийг алгаслаа:\n\n" + d.problems.join("\n") : "",
+        d.warnings.length ? "Дараах мөрүүдийг түвшингүй оруулав (засварлагч дээр түвшнийг сонгоно уу):\n\n" + d.warnings.join("\n") : ""].filter(Boolean).join("\n\n"));
     } catch (e) { toast(e.message, true); }
   };
   // ---- Word шиг текст: сүүлийн сонголтыг хадгална (жагсаалтаас сонгох, өнгө дарахад алдагдахгүй) ----
@@ -2082,8 +2086,13 @@ async function courseEditor(id) {
           <label>Хугацаа (минут)<input name="ex_time" type="number" min="0" max="600" value="${l?.exam?.time_min ?? 30}"><small>0 бол хязгааргүй</small></label>
           <label>Оролдлого<input name="ex_attempts" type="number" min="0" max="100" value="${l?.exam?.attempts ?? 1}"><small>0 бол хязгааргүй</small></label>
           <label>Тэнцэх хувь<input name="ex_pass" type="number" min="0" max="100" value="${l?.exam?.pass_pct ?? 60}"></label></div>
-        <div class="pe-checks"><label class="check"><input type="checkbox" name="ex_shuffle" ${l?.exam?.shuffle ? "checked" : ""}> Асуултыг холих</label>
+        <div class="pe-checks"><label class="check"><input type="checkbox" name="ex_shuffle" ${l?.exam ? (l.exam.shuffle ? "checked" : "") : "checked"}> Асуултуудыг холих <small class="muted">— суралцагч бүрт өөр дараалал</small></label>
+          <label class="check"><input type="checkbox" name="ex_shuffle_opts" ${l?.exam ? (l.exam.shuffle_options ? "checked" : "") : "checked"}> Хариултуудыг холих <small class="muted">— сонголт, харгалзуулах, дараалал, ангилах асуултын хувилбарууд оролдлого бүрт өөр байрлалтай</small></label>
           <label class="check"><input type="checkbox" name="ex_show" ${l?.exam ? (l.exam.show_answers ? "checked" : "") : "checked"}> Дууссаны дараа зөв хариултыг харуулах</label></div>
+        <h5>Асуултын сан</h5>
+        <div class="pe-grid pe-grid-3 ex-bank">
+          <label>Оролдлого бүрт гарах асуулт<input name="ex_pick" type="number" min="0" max="120" value="${l?.exam?.pick || 0}"><small>0 бол бүх асуулт; жишээ нь 100 асуултаас 30-ыг санамсаргүй (түвшний харьцааг хадгалж) сонгоно</small></label>
+          <fieldset class="ex-levels"><legend>Оруулах түвшин</legend>${[["easy", "🟢 Хөнгөн"], ["medium", "🟡 Дунд"], ["hard", "🔴 Хүнд"]].map(([k, t]) => `<label class="check"><input type="checkbox" name="ex_lv" value="${k}" ${!l?.exam?.levels?.length || l.exam.levels.includes(k) ? "checked" : ""}> ${t} <small class="muted" data-lv-count="${k}"></small></label>`).join("")}<small class="muted" data-lv-note>Асуулт бүрийн түвшинг асуултын засварлагч дээр сонгоно</small></fieldset></div>
         <h5>Хугацаа ба төлбөр</h5>${dueHTML("ex", l?.exam?.due, "Шалгалтын")}`, "pe-exam", kind !== "exam")}
       ${step(4, "Даалгаврын тохиргоо", `<h5>Үнэлэх арга</h5>
         <div class="gr-modes" role="radiogroup" aria-label="Үнэлэх арга">
@@ -2958,7 +2967,12 @@ async function courseEditor(id) {
     const blocks = f._be.collect();
     const kind = f.kind.value;
     const due = (pfx) => { const iso = (v) => (v ? new Date(v).toISOString() : null), late = f[pfx + "_late"].value; return { start_at: iso(f[pfx + "_start"].value), at: iso(f[pfx + "_due"].value), late, late_fee: late === "paid" ? +f[pfx + "_fee"].value || 0 : 0, fee: +f[pfx + "_entry"].value || 0 }; };
-    const exam = kind === "exam" ? { time_min: +f.ex_time.value || 0, attempts: +f.ex_attempts.value || 0, pass_pct: +f.ex_pass.value || 0, shuffle: f.ex_shuffle.checked, show_answers: f.ex_show.checked, due: due("ex") } : null;
+    const exLv = $$('input[name="ex_lv"]', f).filter((i) => i.checked).map((i) => i.value);
+    const exam = kind === "exam" ? { time_min: +f.ex_time.value || 0, attempts: +f.ex_attempts.value || 0, pass_pct: +f.ex_pass.value || 0, shuffle: f.ex_shuffle.checked, shuffle_options: f.ex_shuffle_opts.checked,
+      pick: Math.max(0, Math.min(120, +f.ex_pick.value || 0)), levels: exLv.length === 3 ? [] : exLv, show_answers: f.ex_show.checked, due: due("ex") } : null;
+    if (exam && !exLv.length) throw new Error("Шалгалтад оруулах дор хаяж нэг түвшин сонгоно уу");
+    if (exam && exLv.length < 3 && !blocks.some((b) => b.type === "quiz" && exLv.includes(b.quiz?.level)))
+      throw new Error("Сонгосон түвшинд асуулт алга — асуултуудад түвшин тавих эсвэл бүх түвшнийг сонгоно уу");
     const grading = kind === "assignment" && f.asg_grading?.value === "rubric" ? "rubric" : "";
     if (grading) f._rb?.check();
     const assignment = kind === "assignment" ? { due: due("asg"), max_score: +f.asg_max.value || 100, allow_files: false, grading, rubric: grading ? f._rb?.value() : null, words: Math.max(0, Math.min(5000, +f.asg_words?.value || 0)), resubmit: !!f.asg_resubmit?.checked, peer_n: +f.asg_peer?.value || 0 } : null;
@@ -2977,7 +2991,20 @@ async function courseEditor(id) {
   const reload = async () => { const d = await api(`/api/me/courses/${id}`); c = d.course; lessons = d.lessons; commentCounts = d.comments || {}; const rp = await apiList(rosterURL(id)).catch(() => null); if (rp) { roster = rp.items; rosterTotal = rp.total; } render(); };
 
   // Засварлах маягт + блок засварлагч.
-  const putEditor = (box, l, preset, kind) => { box.innerHTML = editorHTML(l, preset, kind); const pf = $(".post-editor", box); pf.dataset.course = c.id; mountBlockEditor(pf, lessonBlocks(l)); };
+  const putEditor = (box, l, preset, kind) => { box.innerHTML = editorHTML(l, preset, kind); const pf = $(".post-editor", box); pf.dataset.course = c.id; mountBlockEditor(pf, lessonBlocks(l)); examLevelCounts(pf); };
+  // Шалгалтын тохиргоо: түвшин бүрт хэдэн асуулт байгааг засварлагчийн асуултуудаас шууд тоолно.
+  const examLevelCounts = (pf) => {
+    if (!$("[data-lv-count]", pf)) return;
+    let raf = 0;
+    const upd = () => { raf = 0;
+      const n = { "": 0, easy: 0, medium: 0, hard: 0 }; $$(".be-level", pf).forEach((s) => { n[s.value] = (n[s.value] || 0) + 1; });
+      $$("[data-lv-count]", pf).forEach((x) => (x.textContent = `(${n[x.dataset.lvCount]})`));
+      const note = $("[data-lv-note]", pf); if (note) note.textContent = n[""] ? `${n[""]} асуулт түвшингүй — түвшнээр шүүхэд орохгүй` : "Асуулт бүрийн түвшинг асуултын засварлагч дээр сонгоно"; };
+    const later = () => { raf ||= requestAnimationFrame(upd); };
+    pf.addEventListener("change", later);
+    const be = $("[data-be]", pf); if (be) new MutationObserver(later).observe(be, { childList: true, subtree: true });
+    upd();
+  };
   // ---- Хөтөлбөрийн DOM → хадгалах ----
   const domSecs = () => $$("#olSecs > .ol-sec");
   const domNames = () => domSecs().map((x) => x.dataset.sec);
