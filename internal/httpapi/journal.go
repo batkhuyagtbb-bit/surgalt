@@ -295,6 +295,8 @@ func (s *Server) buildJournal(ctx context.Context, course *store.Course) (*journ
 	if err != nil {
 		return nil, err
 	}
+	// Нуусан (хаалттай) хичээл журналд огт орохгүй: багана, нүд, дүн, эрэмбийн тооцоонд тусахгүй.
+	lessons = visibleLessons(lessons, false)
 	prog, err := s.store.CourseProgress(ctx, course.ID)
 	if err != nil {
 		return nil, err
@@ -391,6 +393,18 @@ func (s *Server) buildJournal(ctx context.Context, course *store.Course) (*journ
 	}
 	delete(users, course.TeacherID)
 	delete(users, "")
+	// Нуусан хичээлийн шалгалтын оролдлого г.м-ээс үүссэн нүдийг хасна.
+	vis := make(map[string]bool, len(lessons))
+	for _, l := range lessons {
+		vis[l.ID] = true
+	}
+	for _, row := range cells {
+		for lid := range row {
+			if !vis[lid] {
+				delete(row, lid)
+			}
+		}
+	}
 
 	visible := visibleLessons(lessons, false)
 	out := make([]JournalStudent, 0, len(users))
