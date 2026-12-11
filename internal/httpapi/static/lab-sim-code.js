@@ -155,7 +155,8 @@ M.pc = (X, D) => {
   const item = (g, k) => { const it = { g, k, hp: new T.Vector3(), hq: new T.Quaternion(), sp: new T.Vector3(), sq: new T.Quaternion(), t: 0, to: 0 }; X.g.add(g); items.push(it); return it; };
   const eu = new T.Euler();
   const pose = (it, hp, hr, sp, sr) => { it.hp.set(...hp); it.hq.setFromEuler(eu.set(...hr)); it.sp.set(sp[0] + C[0], sp[1] + C[1], sp[2] + C[2]); it.sq.setFromEuler(eu.set(...sr)); it._d = true; };
-  const mkPart = (k, its) => { parts[k] = { k, on: false, items: its }; its.forEach((it) => X.tag(it.g, NAME[k] + " — дарж суулгана / авна", () => click(k))); parts[k].lbl = X.label(NAME[k].replace(/ \(.*/, ""), its[0].g); };
+  // Шошго нь эд ангийн дээд-арын ирмэгт (layout() байрлуулна): шошго эд анги, бусад шошгоо халхлахгүй
+  const mkPart = (k, its) => { parts[k] = { k, on: false, items: its }; its.forEach((it) => X.tag(it.g, NAME[k] + " — дарж суулгана / авна", () => click(k))); parts[k].lbl = X.label(NAME[k].replace(/ \(.*/, ""), [0, 0, 0]); };
   // CPU
   const gCpu = new T.Group(); gCpu.add(bx(0.56, 0.56, 0.03, "#166534", null, 0, 0, 0.015), bx(0.44, 0.44, 0.04, "#cbd5e1", { m: 0.9, r: 0.22 }, 0, 0, 0.05));
   const cpuT = X.text("CPU", { w: 0.3, size: 40, color: "#334155" }); cpuT.position.z = 0.072; gCpu.add(cpuT);
@@ -196,17 +197,20 @@ M.pc = (X, D) => {
   mkPart("cab", [item(gCab, "cab")]);
 
   function layout() {
-    const s = S(), R = Math.PI / 2;
-    pose(parts.cpu.items[0], [4.3, 0.0, 1.9], [-R, 0, 0], [-0.9, 4.05, ZB + 0.06], [0, 0, 0]);
+    const s = S(), R = Math.PI / 2, at = (k, x, y, z) => { parts[k].lbl.pos = [x, y, z]; };
+    // Угсраагүй эд ангиуд: их биеийн өмнө нэг эгнээ (хөргөгч, CPU, RAM, кабель, видео карт), баруун талд тэжээлийн блок, диск.
+    // Шошгоны цэг — эд ангийн дээд арын ирмэг: анхны харагдацад шошгонууд давхцахгүй, эд анги (сэнс, Вт-ын наалт)-ыг халхлахгүй.
+    pose(parts.cpu.items[0], [-1.05, 0.0, 2.85], [-R, 0, 0], [-0.9, 4.05, ZB + 0.06], [0, 0, 0]); at("cpu", -1.05, 0.1, 2.57);
     const cs = X.p.cool ? 1.14 : 1; coolIn.scale.set(cs, cs, X.p.cool ? 1.55 : 1);
-    pose(parts.cool.items[0], [5.5, 0.0, 1.9], [-R, 0, 0], [-0.9, 4.05, ZB + 0.13], [0, 0, 0]);
-    ramIt.forEach((it, i) => { pose(it, [6.9, 0.035, 1.55 + i * 0.5], [0, 0, R], [0.15 + i * 0.27, 3.95, ZB + 0.06], [0, 0, 0]); it.g.visible = i < s.ram.k; });
+    pose(parts.cool.items[0], [-2.45, 0.0, 2.8], [-R, 0, 0], [-0.9, 4.05, ZB + 0.13], [0, 0, 0]); at("cool", -2.45, X.p.cool ? 1.24 : 0.84, 2.8 - 0.5 * cs);
+    ramIt.forEach((it, i) => { pose(it, [0.65, 0.035, 2.4 + i * 0.5], [0, 0, R], [0.15 + i * 0.27, 3.95, ZB + 0.06], [0, 0, 0]); it.g.visible = i < s.ram.k; }); at("ram", 0.65, 0.1, 2.45);
     dHdd.visible = X.p.disk === 0; dSsd.visible = X.p.disk === 1; dNv.visible = X.p.disk === 2;
-    if (X.p.disk === 2) pose(parts.disk.items[0], [4.4, 0.0, 3.0], [-R, 0, 0], [-0.9, 3.0, ZB + 0.025], [0, 0, 0]); else pose(parts.disk.items[0], [4.4, 0.0, 2.95], [0, R, 0], [1.6, 0.64, -0.1], [0, 0, 0]);
+    if (X.p.disk === 2) pose(parts.disk.items[0], [6.73, 0.0, 1.4], [-R, 0, 0], [-0.9, 3.0, ZB + 0.025], [0, 0, 0]); else pose(parts.disk.items[0], [6.73, 0.0, 1.4], [0, R, 0], [1.6, 0.64, -0.1], [0, 0, 0]);
+    at("disk", 6.73, [0.3, 0.1, 0.07][X.p.disk], 1.4 - [0.5, 0.35, 0.11][X.p.disk]);
     gpuIn.scale.x = [1, 0.8, 1, 1.14][X.p.gpu]; gGpu.visible = X.p.gpu > 0; parts.gpu.lbl.show(X.p.gpu > 0 && !parts.gpu.on);
-    pose(parts.gpu.items[0], [5.2, 0.0, -0.4], [0, 0, Math.PI], [-0.8, 2.5, ZB + 0.08], [0, 0, 0]);
-    pose(parts.psu.items[0], [6.9, 0, -1.6], [0, 0.3, 0], [-1.5, 0.2, 0], [0, 0, 0]);
-    pose(parts.cab.items[0], [6.2, 0, 3.0], [0, 0, 0], [-1.2, 1.3, 0.4], [0, 0, 0]);
+    pose(parts.gpu.items[0], [4.4, 0.0, 2.0], [0, 0, Math.PI], [-0.8, 2.5, ZB + 0.08], [0, 0, 0]); at("gpu", 4.4, 0.45, 2.0);
+    pose(parts.psu.items[0], [6.9, 0, -2.2], [0, -0.35, 0], [-1.5, 0.2, 0], [0, 0, 0]); at("psu", 6.9, 0.98, -2.95);
+    pose(parts.cab.items[0], [2.2, 0, 2.75], [0, 0, 0], [-1.2, 1.3, 0.4], [0, 0, 0]); at("cab", 2.2, 0.33, 2.27);
     paintRam(); paintPsu(); cabVis();
   }
   function cabVis() { const on = parts.cab.on && parts.cab.items[0].t > 0.97; cabG.visible = on; gCab.visible = !on; cabGpu.visible = parts.gpu.on && X.p.gpu >= 2; cabSata.forEach((m) => (m.visible = parts.disk.on && X.p.disk < 2)); }
@@ -226,8 +230,8 @@ M.pc = (X, D) => {
     if (!parts.cab.on) return { st: "dead", txt: "Асахгүй", msg: "Тэжээлийн кабелиуд (24 пин, CPU 8 пин) холбогдоогүй — эх хавтанд хүчдэл очихгүй." };
     if (W > s.psu) return { st: "trip", txt: "Тэжээл хүрэхгүй", msg: `Хэрэглээ ${W} Вт > тэжээлийн блок ${s.psu} Вт — хэт ачааллын хамгаалалт ажиллаж унтарна.` };
     if (!parts.cpu.on) return { st: "halt", led: 0, beeps: [], txt: "CPU алга", msg: "Процессоргүй: сэнс эргэх боловч POST эхлэхгүй, дохио ч гарахгүй. Оношилгооны «CPU» LED асна." };
-    if (!parts.ram.on) return { st: "halt", led: 1, beeps: [LG, LG, LG], txt: "RAM алга · 3 урт дохио", msg: "Санах ойгүй: POST зогсож <b>3 урт дохио</b> давтагдана, «DRAM» LED асна." };
-    if (!used("gpu") && !s.cpu.ig) return { st: "halt", led: 2, beeps: [LG, SH, SH], txt: "Видео алга · 1 урт 2 богино", msg: "Видео гаралтгүй (видео карт алга, процессор дотоод графикгүй): <b>1 урт, 2 богино дохио</b>, «VGA» LED асна." };
+    if (!parts.ram.on) return { st: "halt", led: 1, beeps: [LG, LG, LG, LG], txt: "RAM алга · давтагдах урт дохио", msg: "Санах ойгүй: POST зогсож <b>урт дохио тасралтгүй давтагдана</b> (Award BIOS-ийн код; AMI BIOS-д 3 богино дохио), «DRAM» LED асна." };
+    if (!used("gpu") && !s.cpu.ig) return { st: "halt", led: 2, beeps: [LG, SH, SH], txt: "Видео алга · 1 урт 2 богино", msg: "Видео гаралтгүй (видео карт алга, процессор дотоод графикгүй): <b>1 урт, 2 богино дохио</b> (Award BIOS; AMI BIOS-д 1 урт 8 богино), «VGA» LED асна." };
     if (!parts.cool.on) return { st: "nofan", video: 1, beeps: [SH], txt: "CPU Fan Error · хэт халалт", msg: "Хөргөгчгүй: «CPU Fan Error», процессор хэдхэн секундэд 105 °C хүрч хамгаалалтаар унтарна." };
     if (!parts.disk.on) return { st: "noboot", video: 1, led: 3, beeps: [SH], txt: "Ачаалах диск алга", msg: "POST амжилттай (1 богино дохио), гэвч үйлдлийн систем ачаалах диск олдсонгүй — «BOOT» LED асна." };
     return { st: "ok", video: 1, beeps: [SH], txt: "POST OK", hot: s.cpu.tdp > s.cool.cap, tight: W > s.psu * 0.8, msg: "" };
@@ -312,7 +316,7 @@ M.pc = (X, D) => {
     title: "Компьютер угсрах: эд ангийн нийцэл, тэжээлийн төсөв, POST шалгалт",
     goal: "Эх хавтан, процессор, хөргөгч, санах ой, диск, видео карт, тэжээлийн блокийг зөв дарааллаар, зөв үүрэнд нь суулгаж компьютер угсрах; эд ангийн нийцэл (суурь, DDR), тэжээлийн төсөв (Вт)-ийг тооцоолж, асаах үеийн POST шалгалтын алдааны дохиогоор гэмтлийг оношлох.",
     kit: ["Их бие, эх хавтан (CPU суурь, 2 RAM үүр, PCIe, M.2)", "Процессор, хөргөгч (дулаан дамжуулагч тос)", "RAM модулиуд DDR4/DDR5", "HDD / SATA SSD / NVMe SSD", "Видео карт", "Тэжээлийн блок 300–850 Вт, кабелиуд", "Дэлгэц, таблет (угсралтын хуудас)"],
-    theory: "<p><b>Нийцэл.</b> Процессорын суурь (socket) эх хавтангийнхтай, санах ойн үе (DDR4/DDR5) үүртэйгээ таарах ёстой — ховил нь өөр тул буруу эд анги суухгүй.</p><p><b>Тэжээлийн төсөв.</b> P<sub>нийт</sub> = ΣP<sub>эд анги</sub>. Тэжээлийн блокийн чадал P<sub>нийт</sub>-ээс 20–30% илүү байвал зохино; хүрэлцэхгүй бол хамгаалалт ажиллаж унтарна.</p><p><b>POST</b> (Power-On Self-Test) — BIOS асах бүрт CPU → RAM → видео → ачаалах төхөөрөмжийг шалгана. Алдааг <b>дохионы код</b>, оношилгооны LED-ээр мэдэгдэнэ: 1 богино — хэвийн; 3 урт — RAM; 1 урт 2 богино — видео; дохиогүй, сэнс эргэнэ — CPU.</p><p>Процессорын дулааны чадал (TDP) хөргөгчийн чадлаас их бол хэт халж, хурдаа бууруулна (throttling).</p>",
+    theory: "<p><b>Нийцэл.</b> Процессорын суурь (socket) эх хавтангийнхтай, санах ойн үе (DDR4/DDR5) үүртэйгээ таарах ёстой — ховил нь өөр тул буруу эд анги суухгүй.</p><p><b>Тэжээлийн төсөв.</b> P<sub>нийт</sub> = ΣP<sub>эд анги</sub>. Тэжээлийн блокийн чадал P<sub>нийт</sub>-ээс 20–30% илүү байвал зохино; хүрэлцэхгүй бол хамгаалалт ажиллаж унтарна.</p><p><b>POST</b> (Power-On Self-Test) — BIOS асах бүрт CPU → RAM → видео → ачаалах төхөөрөмжийг шалгана. Алдааг <b>дохионы код</b>, оношилгооны LED-ээр мэдэгдэнэ. Дохионы код нь <b>BIOS үйлдвэрлэгчээс хамаардаг</b> тул эх хавтангийн гарын авлагаас шалгана. Энд Award BIOS-ийн кодыг загварчилсан: 1 богино — хэвийн; тасралтгүй давтагдах урт — RAM; 1 урт 2 богино — видео; дохиогүй, сэнс эргэнэ — CPU. Харьцуулбал AMI BIOS-д: 3 богино — RAM, 1 урт 8 богино — видео.</p><p>Процессорын дулааны чадал (TDP) хөргөгчийн чадлаас их бол хэт халж, хурдаа бууруулна (throttling).</p>",
     safety: "Эд ангид хүрэхийн өмнө <b>тэжээлийг салгаж</b>, биеийн статик цэнэгээ (төмөр их биед хүрч) зайлуулна. Процессорын хөл, алтан контактад гараар бүү хүр. Эд ангийг хүчээр бүү шаа — ховил таарахгүй бол буруу эд анги. Асаалттай үед юу ч бүү сугал.",
     steps: ["Эд ангиудын үзүүлэлтийг сонгож, таблет дээрх нийцэл ба тэжээлийн төсвийг шалгана", "Процессорыг сууринд, дээр нь хөргөгчийг суулгана (эд анги дээр дарж эсвэл «Дараагийнхыг суулгах»)", "Санах ой, диск, видео картыг үүрэнд нь суулгана", "Тэжээлийн блокийг суулгаж кабелиудыг холбоно", "«Асаах» — POST шалгалт, ачаалалт, гүйцэтгэлийн оноог ажиглана", "Унтраагаад нэг эд ангийг авч (эсвэл сул тэжээл сонгож) дахин асаан алдааны дохиог бүртгэнэ"],
     params: [
@@ -358,14 +362,16 @@ M.pc = (X, D) => {
     read: () => { const s = S(), w = watts(true).total, n = ORDER.filter((k) => parts[k].on).length; return [["Суулгасан", `${n}/${X.p.gpu ? 7 : 6}`], ["Хэрэглээ", w, "Вт"], ["PSU-ийн ачаалал", (w / s.psu * 100).toFixed(0), "%"], ["Төлөв", pw.on ? (pw.stage === "desk" ? "ажиллаж байна" : pw.d.txt) : "унтраалттай"], ["Оноо", pw.stage === "desk" ? score().total : "—"]]; },
     busy: () => pw.on && pw.stage !== "desk" || queue.length > 0,
     snap: () => ({ on: ORDER.filter((k) => parts[k].on), pw: pw.on ? 1 : 0 }),
-    load(s) { if (!s) return; quiet = true; try { if (pw.on && !s.pw) power(); ORDER.forEach((k) => { const on = (s.on || []).includes(k); if (parts[k].on !== on) { parts[k].on = on; parts[k].items.forEach((it) => (it.to = on ? 1 : 0)); parts[k].lbl.show(!on); } }); paintTab(); if (s.pw && !pw.on) power(true); } finally { quiet = false; } D.dirty(); },
+    load(s) { if (!s) return; quiet = true; try { if (pw.on && !s.pw) power(); ORDER.forEach((k) => { const on = (s.on || []).includes(k); if (parts[k].on !== on) { parts[k].on = on; parts[k].items.forEach((it) => (it.to = on ? 1 : 0)); } parts[k].lbl.show(!on && (k !== "gpu" || X.p.gpu > 0)); }); paintTab(); bars(); steps(); if (s.pw && !pw.on) power(true); } finally { quiet = false; } D.dirty(); },
   };
 };
 
 /* ======================= flow — блок схем (алгоритм) ======================= */
 M.flow = (X, D) => {
   const T = X.T, { bx } = prim(X);
-  const DX = 2.9, DY = 0.82, YT = 6.3, BX = 2.3, BZ = -2.35, HW = 1.15, HH = 0.27;
+  // DY = 1.0: хоёр ромбо дээр-доороо байхад (D1→D2) сум, «Тийм/Үгүй» шошго тодорхой харагдах зай үлдэнэ
+  const DX = 2.9, DY = 1.0, YT = 7.4, BX = 2.3, BZ = -2.35, HW = 1.15, HH = 0.27;
+  const LIN = new Set(["max", "sum", "even"]); // алхмын тоо N-ээс шугаман (тэгш/сондгой — тогтмол) → графикт шулуун шугам тааруулна
   const gx = (c) => (c - 1) * DX, gy = (r) => YT - r * DY;
   const data = (len, seed) => { const r = rng(seed * 7919 + len * 131); return Array.from({ length: len }, () => 1 + Math.floor(r() * 99)); };
   const LOOP = (r, c, rt) => [[1, r], [c, r], [c, rt], [1, rt]], range = (a, b, st = 1) => { const o = []; for (let i = a; i <= b; i += st) o.push(i); return o; };
@@ -416,7 +422,7 @@ M.flow = (X, D) => {
 
   /* ---- 3D самбар: блокууд, сум ---- */
   const brd = new T.Group(); X.add(brd, BX, 0, BZ);
-  brd.add(bx(10.0, 6.6, 0.12, "#f1f5f9", { r: 0.7 }, 0.32, 3.75, -0.06), bx(10.2, 0.14, 0.2, "#475569", { m: 0.5 }, 0.32, 7.1, -0.04), bx(10.2, 0.14, 0.3, "#475569", { m: 0.5 }, 0.32, 0.42, 0), bx(0.14, 6.8, 0.2, "#475569", { m: 0.5 }, -4.75, 3.75, -0.04), bx(0.14, 6.8, 0.2, "#475569", { m: 0.5 }, 5.39, 3.75, -0.04));
+  brd.add(bx(10.0, 7.4, 0.12, "#f1f5f9", { r: 0.7 }, 0.32, 4.15, -0.06), bx(10.2, 0.14, 0.2, "#475569", { m: 0.5 }, 0.32, 7.9, -0.04), bx(10.2, 0.14, 0.3, "#475569", { m: 0.5 }, 0.32, 0.42, 0), bx(0.14, 7.6, 0.2, "#475569", { m: 0.5 }, -4.75, 4.15, -0.04), bx(0.14, 7.6, 0.2, "#475569", { m: 0.5 }, 5.39, 4.15, -0.04));
   [-3.8, 4.4].forEach((x) => brd.add(bx(0.16, 0.42, 1.3, "#334155", { m: 0.5 }, x, 0.21, -0.1)));
   X.tag(brd, "Блок схемийн самбар — алгоритмын алхмууд");
   const COLR = { term: "#16a34a", io: "#2563eb", proc: "#d97706", dec: "#7c3aed", end: "#dc2626" };
@@ -424,7 +430,8 @@ M.flow = (X, D) => {
     io: (() => { const g = new T.BoxGeometry(2 * HW - 0.2, 2 * HH, 0.22), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + p.getY(i) * 0.55); return g; })(),
     dec: (() => { const g = new T.CylinderGeometry(1, 1, 0.22, 4); g.rotateX(Math.PI / 2); g.scale(HW + 0.12, HH + 0.13, 1); return g; })(), seg: new T.BoxGeometry(1, 1, 1), head: (() => { const g = new T.ConeGeometry(0.1, 0.24, 12); g.rotateZ(-Math.PI / 2); return g; })() };
   const lineM = X.mat("#334155", { r: 0.6 }), built = {};
-  function label(s, col) { const cv = canvas(384, 96), c = cv.getContext("2d"), L = s.split("\n"); let fs = L.length > 1 ? 30 : 38; c.font = `800 ${fs}px ${FN}`; const mw = Math.max(...L.map((l) => c.measureText(l).width)); if (mw > 350) fs = Math.floor(fs * 350 / mw); L.forEach((l, i) => tx(c, l, 192, 48 + (i - (L.length - 1) / 2) * fs * 1.15, { s: fs, w: 800, a: "center", c: col || "#fff" })); return cv; }
+  // Блокийн бичиг: гэрэлтүүлэгт цайвар харагдах өнгөт нүүрэн дээр бараан (#0f172a) үсэг — контраст ≈ 10:1
+  function label(s, col) { const cv = canvas(384, 96), c = cv.getContext("2d"), L = s.split("\n"); let fs = L.length > 1 ? 30 : 38; c.font = `800 ${fs}px ${FN}`; const mw = Math.max(...L.map((l) => c.measureText(l).width)); if (mw > 350) fs = Math.floor(fs * 350 / mw); L.forEach((l, i) => tx(c, l, 192, 48 + (i - (L.length - 1) / 2) * fs * 1.15, { s: fs, w: 800, a: "center", c: col || "#0f172a" })); return cv; }
   function build(key) {
     if (built[key]) return built[key];
     const A = ALG[key], g = new T.Group(); brd.add(g); const B = { g, mats: {}, paths: {} };
@@ -440,7 +447,11 @@ M.flow = (X, D) => {
       for (let i = 0; i < pts.length - 1; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], s = new T.Mesh(geo.seg, lineM); s.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0.04); s.scale.set(Math.abs(x1 - x0) + 0.07, Math.abs(y1 - y0) + 0.07, 0.05); g.add(s); }
       const [px, py] = pts[pts.length - 2], [qx, qy] = pts[pts.length - 1], hz = Math.abs(qx - px) > Math.abs(qy - py), dx = hz ? Math.sign(qx - px) : 0, dy = hz ? 0 : Math.sign(qy - py), ext = (hz ? HW : HH) + (b.t === "dec" ? (hz ? 0.12 : 0.13) : 0) + 0.12;
       const h = new T.Mesh(geo.head, lineM); h.position.set(qx - dx * ext, qy - dy * ext, 0.06); h.rotation.z = Math.atan2(dy, dx); g.add(h);
-      if (ed.lab) { const [sx, sy] = pts[0], [nx, ny] = pts[1], hz2 = Math.abs(nx - sx) > Math.abs(ny - sy), t = X.text(ed.lab === "y" ? "Тийм" : "Үгүй", { w: 0.62, size: 44, color: ed.lab === "y" ? "#15803d" : "#b91c1c" }); t.position.set(sx + (hz2 ? Math.sign(nx - sx) * (HW + 0.42) : 0.42), sy + (hz2 ? 0.17 : Math.sign(ny - sy) * (HH + 0.3)), 0.03); g.add(t); }
+      if (ed.lab) { // хэвтээ гаралт: ромбын үзүүрийн гадна, шугамын дээр; босоо гаралт: эх блокийн доод үзүүрийн яг доор, шугамын хажууд; z = 0.3 — блокийн нүүрний урд
+        const [sx, sy] = pts[0], [nx, ny] = pts[1], hz2 = Math.abs(nx - sx) > Math.abs(ny - sy), sh = a.t === "dec" ? HH + 0.13 : HH, sw = a.t === "dec" ? HW + 0.12 : HW;
+        const t = X.text(ed.lab === "y" ? "Тийм" : "Үгүй", { w: 0.56, size: 44, color: ed.lab === "y" ? "#15803d" : "#b91c1c", bg: "rgba(255,255,255,.92)" });
+        if (hz2) t.position.set(sx + Math.sign(nx - sx) * Math.min(sw + 0.3, Math.abs(nx - sx) - 0.32), sy + 0.19, 0.3); else t.position.set(sx + 0.4, sy - sh - 0.2, 0.3);
+        g.add(t); }
       const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
       B.paths[ed.from + ">" + ed.to + ed.lab] = { pts, len };
     }
@@ -451,7 +462,9 @@ M.flow = (X, D) => {
   const barG = new T.Group(); X.add(barG, BX - 3.3, 0, 1.25); barG.add(X.rbox(8.0, 0.1, 1.5, 0.04, "#1f2937", { r: 0.6 }).translateX(3.6));
   const bM = [X.mat("#60a5fa", { r: 0.4 }), X.mat("#f59e0b", { r: 0.4, e: "#f59e0b", ei: 0.5 }), X.mat("#34d399", { r: 0.4 })];
   const barsM = Array.from({ length: 10 }, (_, i) => { const m = X.box(0.56, 1, 0.56, bM[0]); m.position.set(i * 0.8, 0.1, -0.15); barG.add(m); return m; });
-  const stripC = canvas(1024, 72), strip = planeTex(X, 8.0, 0.5625, stripC, { basic: true, tr: true }); strip.rotation.x = -Math.PI / 2; strip.position.set(3.6, 0.105, 0.45); barG.add(strip);
+  // a[i] = утгын шошгоны налуу самбар (тавиурын урд, 60° налуу — камер руу харж уншигдана)
+  const stripC = canvas(1024, 72), strip = planeTex(X, 8.0, 0.5625, stripC, { basic: true, tr: true }); strip.rotation.x = -1.05; strip.position.set(3.6, 0.17, 0.81); barG.add(strip);
+  const rail = bx(8.1, 0.62, 0.04, "#cbd5e1", { r: 0.6 }, 3.6, 0.148, 0.797); rail.rotation.x = -1.05; barG.add(rail);
   X.tag(barG, "Өгөгдлийн загвар — массив/хувьсагчийн утга (баганын өндөр)");
 
   let A = ALG.max, B = null, R = null, run = false, mv = null, wait = 0, lastEd = null, swept = false, pulse = 0;

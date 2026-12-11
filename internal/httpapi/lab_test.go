@@ -3,6 +3,7 @@ package httpapi
 import (
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -33,15 +34,32 @@ func TestLabPage(t *testing.T) {
 	if code != 200 || !strings.Contains(js, "SGLab") {
 		t.Fatalf("lab.js: %d", code)
 	}
-	// lab.js-ийн SF хүснэгтэд заасан файл бүр байх ёстой (ачаалагдахгүй бол туршилт нээгдэхгүй).
+	// lab.js-ийн SF хүснэгтэд заасан файл бүр байх ёстой (ачаалагдахгүй бол туршилт нээгдэхгүй). Үл хамаарах нь: бүх
+	// хөдөлгүүр нь PENDING-д (бэлэн болоогүй, жагсаалтад гардаггүй) байгаа файл. Served lab.js багасгагдсан тул эх файлаас уншина.
+	src, err := os.ReadFile("static/lab.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := map[string]bool{}
+	if m := regexp.MustCompile(`(?s)const PENDING = new Set\(\[(.*?)\]\)`).FindStringSubmatch(string(src)); m != nil {
+		for _, q := range regexp.MustCompile(`"([a-z.]+)"`).FindAllStringSubmatch(m[1], -1) {
+			pending[q[1]] = true
+		}
+	}
 	files := map[string]bool{}
-	for _, m := range regexp.MustCompile(`"(lab-sim-[a-z]+)"`).FindAllStringSubmatch(js, -1) {
-		files[m[1]] = true
+	for _, m := range regexp.MustCompile(`(\w+): "(lab-sim-[a-z]+)"`).FindAllStringSubmatch(string(src), -1) {
+		files[m[2]] = files[m[2]] || !pending[m[1]]
 	}
 	if len(files) < 5 {
 		t.Fatalf("lab.js-д туршилтын файлын жагсаалт олдсонгүй: %v", files)
 	}
-	for f := range files {
+	for f, need := range files {
+		if !need {
+			continue
+		}
+		if !strings.Contains(js, `"`+f+`"`) {
+			t.Errorf("served lab.js-д %s алга", f)
+		}
 		if c, _ := get("/static/" + f + ".js"); c != 200 {
 			t.Errorf("/static/%s.js: %d", f, c)
 		}
