@@ -263,8 +263,41 @@ class SurgaltApi {
   Future<MyCourseDetail> myCourse(String id) async =>
       MyCourseDetail.fromJson(asMap(await client.get('/api/me/courses/${_e(id)}')));
 
-  Future<Journal> journal(String id, {String q = ''}) async =>
-      Journal.fromJson(asMap(await client.get('/api/me/courses/${_e(id)}/journal', query: {'q': q.trim()})));
+  /// Журнал. [sort] — "name:asc", "final:desc" г.м; [f] — "fail", "ungraded" г.м (давтагдана). Эрэмбэ, шүүлтийг сервер
+  /// 300 мөрийн хязгаараас өмнө хэрэглэнэ; хуучин сервер үл мэдэгдэх параметрийг зүгээр алгасна.
+  Future<Journal> journal(String id, {String q = '', String group = '', String parent = '', String sort = '', List<String> f = const []}) async =>
+      Journal.fromJson(asMap(await client.get('/api/me/courses/${_e(id)}/journal',
+          query: {'q': q.trim(), 'group': group, 'parent': parent, 'sort': sort, 'f': f})));
+
+  /// Дүнгийн тохиргоонд ганц өөрчлөлт хийнэ (PUT …/journal/config, {ver, config}). [change] нь одоогийн тохиргооноос
+  /// (байхгүй бол null) шинийг гаргана; null буцаавал хадгалах зүйлгүй. Өөр багш зэрэг өөрчилсөн бол (409) хариун дахь
+  /// шинэ тохиргоонд мөн өөрчлөлтийг дахин хийж нэг удаа давтана.
+  Future<JournalConfigSaved?> changeJournalConfig(
+    String id,
+    JournalConfig? current,
+    int ver,
+    JournalConfig? Function(JournalConfig? cur) change,
+  ) async {
+    final path = '/api/me/courses/${_e(id)}/journal/config';
+    Future<JournalConfigSaved?> put(JournalConfig? cur, int v) async {
+      final next = change(cur);
+      if (next == null) return null;
+      final d = asMap(await client.put(path, body: {'ver': v, 'config': next.raw}));
+      return JournalConfigSaved(config: JournalConfig.maybe(d['config']) ?? next, ver: journalConfigVer(d));
+    }
+
+    try {
+      return await put(current, ver);
+    } on ApiException catch (e) {
+      if (e.status != 409) rethrow;
+      return put(JournalConfig.maybe(e.body['config']), asInt(e.body['ver']));
+    }
+  }
+
+  /// Гар дүн, тэмдэг (POST …/journal/marks). [src]: grid | paste | fill | undo | clear.
+  Future<JournalMarksResult> journalMarks(String id, List<JournalMarkEdit> edits, {String src = 'grid'}) async =>
+      JournalMarksResult.fromJson(asMap(await client.post('/api/me/courses/${_e(id)}/journal/marks',
+          body: {'src': src, 'edits': [for (final e in edits) e.toJson()]})));
 
   Future<NotesStatsSummary> notesStats(String id) async =>
       NotesStatsSummary.fromJson(asMap(await client.get('/api/me/courses/${_e(id)}/notes-stats')));

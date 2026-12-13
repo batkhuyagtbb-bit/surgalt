@@ -502,7 +502,8 @@ func (s *Server) handleSubmissions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"lesson": l.Title, "assignment": l.Assignment, "submissions": out, "total": total, "offset": offset})
 }
 
-// handleGrade: PUT .../submissions/{uid} — оноо, тайлбар; суралцагчид мэдэгдэнэ.
+// handleGrade: PUT .../submissions/{uid} — {"score","feedback"?,"rubric"?}. feedback-ийг өгөөгүй (эсвэл null) бол хадгалсан
+// тайлбар хэвээр (журналын нүдэнд оноо оруулахад). Суралцагчид зөвхөн анх дүгнэсэн, оноо эсвэл тайлбар өөрчлөгдсөн үед мэдэгдэнэ.
 func (s *Server) handleGrade(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.requireTeacherAny(w, r)
 	if !ok {
@@ -518,8 +519,8 @@ func (s *Server) handleGrade(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Score    int            `json:"score"`
-		Feedback string         `json:"feedback"`
-		Rubric   map[string]int `json:"rubric"` // рубрикаар: шалгуурын ID → сонгосон түвшний индекс
+		Feedback *string        `json:"feedback"` // nil: хадгалсан тайлбар хэвээр
+		Rubric   map[string]int `json:"rubric"`   // рубрикаар: шалгуурын ID → сонгосон түвшний индекс
 	}
 	if !decode(w, r, &in) {
 		return
@@ -544,17 +545,30 @@ func (s *Server) handleGrade(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, fmt.Sprintf("оноо 0-%d хооронд байх ёстой", maxScore))
 		return
 	}
-	if utf8.RuneCountInString(in.Feedback) > 5000 {
-		writeErr(w, http.StatusBadRequest, "эргэх холбоо хэт урт байна")
-		return
+	var feedback *string
+	if in.Feedback != nil {
+		if utf8.RuneCountInString(*in.Feedback) > 5000 {
+			writeErr(w, http.StatusBadRequest, "эргэх холбоо хэт урт байна")
+			return
+		}
+		fb := strings.TrimSpace(*in.Feedback)
+		feedback = &fb
 	}
 	uid := r.PathValue("uid")
-	if err := s.store.GradeSubmission(r.Context(), l.ID, uid, in.Score, strings.TrimSpace(in.Feedback), picks); s.storeErr(w, r, err) {
+	prev, err := s.store.GradeSubmission(r.Context(), l.ID, uid, in.Score, feedback, picks)
+	if s.storeErr(w, r, err) {
 		return
 	}
 	s.journals.Delete(course.ID) // журнал шинэ дүнг шууд харуулна
-	s.notify(r.Context(), &store.Notification{UserID: uid, Type: "grade", ActorID: course.TeacherID, Title: fmt.Sprintf("✅ Даалгавар дүгнэгдлээ: %d/%d", in.Score, maxScore),
-		Body: "«" + l.Title + "»" + map[bool]string{true: " — " + in.Feedback, false: ""}[in.Feedback != ""], Link: "/c/" + course.ID + "#l=" + l.ID})
+	// Ижил оноог дахин хадгалахад (журналын нүд, давтан дарсан) суралцагчид дахин мэдэгдэхгүй.
+	if prev.Score == nil || *prev.Score != in.Score || (feedback != nil && *feedback != prev.Feedback) {
+		body := "«" + l.Title + "»"
+		if feedback != nil && *feedback != "" {
+			body += " — " + *feedback
+		}
+		s.notify(r.Context(), &store.Notification{UserID: uid, Type: "grade", ActorID: course.TeacherID, Title: fmt.Sprintf("✅ Даалгавар дүгнэгдлээ: %d/%d", in.Score, maxScore),
+			Body: body, Link: "/c/" + course.ID + "#l=" + l.ID})
+	}
 	sub, err := s.store.SubmissionFor(r.Context(), uid, l.ID)
 	if s.storeErr(w, r, err) {
 		return

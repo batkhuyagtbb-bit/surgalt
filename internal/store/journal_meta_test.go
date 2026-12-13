@@ -156,8 +156,17 @@ func TestDeleteUserDataRemovesMeta(t *testing.T) {
 	setMeta(t, m, "c1", u.ID, func(c *CourseStudentMeta) { c.Alias, c.Group = "Бат", "5А" })
 	setMeta(t, m, "c2", u.ID, func(c *CourseStudentMeta) { c.Archived = true })
 	setMeta(t, m, "c1", other.ID, func(c *CourseStudentMeta) { c.Group = "5А" })
+	markCell(t, m, "c1", u.ID, "c_a", 5)
+	markCell(t, m, "c2", u.ID, "l:l1", 0)
+	markCell(t, m, "c1", other.ID, "c_a", 9)
 	if err := m.DeleteUserData(ctx, u.ID); err != nil {
 		t.Fatal(err)
+	}
+	if n := journalRows(m, "c1", u.ID) + journalRows(m, "c2", u.ID); n != 0 {
+		t.Fatalf("устгасан хэрэглэгчийн гар дүн/түүх үлдлээ: %d", n)
+	}
+	if n := journalRows(m, "c1", other.ID); n != 2 {
+		t.Fatalf("бусдын гар дүн устлаа: %d", n)
 	}
 	for _, c := range []string{"c1", "c2"} {
 		ms, _ := m.CourseStudentMetas(ctx, c)
@@ -197,6 +206,7 @@ func TestResetCourseStudentMemory(t *testing.T) {
 		_ = m.SaveBoardRooms(ctx, []BoardRoomData{{LessonID: lid, BlockID: "b1", Room: "u:" + uid, Data: []byte(`{}`)}, {LessonID: lid, BlockID: "b1", Room: "main", Data: []byte(`{}`)}})
 		_, _ = m.ClaimReviews(ctx, []ReviewItem{{UserID: uid, CourseID: cid, LessonID: lid, Stage: 1}})
 		_, _ = m.SaveRankPoints(ctx, uid, cid, 50)
+		markCell(t, m, cid, uid, "c_x", 7)
 	}
 	fill("u1", "c1", "l1")
 	fill("u1", "c2", "l9")
@@ -216,7 +226,7 @@ func TestResetCourseStudentMemory(t *testing.T) {
 		t.Fatalf("устгал: %+v %v", res, err)
 	}
 
-	type counts struct{ prog, sess, evs, quiz, refl, watch, att, sub, hl, cloud, board, rank int }
+	type counts struct{ prog, sess, evs, quiz, refl, watch, att, sub, hl, cloud, board, rank, mark int }
 	count := func(uid, cid, lid string) counts {
 		var c counts
 		pr, _ := m.LessonProgress(ctx, uid, cid)
@@ -245,12 +255,13 @@ func TestResetCourseStudentMemory(t *testing.T) {
 			c.board = 1
 		}
 		c.rank = m.learn.rankPts[[2]string{uid, cid}]
+		c.mark = journalRows(m, cid, uid) // гар дүн + түүх
 		return c
 	}
 	if got := count("u1", "c1", "l1"); got != (counts{}) {
 		t.Fatalf("устгагдаагүй өгөгдөл үлдлээ: %+v", got)
 	}
-	full := counts{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 50}
+	full := counts{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 50, 2}
 	if got := count("u1", "c2", "l9"); got != full {
 		t.Fatalf("өөр сургалтын өгөгдөл хөндөгдлөө: %+v", got)
 	}
@@ -570,7 +581,12 @@ func TestResetStatements(t *testing.T) {
 		if len(lids) == 0 && (tables["highlights"] || tables["cloud_answers"] || tables["review_reminders"] || tables["board_rooms"]) {
 			t.Fatalf("хичээлгүй үед зөвхөн хичээлээр түлхүүрлэсэн хүснэгт: %v", tables)
 		}
-		if len(lids) > 0 && len(tables) != 13 {
+		for _, tb := range []string{"journal_marks", "journal_mark_log"} { // багшийн гар дүн, түүх — хичээлээс үл хамааран
+			if !tables[tb] {
+				t.Fatalf("%v: %s алга", lids, tb)
+			}
+		}
+		if len(lids) > 0 && len(tables) != 15 {
 			t.Fatalf("хүснэгтийн тоо: %v", tables)
 		}
 		rk := resetRankStmt("c1", "u1")
@@ -659,17 +675,28 @@ func TestCourseMetaRemovedWithCourseAndOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 		setMeta(t, m, c.ID, "s1", func(x *CourseStudentMeta) { x.Alias = "Бат" })
+		if _, err := m.SaveJournalConfig(ctx, c.ID, "t", 0, &JournalConfig{On: true}); err != nil {
+			t.Fatal(err)
+		}
+		markCell(t, m, c.ID, "s1", "l:x", 0)
 	}
+	hasCfg := func(cid string) bool { cfg, _, _ := m.JournalConfig(ctx, cid); return cfg != nil }
 	if err := m.DeleteCourse(ctx, owner.ID, c1.ID); err != nil {
 		t.Fatal(err)
 	}
 	if len(mustMetas(t, m, c1.ID)) != 0 || len(mustMetas(t, m, c2.ID)) != 1 {
 		t.Fatal("сургалт устгахад журналын мөр")
 	}
+	if hasCfg(c1.ID) || journalRows(m, c1.ID, "s1") != 0 || !hasCfg(c2.ID) || journalRows(m, c2.ID, "s1") != 2 {
+		t.Fatal("сургалт устгахад журналын дүнгийн тохиргоо, гар дүн")
+	}
 	if err := m.DeleteUserData(ctx, owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	if len(mustMetas(t, m, c2.ID)) != 0 || len(mustMetas(t, m, other.ID)) != 1 {
 		t.Fatal("эзэмшигч бүртгэлээ устгахад журналын мөр")
+	}
+	if hasCfg(c2.ID) || journalRows(m, c2.ID, "s1") != 0 || !hasCfg(other.ID) || journalRows(m, other.ID, "s1") != 2 {
+		t.Fatal("эзэмшигч бүртгэлээ устгахад журналын дүнгийн тохиргоо, гар дүн")
 	}
 }

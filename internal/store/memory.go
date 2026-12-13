@@ -22,6 +22,7 @@ type Memory struct {
 	grants      map[[2]string]map[string]string // (user, course) -> багш гараар нээсэн хичээл -> нээсэн багш (lesson_grants.go)
 	cmeta       map[[2]string]CourseStudentMeta // (course, user) -> журналын нэр, бүлэг, архив (journal_meta.go)
 	cmetaMu     sync.Mutex                      // журналын мэдээллийн «cmeta:» түгжээ (уншаад бичих, устгал)
+	grade       gradeMem                        // журналын дүнгийн тохиргоо, гар дүн, түүх (journal_grades.go)
 	resetFaults func(step string) error         // тестэд: суралцагчийн өгөгдөл устгалын алхамд алдаа оруулах
 	lessons     map[string][]*Lesson            // course_id -> lessons
 	orders      map[string]*Order
@@ -347,6 +348,7 @@ func (m *Memory) DeleteCourse(_ context.Context, teacherID, courseID string) err
 		}
 	}
 	m.deletePeersLocked(func(k peerKey) bool { return k[0] == courseID }) // бүлэг чатын харилцан үнэлгээ
+	m.grade.dropCourses(map[string]bool{courseID: true})                  // журналын дүнгийн тохиргоо, гар дүн, түүх (m.mu → grade.mu)
 	return nil
 }
 

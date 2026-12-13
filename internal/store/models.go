@@ -471,19 +471,19 @@ type DiscussionStore interface {
 
 // Submission — нэг суралцагчийн нэг даалгаварт илгээсэн хариу (дахин илгээвэл шинэчлэгдэнэ).
 type Submission struct {
-	ID          string     `json:"id"` // user:lesson
-	UserID      string     `json:"user_id"`
-	UserName    string     `json:"user_name"`
-	CourseID    string     `json:"course_id"`
-	LessonID    string     `json:"lesson_id"`
-	TeacherID   string     `json:"teacher_id"`
-	Text        string     `json:"text"`
+	ID        string `json:"id"` // user:lesson
+	UserID    string `json:"user_id"`
+	UserName  string `json:"user_name"`
+	CourseID  string `json:"course_id"`
+	LessonID  string `json:"lesson_id"`
+	TeacherID string `json:"teacher_id"`
+	Text      string `json:"text"`
 	// HTML — текст засварлагчаар бичсэн хариу (сервер цэвэрлэсэн; Text нь түүний цэвэр текст).
-	HTML        string     `json:"html,omitempty"`
-	Files       []string   `json:"files"` // багшийн сан дахь /files/... замууд
-	Links       []string   `json:"links"` // суралцагчийн илгээсэн холбоосууд (Google Docs, GitHub, видео г.м)
-	SubmittedAt time.Time  `json:"submitted_at"`
-	Late        bool       `json:"late"`
+	HTML        string    `json:"html,omitempty"`
+	Files       []string  `json:"files"` // багшийн сан дахь /files/... замууд
+	Links       []string  `json:"links"` // суралцагчийн илгээсэн холбоосууд (Google Docs, GitHub, видео г.м)
+	SubmittedAt time.Time `json:"submitted_at"`
+	Late        bool      `json:"late"`
 	// TabSwitches — хариу бичих явцад таб/цонх сольсон тоо (суралцагчийн хөтчөөс; багшид харагдана).
 	TabSwitches int        `json:"tab_switches"`
 	Score       *int       `json:"score,omitempty"`
@@ -560,19 +560,19 @@ const (
 const StorageMonth = 30 * 24 * time.Hour
 
 type Order struct {
-	ID        string      `json:"id"`
-	Kind      string      `json:"kind"`
-	StorageMB int64       `json:"storage_mb,omitempty"`
-	Months    int         `json:"months,omitempty"`
-	UserID    string      `json:"user_id"`
-	CourseID  string      `json:"course_id,omitempty"`
-	LessonID  string      `json:"lesson_id,omitempty"`
-	BookID    string      `json:"book_id,omitempty"`
-	MeetingID string      `json:"meeting_id,omitempty"`
-	SlotID    string      `json:"slot_id,omitempty"` // багштай уулзах цаг (slots.go)
-	TeacherID string      `json:"teacher_id,omitempty"`
-	Title     string      `json:"title,omitempty"`
-	Amount    int64       `json:"amount"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	StorageMB int64  `json:"storage_mb,omitempty"`
+	Months    int    `json:"months,omitempty"`
+	UserID    string `json:"user_id"`
+	CourseID  string `json:"course_id,omitempty"`
+	LessonID  string `json:"lesson_id,omitempty"`
+	BookID    string `json:"book_id,omitempty"`
+	MeetingID string `json:"meeting_id,omitempty"`
+	SlotID    string `json:"slot_id,omitempty"` // багштай уулзах цаг (slots.go)
+	TeacherID string `json:"teacher_id,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Amount    int64  `json:"amount"`
 	// Plan — системийн эрхийн захиалгын багц (kind = plan).
 	Plan string `json:"plan,omitempty"`
 	// CommissionPct — төлөгдөх үеийн багшийн шимтгэлийн хувь (0 бол хуучин захиалга — TEACHER_COMMISSION_PERCENT).
@@ -727,6 +727,7 @@ type Store interface {
 	LessonGrantStore
 	NotificationProof
 	JournalMetaStore
+	JournalGradeStore
 	ChatHideStore
 	PushDeviceStore
 	CloudStore
@@ -788,7 +789,7 @@ type Store interface {
 	// Багш хооронд хуваалцалт (lesson_share.go): CreateShare ID, CreatedAt тавина.
 	CreateShare(ctx context.Context, sh *Share) error
 	ShareByID(ctx context.Context, id string) (*Share, error)
-	SharesTo(ctx context.Context, toID string) ([]Share, error)          // надад хуваалцсан (шинэ нь эхэндээ)
+	SharesTo(ctx context.Context, toID string) ([]Share, error)           // надад хуваалцсан (шинэ нь эхэндээ)
 	SharesOfCourse(ctx context.Context, courseID string) ([]Share, error) // сургалтын (эзэмшигчид)
 	DeleteShare(ctx context.Context, id string) error
 	// SubmissionFor — суралцагчийн тухайн даалгаврын хариу (байхгүй бол ErrNotFound).

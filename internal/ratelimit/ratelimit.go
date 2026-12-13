@@ -57,6 +57,44 @@ func (l *Limiter) Allow(key string) bool {
 	return true
 }
 
+// Reserve — зардалтай хязгаар (ж: өөрчилсөн нүдний тоо): key-д дор хаяж 1 токен байвал n-ийг хасна (сөрөг болж болно —
+// өр нь rate-ээр нөхөгдөнө; нэг хүсэлтийн илүүдэл n-ээс хэтрэхгүй) ба true. Токенгүй бол юу ч хасахгүй, false ба 1 токен
+// хуримтлагдах хүртэлх хугацаа. Хэрэглээгүй хэсгийг Refund-аар буцаана. rate<=0 бол үргэлж true.
+func (l *Limiter) Reserve(key string, n float64) (bool, time.Duration) {
+	if l == nil || l.rate <= 0 {
+		return true, 0
+	}
+	s := &l.shards[maphash.String(l.seed, key)%shards]
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.m[key]
+	if !ok {
+		b = &bucket{tokens: l.burst, last: now}
+		s.m[key] = b
+	}
+	b.tokens = min(l.burst, b.tokens+now.Sub(b.last).Seconds()*l.rate)
+	b.last = now
+	if b.tokens < 1 {
+		return false, time.Duration((1 - b.tokens) / l.rate * float64(time.Second))
+	}
+	b.tokens -= n
+	return true, 0
+}
+
+// Refund — Reserve-ээр хассан боловч хэрэглээгүй n токеныг буцаана (burst-аас хэтрэхгүй).
+func (l *Limiter) Refund(key string, n float64) {
+	if l == nil || l.rate <= 0 || n <= 0 {
+		return
+	}
+	s := &l.shards[maphash.String(l.seed, key)%shards]
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b, ok := s.m[key]; ok {
+		b.tokens = min(l.burst, b.tokens+n)
+	}
+}
+
 // idle — bucket-ийг устгаж болох идэвхгүй хугацаа: дор хаяж 3 минут, мөн дахин дүүрэх хугацаанаас (burst/rate)
 // багагүй — урт цонхтой хязгаар (ж: цагт 30) устгагдаад шинээр бүтэн burst авахгүй.
 func (l *Limiter) idle() time.Duration {
@@ -81,7 +119,8 @@ func (l *Limiter) Janitor(ctx context.Context) {
 				s := &l.shards[i]
 				s.mu.Lock()
 				for k, b := range s.m {
-					if now.Sub(b.last) > idle {
+					// Өртэй (Reserve) bucket бүтэн дүүрэх хүртэл хадгалагдана — устгавал шинээр бүтэн burst авна.
+					if el := now.Sub(b.last); el > idle && (l.rate <= 0 || b.tokens+el.Seconds()*l.rate >= l.burst) {
 						delete(s.m, k)
 					}
 				}

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -15,8 +16,8 @@ type learnMem struct {
 	attempts map[string]*ExamAttempt
 	sessions map[string]*StudySession
 	events   []ActivityEvent
-	rankPts  map[[2]string]int // (user, course) → оноо
-	rankLvl  map[string]int    // user → олгосон түвшин
+	rankPts  map[[2]string]int    // (user, course) → оноо
+	rankLvl  map[string]int       // user → олгосон түвшин
 	boxes    map[string][]BoxOpen // user → бэлгийн хайрцаг нээлт
 	subs     map[string]*Submission
 }
@@ -96,17 +97,21 @@ func upsertPeer(ps []PeerReview, rv PeerReview) []PeerReview {
 	return append(out, rv)
 }
 
-func (m *Memory) GradeSubmission(_ context.Context, lessonID, userID string, score int, feedback string, rubric map[string]int) error {
+func (m *Memory) GradeSubmission(_ context.Context, lessonID, userID string, score int, feedback *string, rubric map[string]int) (*Submission, error) {
 	l := &m.learn
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	s, ok := l.subs[userID+":"+lessonID]
 	if !ok {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
+	prev := cloneSub(s)
 	now := time.Now()
-	s.Score, s.Feedback, s.GradedAt, s.Rubric = &score, feedback, &now, maps.Clone(rubric)
-	return nil
+	s.Score, s.GradedAt, s.Rubric = &score, &now, maps.Clone(rubric)
+	if feedback != nil {
+		s.Feedback = *feedback
+	}
+	return &prev, nil
 }
 
 func (m *Memory) RankCourseIDs(_ context.Context, userID string) ([]string, error) {
@@ -242,6 +247,49 @@ func (m *Memory) ExamAttempts(_ context.Context, f ActivityFilter) ([]ExamAttemp
 		}
 	}
 	slices.SortFunc(out, func(a, b ExamAttempt) int { return b.StartedAt.Compare(a.StartedAt) })
+	return out, nil
+}
+
+// ExamSummaries — ClickHouse-ийн GROUP BY-тай ижил: active биш оролдлогууд (суралцагч, шалгалт)-аар.
+func (m *Memory) ExamSummaries(_ context.Context, courseID string) ([]ExamSummary, error) {
+	l := &m.learn
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	acc := map[[2]string]*ExamSummary{}
+	out := []ExamSummary{}
+	for _, a := range l.attempts {
+		if a.CourseID != courseID || a.Status == AttemptActive {
+			continue
+		}
+		k := [2]string{a.UserID, a.LessonID}
+		s := acc[k]
+		if s == nil {
+			s = &ExamSummary{UserID: a.UserID, LessonID: a.LessonID, Best: a.Pct, LastStart: a.StartedAt}
+			acc[k] = s
+		}
+		s.Best = max(s.Best, a.Pct)
+		s.Passed = s.Passed || a.Passed
+		s.Tries++
+		if a.Status == AttemptTerminated {
+			s.Terminated++
+		}
+		if a.StartedAt.After(s.LastStart) {
+			s.LastStart = a.StartedAt
+		}
+		if a.FinishedAt != nil && (s.LastFinish == nil || a.FinishedAt.After(*s.LastFinish)) {
+			t := *a.FinishedAt
+			s.LastFinish = &t
+		}
+	}
+	for _, s := range acc {
+		out = append(out, *s)
+	}
+	slices.SortFunc(out, func(a, b ExamSummary) int {
+		if c := strings.Compare(a.UserID, b.UserID); c != 0 {
+			return c
+		}
+		return strings.Compare(a.LessonID, b.LessonID)
+	})
 	return out, nil
 }
 

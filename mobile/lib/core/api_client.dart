@@ -90,19 +90,25 @@ class ApiClient {
   void Function()? onUnauthorized;
   final Duration timeout;
 
-  Uri uri(String path, [Map<String, String?>? query]) {
-    final q = <String, String>{};
+  /// [query]-ийн утга: String эсвэл давтагдах параметрт `Iterable<String>` (ж: `f=fail&f=ungraded`). Хоосныг алгасна.
+  Uri uri(String path, [Map<String, Object?>? query]) {
+    final q = <String, dynamic>{};
     query?.forEach((k, v) {
-      if (v != null && v.isNotEmpty) q[k] = v;
+      if (v is String) {
+        if (v.isNotEmpty) q[k] = v;
+      } else if (v is Iterable) {
+        final list = [for (final x in v) if (x is String && x.isNotEmpty) x];
+        if (list.isNotEmpty) q[k] = list;
+      }
     });
     final u = config.baseUri.replace(path: path);
     return q.isEmpty ? u : u.replace(queryParameters: q);
   }
 
-  Future<dynamic> get(String path, {Map<String, String?>? query}) async =>
+  Future<dynamic> get(String path, {Map<String, Object?>? query}) async =>
       (await send('GET', path, query: query)).data;
 
-  Future<dynamic> post(String path, {Object? body, Map<String, String?>? query}) async =>
+  Future<dynamic> post(String path, {Object? body, Map<String, Object?>? query}) async =>
       (await send('POST', path, body: body, query: query)).data;
 
   Future<dynamic> put(String path, {Object? body}) async => (await send('PUT', path, body: body)).data;
@@ -113,7 +119,7 @@ class ApiClient {
   Future<ApiResponse> send(
     String method,
     String path, {
-    Map<String, String?>? query,
+    Map<String, Object?>? query,
     Object? body,
     bool auth = true,
   }) async {

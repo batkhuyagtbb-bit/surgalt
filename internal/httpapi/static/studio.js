@@ -2020,7 +2020,8 @@ async function courseEditor(id) {
 
   // Бүлгүүд (модуль). Хоосон (хичээлгүй) бүлэг зөвхөн клиент дээр байна: хичээл чирж оруулмагц хадгалагдана.
   let pending = []; // [{name, at}] — хоосон бүлэг ба хөтөлбөр дээрх байр
-  let view = (() => { try { const v = localStorage.getItem("sg_course_view"); return v === "journal" || v === "notes" || v === "people" ? v : "outline"; } catch { return "outline"; } })();
+  // Гүн холбоос: #course=ID&view=journal (мобайлын «Вэбээр засах») — localStorage-ээс түрүүлж уншина.
+  let view = (() => { try { const hv = new URLSearchParams(location.hash.slice(1)).get("view"), v = hv === "journal" || hv === "notes" || hv === "people" || hv === "outline" ? hv : localStorage.getItem("sg_course_view"); return v === "journal" || v === "notes" || v === "people" ? v : "outline"; } catch { return "outline"; } })();
   const groupsModel = () => {
     const out = [];
     for (const l of [...lessons].sort((a, b) => a.position - b.position)) {
@@ -2362,13 +2363,28 @@ async function courseEditor(id) {
      Багшид (journal_meta.go): нэр дээр хоёр товшиж (F2/Enter) зөвхөн журналд харагдах нэр өгнө; «Бүлэг» нүдэнд бичээд
      Enter — хадгалж, дараагийн мөр рүү шилжинэ (Excel шиг хурдан); бүлгээр шүүх, бүлгийн нэр солих/тараах; архивлах,
      сэргээх; архивласан суралцагчийн суралцахуйн өгөгдлийг (зөвхөн эзэмшигч) бүрмөсөн устгах. Хүрэлтээр — суралцагчийн цонхноос. */
-  let jr = null, jrSort = "active";
-  try { if (localStorage.getItem("sg_jr_sort") === "name") jrSort = "name"; } catch {}
-  const dur2 = (s) => !s ? "0" : s < 60 ? s + " сек" : s < 3600 ? Math.round(s / 60) + " мин" : Math.floor(s / 3600) + " ц " + Math.round((s % 3600) / 60) + " мин";
+  let jr = null;
+  /* Ухаалаг журнал (journal_grades.go, journal_view.go): дүнгийн тохиргоо (jrConf — «Нэгдсэн хувь», гар баганууд, жин),
+     гар дүн/тэмдэг (jrMarks: uid → багана → {v, m, ver}), эрэмбэ/шүүлт/хөлийн статистик (jrSF — сургалт бүрт localStorage-д).
+     Нийт дүнг зөвхөн сервер тооцно (students[i].grade); энд зөвхөн харуулна. G — journal-grid.js (журнал нээхэд ачаална). */
+  let G = window.SGGrid || null, jrGrid = null;
+  let jrConf = { cfg: null, ver: 0, has: false }, jrConfSeq = 0;
+  const jrMarks = {}, jrPend = new Map(), jrConfl = {}; // jrPend: "uid|багана" → хүлээгдэж буй засвар; jrConfl: зөрчилтэй нүд → өөрчилсөн багшийн нэр
+  const jrSavedSeq = new Map(); // "uid|багана" → хадгалсан хариуг хэрэглэх үеийн jrSeq: түүнээс өмнө эхэлсэн GET хуучин утгаар дарахгүй (jrTake)
+  const JR_SF_KEY = "sg_jr_view:" + c.id;
+  let jrSF = { sort: "", f: [], stat: "done" };
+  try {
+    const o = JSON.parse(localStorage.getItem(JR_SF_KEY) || "null");
+    if (o && typeof o === "object") jrSF = { sort: typeof o.sort === "string" ? o.sort : "", f: Array.isArray(o.f) ? o.f.filter((x) => typeof x === "string").slice(0, 20) : [], stat: typeof o.stat === "string" ? o.stat : "done" };
+    else if (localStorage.getItem("sg_jr_sort") === "name") jrSF.sort = "name:asc"; // хуучин «А–Я» сонголт
+  } catch {}
+  const jrSFSave = () => { try { localStorage.setItem(JR_SF_KEY, JSON.stringify(jrSF)); } catch {} };
+  const jrPass = () => jrConf.cfg?.pass ?? 60; // тэнцэх босго (хувь)
+  const dur2 =(s) => !s ? "0" : s < 60 ? s + " сек" : s < 3600 ? Math.round(s / 60) + " мин" : Math.floor(s / 3600) + " ц " + Math.round((s % 3600) / 60) + " мин";
   const jrCell = (l, x) => { // нүдний текст, ангилал
     if (!x) return ["", ""];
     if (l.kind === "exam" && x.exam) return [x.exam.best >= 0 ? x.exam.best + "%" : "—", x.exam.passed ? "ok" : "bad"];
-    if (l.kind === "assignment" && x.asg) return [x.asg.score != null ? String(x.asg.score) : "✓", x.asg.score != null ? (x.asg.score >= x.asg.max * 0.6 ? "ok" : "bad") : "wait"];
+    if (l.kind === "assignment" && x.asg) return [x.asg.score != null ? String(x.asg.score) : "✓", x.asg.score != null ? (x.asg.score >= ((+l.max || x.asg.max || 100) * jrPass()) / 100 ? "ok" : "bad") : "wait"];
     if (x.disq) return ["⛔", "disq"];
     if (x.viewed) return [String(x.pts), x.done ? "ok" : "part"];
     return ["", ""];
@@ -2400,20 +2416,176 @@ async function courseEditor(id) {
     if (p.archived) u.set("archived", "1");
     if (p.none) u.set("nogroup", "1"); else if (p.group) u.set("group", p.group); else if (p.parent) u.set("parent", p.parent);
     if (p.q) u.set("q", p.q);
+    if (p.sf) { if (jrSF.sort) u.set("sort", jrSF.sort); for (const f of jrSF.f) u.append("f", f); } // сервер талын эрэмбэ, шүүлт (300 мөрийн хязгаараас өмнө)
     const s = u.toString(); return `/api/me/courses/${c.id}/journal${s ? "?" + s : ""}`;
   };
-  const jrGet = async (p = {}) => { const k = ++jrSeq, d = await api(jrURL(p)); jrSetCnt(d, k); return d; };
+  const jrGet = async (p = {}) => { const k = ++jrSeq, d = await api(jrURL(p)); jrSetCnt(d, k); jrTake(d, k); return d; };
+  // Хариунаас дүнгийн тохиргоо, гар дүнг авна (хуучин сервер config, marks өгөхгүй бол дүнгийн хэрэгслүүд нуугдана).
+  // Орон нутгийн утгыг дарахгүй: хадгалагдаж дуусаагүй (jrPend) нүд, энэ GET эхэлснээс хойш хадгалсан хариу ирсэн нүд
+  // (jrSavedSeq ≥ k — хуучин хариу шинийг дарахгүй), орон нутгийн ver нь серверийнхээс их нүд.
+  const jrTake = (d, k) => {
+    if (!d) return;
+    if ("config_ver" in d && k >= jrConfSeq) { jrConfSeq = k; jrConf = { cfg: d.config || null, ver: +d.config_ver || 0, has: true }; }
+    const M = d.marks || {};
+    for (const s of d.students || []) {
+      const uid = s.user_id, row = {}, old = jrMarks[uid] || {};
+      const mine = (col) => { const key = uid + "|" + col; return jrPend.has(key) || (jrSavedSeq.get(key) ?? -1) >= k; };
+      for (const col in M[uid] || {}) { const x = M[uid][col]; row[col] = { v: x.v ?? null, m: x.m || "", ver: +x.ver || 0 }; }
+      for (const col in old) if (mine(col) || (row[col] && old[col].ver > row[col].ver)) row[col] = old[col];
+      jrMarks[uid] = row;
+      for (const key in jrConfl) if (key.startsWith(uid + "|") && !mine(key.slice(uid.length + 1))) delete jrConfl[key];
+    }
+  };
+  const jrMk = (uid, mid) => jrMarks[uid]?.[mid] || null;
+  const jrOn = () => !!jrConf.cfg?.on;
+  const jrHasLetter = () => jrOn() && ["mn", "af", "pass", "custom"].includes(jrConf.cfg.scale?.preset);
+  const jrManCols = () => (jrConf.cfg?.cols || []).filter((x) => !x.deleted);
+  const jrNum = (n, d = 2) => (G ? G.fmtNum(n, d) : String(n ?? ""));
+  const jrPos = (l) => String(l.position).padStart(2, "0");
+  // Баганууд дэлгэцийн дарааллаар: нэр, бүлэг, хичээлүүд (гар багана «after» хичээлийнхээ ард, эс бөгөөс төгсгөлд), дууссан, идэвх,
+  // эрэмбэ, дүн асаалттай бол «Нийт %», «Үнэлгээ» (үсэгтэй хуваарьт), «Нэгдсэн /X» (баруун талд наалдана).
+  // key — эрэмбэ/шүүлтийн түлхүүр (сервертэй ижил: l:<хичээл>, c:<багана>), mid — гар дүнгийн col_id.
+  let jrColsMemo = null;
+  const jrCols = () => {
+    if (jrColsMemo && jrColsMemo.jr === jr && jrColsMemo.cfg === jrConf.cfg) return jrColsMemo.cols;
+    const L = jr?.lessons || [], man = jrManCols(), ids = new Set(L.map((l) => l.id)), out = [{ key: "name", t: "name" }, { key: "group", t: "group" }];
+    const mc = (x, sec) => ({ key: "c:" + x.id, t: "man", col: x, mid: x.id, sec });
+    for (const l of L) { out.push({ key: "l:" + l.id, t: "les", l, mid: "l:" + l.id, sec: l.section || "" }); for (const x of man) if (x.after === l.id) out.push(mc(x, l.section || "")); }
+    for (const x of man) if (!x.after || !ids.has(x.after)) out.push(mc(x, ""));
+    out.push({ key: "done", t: "sum" }, { key: "avg", t: "sum" }, { key: "rank", t: "sum" });
+    if (jrOn()) { out.push({ key: "final", t: "fin" }); if (jrHasLetter()) out.push({ key: "letter", t: "fin" }); out.push({ key: "val", t: "fin" }); }
+    jrColsMemo = { jr, cfg: jrConf.cfg, cols: out };
+    return out;
+  };
+  const jrColBy = (key) => jrCols().find((x) => x.key === key) || null;
+  const jrSortKey = (col) => (col.key === "letter" || col.key === "val" ? "final" : col.key); // үнэлгээ, нэгдсэн — нийт хувийн дарааллаар
+  const jrOutOfTxt = () => jrNum(jrConf.cfg?.out_of ?? 100, 1);
+  const jrColLabel = (col) => !col ? "?" : col.t === "les" ? jrPos(col.l) : col.t === "man" ? col.col.short || col.col.title
+    : { name: "Суралцагч", group: "Бүлэг", done: "Дууссан", avg: jrOn() ? "Идэвх" : "Дундаж", rank: "Эрэмбэ", final: "Нийт %", letter: "Үнэлгээ", val: "Нэгдсэн /" + jrOutOfTxt() }[col.key];
+  const jrColTitle = (col) => col.t === "les" ? `${jrPos(col.l)} · ${col.l.title}${col.l.hidden ? " (хаалттай)" : ""}` : col.t === "man" ? `${col.col.title} — гар дүн${col.col.kind === "pass" ? " (тэнцсэн/тэнцээгүй)" : `, дээд оноо ${jrNum(col.col.max)}`}${col.col.date ? " · " + col.col.date : ""}`
+    : { name: "Суралцагч", group: "Бүлэг", done: "Дууссан хичээл", avg: "Идэвхийн дундаж оноо (хичээл бүрийн эрэмбийн оноо)", rank: "Эрэмбэ", final: "Нийт хувь (0–100)", letter: "Үнэлгээ", val: `Нэгдсэн хувь: нийт хувийг ${jrOutOfTxt()} хуваарьт шилжүүлсэн дүн` }[col.key];
+  // Нүдний тоон утга (эрэмбэ, шүүлт, статистик, хуулахад) — сервертэй ижил: Т (AB) = 0, Ч (EX) = хоосон.
+  const jrVal = (col, s) => {
+    switch (col.key) { case "done": return s.done ?? 0; case "avg": return s.avg ?? 0; case "rank": return +s.rank?.points || 0; case "final": case "letter": return s.grade?.pct ?? null; case "val": return s.grade?.val ?? null; }
+    if (col.t !== "les" && col.t !== "man") return null;
+    const mk = jrMk(s.user_id, col.mid);
+    if (mk?.m === "AB") return 0;
+    if (mk?.m === "EX") return null;
+    if (col.t === "man") return mk?.v ?? null;
+    const x = jrCellsOf(s.user_id)[col.l.id]; if (!x) return null;
+    if (col.l.kind === "exam") return x.exam && x.exam.best >= 0 ? x.exam.best : null;
+    if (col.l.kind === "assignment") return x.asg?.score ?? null;
+    return x.viewed ? x.pts : null;
+  };
+  // Утгыг хувь болгоно («тэнцсэн» тоолоход); тэнцэх ойлголтгүй багана бол null.
+  const jrPctOf = (col, v) => col.key === "avg" ? v : col.t === "les" ? (col.l.kind === "assignment" ? (v / (col.l.max > 0 ? col.l.max : 100)) * 100 : v) : col.t === "man" ? (col.col.kind === "pass" ? v * 100 : (v / col.col.max) * 100) : null;
+  // Хуулах, CSV-д гарах түүхий утга: тоо — тоогоор (78, «78%» биш), тэмдэг — Ч/Т, бусад — текст.
+  const jrRaw = (col, s) => {
+    if (col.key === "name") return s.name || "";
+    if (col.key === "group") return s.group || "";
+    if (col.key === "letter") return s.grade?.letter || "";
+    if (col.key === "rank") return s.rank?.name || "";
+    if (col.t === "les" || col.t === "man") {
+      const mk = jrMk(s.user_id, col.mid);
+      if (mk?.m === "EX") return "Ч";
+      if (mk?.m === "AB") return "Т";
+      if (col.t === "les") { const x = jrCellsOf(s.user_id)[col.l.id]; if (x?.asg && x.asg.score == null) return "✓"; if (x?.disq && !x.exam && !x.asg) return "⛔"; }
+    }
+    return jrVal(col, s) ?? "";
+  };
+  const jrBand = (g) => { const ch = (g.letter || "")[0]; return "ABCDF".includes(ch) && ch ? "jr-g" + ch : g.pass ? "jr-gA" : "jr-gF"; };
+  const jrFlags = (g) => (g?.flags || []).map((f) => { const [k, n] = f.split(":"); return k === "ungraded" ? `дүгнээгүй даалгавар ${+n}` : k === "missing" ? `оруулаагүй (0 гэж тооцсон эсвэл хугацаа өнгөрсөн) ${+n}` : ""; }).filter(Boolean).join(" · ");
+  // Нүдний харагдац: [текст, класс, тайлбар]. Тэмдэг (Ч/Т) ямар ч утгыг дарж харагдана.
+  const jrCellView = (col, s) => {
+    const uid = s.user_id;
+    if (col.t === "les" || col.t === "man") {
+      const mk = jrMk(uid, col.mid), cf = jrConfl[uid + "|" + col.mid], st = (jrPend.has(uid + "|" + col.mid) ? " jr-saving" : "") + (cf != null ? " jr-conf" : ""), ct = cf != null ? `Өөр багш өөрчилсөн: ${cf || "өөр багш"}` : "";
+      if (mk?.m === "EX") return ["Ч", "jr-x" + st, ct || "Чөлөөтэй — нийт дүнд тооцохгүй"];
+      if (mk?.m === "AB") return ["Т", "jr-x jr-xb" + st, ct || "Тасалсан — 0 гэж тооцно"];
+      if (col.t === "les") { const [t, k] = jrCell(col.l, jrCellsOf(uid)[col.l.id]); return [t, k + st, ct]; }
+      if (mk?.v == null) return ["", st.trim(), ct];
+      if (col.col.kind === "pass") return mk.v > 0 ? ["✓", "ok" + st, ct || "Тэнцсэн"] : ["✗", "bad" + st, ct || "Тэнцээгүй"];
+      return [jrNum(mk.v), ((mk.v / col.col.max) * 100 >= jrPass() ? "ok" : "bad") + st, ct || `${jrNum(mk.v)} / ${jrNum(col.col.max)}`];
+    }
+    const g = s.grade;
+    switch (col.key) {
+      case "done": return [`${s.done ?? 0}/${(jr?.lessons || []).filter((l) => !l.hidden).length}`, "", ""];
+      case "avg": return [s.avg ? String(s.avg) : "—", "", ""];
+      case "rank": return [`${s.rank?.insignia || ""} ${s.rank?.name || ""}`.trim(), "", `${+s.rank?.points || 0} оноо`];
+      case "final": return g?.pct != null ? [jrNum(g.pct), g.pass ? "ok" : "bad", [g.pass ? "Тэнцсэн" : `Тэнцээгүй (босго ${jrNum(jrPass())}%)`, jrFlags(g)].filter(Boolean).join(" · ")] : ["—", "", "Тооцох дүн алга"];
+      case "letter": return g?.letter ? [g.letter, jrBand(g), g.gpa != null ? `Голч ${jrNum(g.gpa)}` : ""] : ["—", "", ""];
+      case "val": return g?.val != null ? [jrNum(g.val), g.pass ? "ok" : "bad", `Дундаж ${jrNum(g.pct)}% × ${jrNum(g.out_of, 1)}% = ${jrNum(g.val)}`] : ["—", "", "Тооцох дүн алга"];
+    }
+    return ["", "", ""];
+  };
+  const JR_BASE = { les: "jr-c", man: "jr-c jr-man", sum: "jr-sum", fin: "jr-sum jr-tot" };
+  const jrTdClass = (col, k) => (col.key === "rank" ? "jr-rank" : col.key === "val" ? "jr-sum jr-tot jr-fin" : JR_BASE[col.t]) + (k ? " " + k : "");
+  const jrTdHTML = (col, s) => { const [t, k, tip] = jrCellView(col, s); return `<td class="${jrTdClass(col, k)}" data-c="${esc(col.key)}"${col.t === "les" ? ` data-lid="${esc(col.l.id)}"` : ""} tabindex="-1"${tip ? ` title="${esc(tip)}"` : ""}>${esc(t)}</td>`; };
+  // Эрэмбэ/шүүлт: "fail" | "ungraded" | "missing" | "empty:<key>" | "lt:<key>:<n>" | "gte:<key>:<n>" (сервертэй ижил бичлэг).
+  const jrCondParse = (f) => {
+    if (f === "fail" || f === "ungraded" || f === "missing") return { op: f };
+    const i = f.indexOf(":"), op = f.slice(0, i), rest = f.slice(i + 1);
+    if (op === "empty") return { op, key: rest };
+    const j = rest.lastIndexOf(":");
+    return (op === "lt" || op === "gte") && j > 0 ? { op, key: rest.slice(0, j), n: +rest.slice(j + 1) } : null;
+  };
+  const jrCondLabel = (f) => {
+    const x = jrCondParse(f); if (!x) return f;
+    if (x.op === "fail") return "Тэнцээгүй"; if (x.op === "ungraded") return "Дүгнээгүй"; if (x.op === "missing") return "Оруулаагүй дүнтэй";
+    const lb = jrColLabel(jrColBy(x.key));
+    return x.op === "empty" ? `${lb}: хоосон` : x.op === "gte" && x.n === 0 ? `${lb}: оруулсан` : `${lb} ${x.op === "lt" ? "<" : "≥"} ${jrNum(x.n)}`;
+  };
+  const jrCondOk = (x, s) => {
+    const g = s.grade;
+    if (x.op === "fail") return !jrOn() || (g?.pct != null && !g.pass);
+    if (x.op === "missing") return !jrOn() || (g?.flags || []).some((f) => f.startsWith("missing:"));
+    if (x.op === "ungraded") return Object.values(jrCellsOf(s.user_id)).some((cl) => cl.asg && cl.asg.score == null);
+    const col = jrColBy(x.key); if (!col) return true;
+    if (col.key === "group") return x.op !== "empty" || !s.group;
+    if (col.key === "name") return true;
+    const v = jrVal(col, s);
+    return x.op === "empty" ? v == null : v != null && (x.op === "lt" ? v < x.n : v >= x.n);
+  };
+  // Одоогийн баганад байхгүй түлхүүртэй (устгасан багана, дүн унтарсан) эрэмбэ, шүүлтийг хаяна.
+  const jrSFPrune = () => {
+    const ok = (key) => key === "final" ? jrOn() : !!jrColBy(key);
+    const sk = jrSF.sort.replace(/:(asc|desc)$/, "");
+    let ch = false;
+    if (jrSF.sort && !ok(sk)) { jrSF.sort = ""; ch = true; }
+    const f = jrSF.f.filter((x) => { const y = jrCondParse(x); return y && (!y.key || ok(y.key)) && (jrOn() || (y.op !== "fail" && y.op !== "missing")); });
+    if (f.length !== jrSF.f.length) { jrSF.f = f; ch = true; }
+    if (ch) jrSFSave();
+  };
+  const jrSorted = (S) => {
+    const m = /^(.*):(asc|desc)$/.exec(jrSF.sort), key = m ? m[1] : jrSF.sort, dir = m && m[2] === "desc" ? -1 : 1;
+    const col = key === "final" ? { key: "final" } : jrColBy(key); if (!col) return S;
+    const val = col.key === "name" ? (s) => s.name || "" : col.key === "group" ? (s) => s.group || null : (s) => jrVal(col, s);
+    const text = col.key === "name" || col.key === "group";
+    return S.map((s, i) => [val(s), i, s]).sort((a, b) => {
+      if ((a[0] == null) !== (b[0] == null)) return a[0] == null ? 1 : -1; // хоосон нь үргэлж төгсгөлд
+      const d = a[0] == null ? 0 : text ? a[0].localeCompare(b[0], "mn") : a[0] - b[0];
+      return d * dir || a[1] - b[1];
+    }).map((x) => x[2]);
+  };
+  const jrSFActive = () => !!jrSF.sort || jrSF.f.length > 0;
   // Одоогийн харагдацын өгөгдөл: бүгдийг ачаалсан бол шүүлтийг энд (drawJournal) хийнэ; хязгаарлагдсан бол серверээс.
   const jrViewData = async (q = "") => {
     q = q.trim();
-    if (jrView.archived) { jrArc ||= await jrGet({ archived: true }); return capped() && q ? jrGet({ archived: true, q }) : jrArc; }
-    return capped() && (jrView.group || jrView.none || jrView.parent || q) ? jrGet({ group: jrView.group, none: jrView.none, parent: jrView.parent, q }) : jrAll;
+    if (jrView.archived) { jrArc ||= await jrGet({ archived: true }); return capped() && (q || jrSFActive()) ? jrGet({ archived: true, q, sf: true }) : jrArc; }
+    return capped() && (jrView.group || jrView.none || jrView.parent || q || jrSFActive()) ? jrGet({ group: jrView.group, none: jrView.none, parent: jrView.parent, q, sf: true }) : jrAll;
   };
   const loadJournal = async () => {
     if (!$("#journal")) return;
     const q = jrQ(), t = ++jrTok, had = !!$("#journal .jr-head");
     clearTimeout(jrClickT); jrEd = null; jrDirty = false;
     try {
+      if (!G) { // хүснэгтийн сан (journal-grid.js) — app.js-тэй ижил хувилбарын дугаараар
+        const v = document.querySelector('script[src*="/static/app.js"]')?.src.split("v=")[1] || "";
+        await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "/static/journal-grid.js?v=" + v; sc.async = true; sc.onload = res; sc.onerror = () => { sc.remove(); rej(new Error("Журналын хүснэгт ачаалагдсангүй — интернэт холболтоо шалгаад хуудсаа сэргээнэ үү")); }; document.head.append(sc); });
+        G = window.SGGrid;
+        if (!G) throw new Error("Журналын хүснэгт ачаалагдсангүй — хуудсаа сэргээнэ үү");
+      }
+      if (t !== jrTok) return;
       const all = await jrGet(); if (t !== jrTok) return;
       jrAll = all; jrArc = null;
       // Алга болсон бүлэг, хоосорсон архив дээр байсан бол «Бүгд» рүү буцна.
@@ -2434,9 +2606,7 @@ async function courseEditor(id) {
   // Хоёр дахь мөр: @нэр, журналд өөр нэр өгсөн бол бүртгэлийн нэр, архивласан огноо.
   const jrSub = (s) => [s.enrolled ? (s.username ? "@" + s.username : "") : "элсээгүй · үнэгүй хичээл", s.alias && s.account_name && s.alias !== s.account_name ? s.account_name : "", s.archived && s.archived_at ? "архивласан " + fmtDay(s.archived_at) : ""].filter(Boolean).join(" · ");
   const jrNameHTML = (s) => `<span class="jr-who">${s.recent ? `<i class="jr-live" title="Сүүлийн 7 хоногт хичээллэсэн"></i>` : ""}${esc(s.name)}</span><small>${esc(jrSub(s))}</small>`;
-  const jrRowHTML = (s, L, C, nVis) => `<tr data-uid="${esc(s.user_id)}"><th class="jr-name" data-jr-student draggable="true" tabindex="0" title="Нэрийг засах бол хоёр товшино уу · өөр бүлэгт оруулах бол бүлгийн мөр, товч руу чирнэ">${jrNameHTML(s)}</th><td class="jr-g" data-jr-group tabindex="0" title="Бүлгийн нэрээ бичээд Enter дарна уу — дараагийн суралцагч руу шилжинэ">${esc(s.group || "")}</td>
-      ${L.map((l) => { const [t, k] = jrCell(l, C[s.user_id]?.[l.id]); return `<td class="jr-c ${k}" data-lid="${esc(l.id)}">${t}</td>`; }).join("")}
-      <td class="jr-sum">${s.done ?? 0}/${nVis}</td><td class="jr-sum">${s.avg || "—"}</td><td class="jr-rank" title="${+s.rank?.points || 0} оноо">${esc(s.rank?.insignia || "")} ${esc(s.rank?.name || "")}</td></tr>`;
+  const jrRowHTML = (s, cols) => `<tr data-uid="${esc(s.user_id)}"><th class="jr-name" data-c="name" data-jr-student draggable="true" tabindex="-1" title="Нэрийг засах бол хоёр товшино уу · өөр бүлэгт оруулах бол бүлгийн мөр, товч руу чирнэ">${jrNameHTML(s)}</th><td class="jr-g" data-c="group" data-jr-group tabindex="-1" title="Бүлгийн нэрээ бичээд Enter дарна уу — дараагийн суралцагч руу шилжинэ">${esc(s.group || "")}</td>${cols.slice(2).map((col) => jrTdHTML(col, s)).join("")}</tr>`;
   const jrGrpHTML = (name, n, span) => `<tr class="jr-grp" data-jr-drop="${esc(name)}"${name ? ` draggable="true" data-jr-dragg="${esc(name)}"` : ""}><th class="jr-name" scope="rowgroup" title="${name ? "Суралцагчийг энд чирж оруулна · бүлгийг дээд бүлгийн товч руу чирнэ" : "Суралцагчийг энд чирвэл бүлгээс гарна"}">${name ? esc(jrSplit(name)[1]) : "Бүлэггүй"}<small>${n}</small></th><td colspan="${span}"></td></tr>`;
   const jrParHTML = (name, n, span) => `<tr class="jr-grp jr-par" data-jr-pdrop="${esc(name)}"><th class="jr-name" scope="rowgroup" title="Бүлгийг энд чирж оруулна">${esc(name)}<small>${n}</small></th><td colspan="${span}"></td></tr>`;
   // Шүүлтүүр: Бүгд, бүлэг бүр (идэвхтэйд нь нэр солих, тараах), Бүлэггүй (бүлэг байвал), Архив (архивласан байвал).
@@ -2458,24 +2628,79 @@ async function courseEditor(id) {
     if (a.closest(".jr-search")) return ".jr-search input";
     const tr = a.closest("tr[data-uid]");
     if (tr && a.matches("th.jr-name, td.jr-g")) return `tr[data-uid="${CSS.escape(tr.dataset.uid)}"] > ${a.matches("td") ? "td.jr-g" : "th.jr-name"}`;
-    const k = ["data-jr-g", "data-jr-chip", "data-jr-sort", "data-jr-csv", "data-jr-grename", "data-jr-gdel"].find((x) => a.hasAttribute(x));
+    if (a.matches("[data-jr-outof]")) return "[data-jr-outof]";
+    if (a.matches("[data-jr-stat]")) return "[data-jr-stat]";
+    const k = ["data-jr-g", "data-jr-chip", "data-jr-sort", "data-jr-csv", "data-jr-grename", "data-jr-gdel", "data-jr-addcol", "data-jr-grading"].find((x) => a.hasAttribute(x));
     return k ? `[${k}="${CSS.escape(a.getAttribute(k))}"]` : null;
   };
   const jrEmpty = (ql) => ql ? "Хайлтад тохирох суралцагч алга." : jrView.archived ? "Архив хоосон байна." : jrView.none ? "Бүх суралцагч бүлэгт орсон байна ✓" : jrView.group ? "Энэ бүлэгт суралцагч алга." : "Одоогоор суралцагч алга.";
+  // Хөлийн статистик: «Дууссан» (тоо), дундаж, медиан, бага–их, тэнцсэн %, оруулсан. Хуудас хязгаарлагдсан үед серверийн
+  // stats (шүүсэн бүх мөрөөр), эс бөгөөс харуулж буй мөрөөр.
+  const JR_STATS = [["done", "Дууссан"], ["avg", "Дундаж"], ["med", "Медиан"], ["range", "Бага–Их"], ["pass", "Тэнцсэн %"], ["n", "Оруулсан"]];
+  const jrFootHTML = (S = jrShown) => {
+    const cols = jrCols(), C = jr.cells || {}, mode = JR_STATS.some((x) => x[0] === jrSF.stat) ? jrSF.stat : "done", srv = jr.stats || null, total = srv ? jr.students_total : S.length;
+    const cell = (col) => {
+      if (mode === "done") {
+        if (!S.length) return "";
+        if (col.t === "les") { const l = col.l, n = S.filter((s) => { const x = C[s.user_id]?.[l.id]; return l.kind === "exam" ? x?.exam?.passed : l.kind === "assignment" ? x?.asg : x?.done; }).length; return n + "/" + S.length; }
+        if (col.t === "man") return S.filter((s) => jrVal(col, s) != null).length + "/" + S.length;
+        return "";
+      }
+      if (col.key === "letter" && mode !== "pass") return "";
+      let st, pass = null;
+      const k = col.key === "val" ? (jrConf.cfg?.out_of ?? 100) / 100 : 1; // серверийн final (хувь) → «Нэгдсэн» хуваарь
+      if (srv) { const x = srv[jrSortKey(col)]; if (!x) return ""; const m = (v) => (v == null ? null : v * k); st = { n: x.n, avg: m(x.avg), med: m(x.med), min: m(x.min), max: m(x.max) }; pass = x.pass ?? null; }
+      else {
+        st = G.stats(S.map((s) => jrVal(col, s)));
+        if (col.t === "fin") pass = S.filter((s) => s.grade?.pct != null && s.grade.pass).length;
+        else if (jrPctOf(col, 0) != null) pass = S.filter((s) => { const v = jrVal(col, s); return v != null && jrPctOf(col, v) >= jrPass(); }).length;
+      }
+      if (!st.n) return mode === "n" && total ? "0/" + total : "";
+      return mode === "avg" ? jrNum(st.avg, 1) : mode === "med" ? jrNum(st.med, 1) : mode === "range" ? jrNum(st.min, 1) + "–" + jrNum(st.max, 1) : mode === "pass" ? (pass == null ? "" : Math.round((pass / st.n) * 100) + "%") : st.n + "/" + total;
+    };
+    const note = mode === "done" ? "" : srv ? `шүүсэн бүх ${total} суралцагчаар` : `харуулж буй ${S.length} мөрөөр`;
+    return `<tr><th class="jr-name"><select class="jr-stat" data-jr-stat aria-label="Хүснэгтийн хөлд харуулах статистик">${JR_STATS.map(([v, t]) => `<option value="${v}"${v === mode ? " selected" : ""}>${t}</option>`).join("")}</select>${note ? `<small>${note}</small>` : ""}</th><td></td>${cols.slice(2).map((col) => `<td${col.key === "val" ? ` class="jr-fin"` : ""}>${esc(cell(col))}</td>`).join("")}</tr>`;
+  };
+  const JR_HINT = "Нүдийг сонгоод Enter — дэлгэрэнгүй/засах · ? — товчлол";
+  // Төлөвийн мөр: сонгосон нүднүүдийн тоо, нийлбэр, дундаж, бага, их.
+  const jrSelInfo = () => {
+    const el = $("#journal [data-jr-selinfo]"); if (!el) return;
+    const s = jrGrid?.sel();
+    if (!s || s.count < 2) { el.textContent = JR_HINT; return; }
+    const vals = [], cs = s.cols.map(jrColBy).filter((x) => x && x.t !== "name" && x.t !== "group" && x.key !== "letter" && x.key !== "rank");
+    for (const uid of s.rows) { const st = jrFind(uid); if (st) for (const col of cs) vals.push(jrVal(col, st)); }
+    const x = G.stats(vals);
+    el.textContent = `Сонгосон ${s.count} нүд` + (x.n ? ` · Тоо ${x.n} · Нийлбэр ${jrNum(x.sum)} · Дундаж ${jrNum(x.avg, 1)} · Бага ${jrNum(x.min)} · Их ${jrNum(x.max)}` : "");
+  };
+  let jrRowEls = new Map(), jrRowKeys = [];
+  const jrGridInit = () => {
+    jrRowEls = new Map($$("#journal tbody tr[data-uid]").map((tr) => [tr.dataset.uid, tr])); jrRowKeys = jrShown.map((s) => s.user_id);
+    jrGrid ||= G.create({
+      rows: () => jrRowKeys, cols: () => jrCols().map((x) => x.key), row: (uid) => jrRowEls.get(uid) || null, wrap: () => $("#journal .jr-wrap"),
+      head: (key) => $(`#journal thead th[data-jr-col="${CSS.escape(key)}"]`),
+      filled: (uid, key) => { const s = jrFind(uid), col = jrColBy(key); return !!s && !!col && jrRaw(col, s) !== ""; },
+      onChange: () => jrSelInfo(),
+    });
+    jrGrid.paint(); jrSelInfo();
+  };
   const drawJournal = (q = "", top = false) => {
     const box = $("#journal"); if (!box || !jr) return;
+    jrSFPrune(); jrColMenuClose();
     // Дахин зурахад хүснэгтийн гүйлгэлт, гол (хайлт, нүд, шүүлтүүр) болон нээлттэй засварлагч хэвээр үлдэнэ.
-    const a = document.activeElement, fsel = a && a !== document.body && box.contains(a) ? jrFocusSel(a) : null;
-    const caret = fsel && a.matches("input") ? [a.selectionStart, a.selectionEnd] : null;
+    const a = document.activeElement, inGrid = !!(a && box.contains(a) && a.matches("tbody tr[data-uid] > [data-c]"));
+    const fsel = a && a !== document.body && box.contains(a) && !inGrid ? jrFocusSel(a) : null;
+    const caret = fsel && a.matches("input") ? [a.selectionStart, a.selectionEnd] : null, typed = fsel && a.matches("[data-jr-outof]") ? a.value : null;
     const w0 = $(".jr-wrap", box), sc = w0 && !top ? [w0.scrollTop, w0.scrollLeft] : null;
     const ed = jrEd && { uid: jrEd.uid, kind: jrEd.kind, value: jrEd.el.value, s0: jrEd.el.selectionStart, s1: jrEd.el.selectionEnd };
     if (jrEd) { jrEd.el._done = true; jrEd = null; }
     jrDirty = false; clearTimeout(jrRT);
-    // Сервер идэвхтэй суралцагчдыг дээр нь эрэмбэлж өгнө; «Нэрээр» сонговол цагаан толгойн дарааллаар.
-    const ql = jrLow(q.trim()), L = jr.lessons, C = jr.cells || {}, nVis = L.filter((l) => !l.hidden).length;
-    const V = jr.students.filter(jrInView), S = capped() || !ql ? V.slice() : V.filter((s) => jrMatch(s, ql));
-    if (jrSort === "name") S.sort((x, y) => (x.name || "").localeCompare(y.name || "", "mn"));
-    // Бүлэгтэй, шүүлтгүй үед бүлэг бүр толгой мөртэй (нэрээр), бүлэггүй нь хамгийн сүүлд.
+    // Сервер идэвхтэй суралцагчдыг дээр нь эрэмбэлж өгнө. Бүгдийг ачаалсан бол хайлт, баганын шүүлт, эрэмбийг энд хийнэ;
+    // хуудас хязгаарлагдсан (300) бол сервер хийсэн (jrViewData).
+    const ql = jrLow(q.trim()), L = jr.lessons, cols = jrCols(), conds = jrSF.f.map(jrCondParse).filter(Boolean), cap = capped();
+    const V = jr.students.filter(jrInView);
+    let S = cap ? V.slice() : V.filter((s) => jrMatch(s, ql) && conds.every((x) => jrCondOk(x, s)));
+    if (jrSF.sort && !cap) S = jrSorted(S);
+    // Бүлэгтэй, шүүлтгүй үед бүлэг бүр толгой мөртэй (нэрээр), бүлэггүй нь хамгийн сүүлд (эрэмбэ бүлэг дотроо).
     const grouped = !!jrCnt?.groups.length && !jrView.archived && !jrView.group && !jrView.none, gl = new Map();
     if (grouped) {
       for (const g of jrCnt.groups) gl.set(jrLow(g.name), { name: g.name, n: g.count });
@@ -2485,33 +2710,56 @@ async function courseEditor(id) {
       S.sort((x, y) => at(x) - at(y));
     }
     jrShown = S;
-    const rows = []; let prev = null, prevP = null;
+    const span = cols.length - 1, rows = []; let prev = null, prevP = null;
     for (const s of S) {
-      if (grouped && jrLow(s.group) !== prev) { prev = jrLow(s.group); const g = gl.get(prev), gp = jrSplit(g?.name || "")[0]; if (jrLow(gp) !== prevP) { prevP = jrLow(gp); const pp = gp && jrParents().find((x) => jrLow(x.name) === prevP); if (gp) rows.push(jrParHTML(pp?.name || gp, pp?.count ?? "", L.length + 4)); } rows.push(jrGrpHTML(g?.name || "", g ? g.n : jrCnt.ungrouped, L.length + 4)); }
-      rows.push(jrRowHTML(s, L, C, nVis));
+      if (grouped && jrLow(s.group) !== prev) { prev = jrLow(s.group); const g = gl.get(prev), gp = jrSplit(g?.name || "")[0]; if (jrLow(gp) !== prevP) { prevP = jrLow(gp); const pp = gp && jrParents().find((x) => jrLow(x.name) === prevP); if (gp) rows.push(jrParHTML(pp?.name || gp, pp?.count ?? "", span)); } rows.push(jrGrpHTML(g?.name || "", g ? g.n : jrCnt.ungrouped, span)); }
+      rows.push(jrRowHTML(s, cols));
     }
     const nRecent = V.filter((s) => s.recent).length;
-    const secs = []; for (const l of L) { const k = l.section || ""; const last = secs[secs.length - 1]; if (last && last.name === k) last.n++; else secs.push({ name: k, n: 1 }); }
-    const hasSecs = secs.some((x) => x.name), gh = `<th class="jr-gh"${hasSecs ? ` rowspan="2"` : ""}>Бүлэг</th>`;
-    const head = `<thead>${hasSecs ? `<tr class="jr-secs"><th class="jr-name" rowspan="2">Суралцагч</th>${gh}${secs.map((x) => `<th colspan="${x.n}" title="${esc(x.name || "Бүлэггүй")}">${esc(x.name || "—")}</th>`).join("")}<th rowspan="2">Дууссан</th><th rowspan="2">Дундаж</th><th rowspan="2">Эрэмбэ</th></tr>` : ""}
-      <tr>${hasSecs ? "" : `<th class="jr-name">Суралцагч</th>${gh}`}${L.map((l) => `<th class="jr-l ${l.hidden ? "is-hidden" : ""}" title="${esc(l.title)}${l.hidden ? " (хаалттай)" : ""}">${String(l.position).padStart(2, "0")}${l.kind === "exam" ? `<i>${ico("exam", 14)}</i>` : l.kind === "assignment" ? "<i>📎</i>" : ""}</th>`).join("")}${hasSecs ? "" : "<th>Дууссан</th><th>Дундаж</th><th>Эрэмбэ</th>"}</tr></thead>`;
-    const foot = `<tfoot><tr><th class="jr-name">Дууссан</th><td></td>${L.map((l) => { const n = S.filter((s) => { const x = C[s.user_id]?.[l.id]; return l.kind === "exam" ? x?.exam?.passed : l.kind === "assignment" ? x?.asg : x?.done; }).length; return `<td>${S.length ? n + "/" + S.length : ""}</td>`; }).join("")}<td colspan="3"></td></tr></tfoot>`;
+    // Толгой: бүлгийн (section) мөр (гар багана «after» хичээлийнхээ бүлэгт), багана бүрт цэс (эрэмбэ, шүүлт).
+    const mid = cols.filter((x) => x.t === "les" || x.t === "man"), tail = cols.filter((x) => x.t === "sum" || x.t === "fin");
+    const secs = []; for (const x of mid) { const k = x.sec || "", last = secs[secs.length - 1]; if (last && last.name === k) last.n++; else secs.push({ name: k, n: 1 }); }
+    const hasSecs = secs.some((x) => x.name), rs = hasSecs ? ` rowspan="2"` : "";
+    const sm = /^(.*):(asc|desc)$/.exec(jrSF.sort), sKey = sm ? sm[1] : jrSF.sort, sDesc = !!sm && sm[2] === "desc";
+    const fKeys = new Set(conds.map((x) => x.key || (x.op === "ungraded" ? "" : "final")));
+    const th = (col, span2) => {
+      const sorted = !!sKey && (col.key === sKey || (sKey === "final" && col.t === "fin")), filt = fKeys.has(col.key) || (col.t === "fin" && fKeys.has("final"));
+      const cls = (col.t === "name" ? "jr-name" : col.t === "group" ? "jr-gh" : col.t === "les" ? "jr-l" + (col.l.hidden ? " is-hidden" : "") : col.t === "man" ? "jr-l jr-man" : col.key === "val" ? "jr-fin" : "") + (filt ? " jr-hf" : "");
+      const lb = col.t === "les" ? jrPos(col.l) + (col.l.kind === "exam" ? `<i>${ico("exam", 14)}</i>` : col.l.kind === "assignment" ? "<i>📎</i>" : "") : esc(jrColLabel(col));
+      return `<th class="${cls}" data-jr-col="${esc(col.key)}"${span2 ? rs : ""}${sorted ? ` aria-sort="${sDesc ? "descending" : "ascending"}"` : ""} title="${esc(jrColTitle(col))} — дарж эрэмбэлэх, шүүх"><span class="jr-hl">${lb}</span><button type="button" class="jr-hb" data-jr-menu tabindex="-1" aria-haspopup="menu" aria-label="${esc(jrColLabel(col))} — эрэмбэлэх, шүүх">${sorted ? (sDesc ? "▼" : "▲") : "▾"}</button></th>`;
+    };
+    const head = `<thead>${hasSecs ? `<tr class="jr-secs">${th(cols[0], true)}${th(cols[1], true)}${secs.map((x) => `<th colspan="${x.n}" title="${esc(x.name || "Бүлэггүй")}">${esc(x.name || "—")}</th>`).join("")}${tail.map((x) => th(x, true)).join("")}</tr>` : ""}
+      <tr>${hasSecs ? "" : th(cols[0]) + th(cols[1])}${mid.map((x) => th(x)).join("")}${hasSecs ? "" : tail.map((x) => th(x)).join("")}</tr></thead>`;
     // Тоо: бүлэг/архивын тоолол (бүх суралцагчаар) байвал түүгээр; хуудас хязгаарлагдсан бол хэлнэ.
     const gc = jrView.group && jrGroups().find((g) => jrLow(g.name) === jrLow(jrView.group));
     const tot = !jrCnt ? jrAll?.students_total ?? jr.students.length : jrView.archived ? jrCnt.archived : jrView.none ? jrCnt.ungrouped : jrView.group ? gc?.count ?? V.length : jrView.parent ? jrParents().find((p) => jrLow(p.name) === jrLow(jrView.parent))?.count ?? V.length : jrCnt.groups.reduce((n, g) => n + g.count, 0) + jrCnt.ungrouped;
     const what = jrView.archived ? "архивласан суралцагч" : jrView.none ? "бүлэггүй суралцагч" : jrView.group ? `суралцагч «${esc(jrView.group)}» бүлэгт` : jrView.parent ? `суралцагч «${esc(jrView.parent)}» дээд бүлэгт` : "суралцагч";
     const more = (jr.students_total ?? 0) > jr.students.length && !ql;
-    box.innerHTML = `<div class="jr-head"><div><h2>Журнал</h2><span class="muted small">${tot} ${what}${more ? ` (сүүлд идэвхтэй ${V.length}-г харуулж байна — бусдыг нэрээр хайна уу)` : ""}${nRecent ? ` · <b class="jr-live-n"><i class="jr-live"></i>${nRecent} идэвхтэй</b>` : ""} · ${L.length} хичээл · нүдийг дарж дэлгэрэнгүйг харна уу</span></div>
-        <div class="jr-sort" role="group" aria-label="Эрэмбэлэх"><button type="button" data-jr-sort="active" aria-pressed="${jrSort !== "name"}">${ico("chart", 14)}Идэвхээр</button><button type="button" data-jr-sort="name" aria-pressed="${jrSort === "name"}">А–Я</button></div>
+    const nFilt = conds.length ? (cap ? jr.students_total ?? S.length : S.length) : null;
+    const cfg = jrConf.cfg, uni = cfg?.on ? jrNum(cfg.out_of, 1) : "";
+    const sortLb = sKey ? `${jrColLabel(sKey === "final" ? { key: "final" } : jrColBy(sKey))} ${sDesc ? "↓" : "↑"}` : "";
+    const chips = jrSFActive() ? `<div class="jr-filters" role="group" aria-label="Идэвхтэй эрэмбэ, шүүлт">${sKey ? `<button type="button" class="jr-fchip" data-jr-sortdel title="Эрэмбийг арилгах">Эрэмбэ: ${esc(sortLb)} <b aria-hidden="true">✕</b></button>` : ""}${jrSF.f.map((f, i) => `<button type="button" class="jr-fchip" data-jr-fdel="${i}" title="Шүүлтийг арилгах">${esc(jrCondLabel(f))} <b aria-hidden="true">✕</b></button>`).join("")}${jrSF.f.length ? `<button type="button" class="jr-fclear" data-jr-fclear>Шүүлт арилгах</button><span class="muted small">${nFilt} суралцагч тохирлоо</span>` : ""}</div>` : "";
+    const tools = jrConf.has ? `<button class="btn btn-glass btn-sm" data-jr-addcol title="Гар дүнгийн багана нэмэх (ам шалгалт, ирц, цаасан даалгавар…)">${ico("plus", 15)}Багана</button><button class="btn btn-glass btn-sm" data-jr-grading title="Нийт дүнг хэрхэн тооцох: арга, жин, хуваарь">${ico("gear", 15)}${cfg ? "Дүнгийн тохиргоо" : "Нийт дүн тооцох"}</button>` : "";
+    box.innerHTML = `<div class="jr-head"><div><h2>Журнал</h2><span class="muted small">${tot} ${what}${more ? ` (сүүлд идэвхтэй ${V.length}-г харуулж байна — бусдыг нэрээр хайна уу)` : ""}${nRecent ? ` · <b class="jr-live-n"><i class="jr-live"></i>${nRecent} идэвхтэй</b>` : ""} · ${L.length} хичээл</span></div>
+        ${jrConf.has ? `<label class="jr-uni${cfg?.on ? " on" : ""}" title="Бүх хичээлийн дунджийг энэ хуваарьт шилжүүлж «Нэгдсэн» баганад тооцно. Жишээ: 70 гэвэл 80%-ийн дундаж 56 болно. Хоосон орхивол тооцохгүй."><span>Нэгдсэн хувь</span><span class="jr-uni-in"><input data-jr-outof inputmode="decimal" autocomplete="off" maxlength="6" placeholder="—" value="${esc(uni)}" aria-label="Нэгдсэн хувь" aria-describedby="jrUniErr"><i aria-hidden="true">%</i></span></label>` : ""}
+        <div class="jr-sort" role="group" aria-label="Эрэмбэлэх"><button type="button" data-jr-sort="active" aria-pressed="${!jrSF.sort}">${ico("chart", 14)}Идэвхээр</button><button type="button" data-jr-sort="name" aria-pressed="${jrSF.sort === "name:asc"}">А–Я</button></div>
         <label class="rail-search jr-search">${ico("search", 15)}<input type="search" placeholder="Нэрээр шүүх…" value="${esc(q)}" aria-label="Нэрээр шүүх"></label>
-        <button class="btn btn-glass btn-sm" data-jr-csv>${ico("files", 15)}Excel</button></div>
-      ${jrChipsHTML()}
+        ${tools}<button class="btn btn-glass btn-sm" data-jr-csv>${ico("files", 15)}Excel</button></div>
+      <p class="form-error jr-uni-err" id="jrUniErr" role="alert" hidden></p>
+      ${jr.partial || jrAll?.partial ? `<p class="jr-partial" role="status">⚠ Өгөгдөл бүрэн ачаалагдаагүй — дүн буруу байж болно. Түр хүлээгээд хуудсаа сэргээнэ үү.</p>` : ""}
+      ${jrChipsHTML()}${chips}
       ${jrView.archived ? `<p class="muted small jr-note">Архивласан суралцагч үндсэн журналд харагдахгүй ч өгөгдөл нь хадгалагдсан хэвээр. Нэр дээр нь дарж журналд сэргээнэ${shared ? "" : " эсвэл суралцахуйн өгөгдлийг нь бүрмөсөн устгана"}.</p>` : ""}
-      <div class="jr-legend"><span class="jr-c ok">68</span>дууссан<span class="jr-c part">24</span>үзэж байна<span class="jr-c bad">40%</span>тэнцээгүй<span class="jr-c wait">✓</span>дүгнээгүй<span class="jr-c disq">⛔</span>хуулах оролдлого</div>
+      <div class="jr-legend"><span class="jr-c ok">68</span>дууссан<span class="jr-c part">24</span>үзэж байна<span class="jr-c bad">40%</span>тэнцээгүй<span class="jr-c wait">✓</span>дүгнээгүй<span class="jr-c disq">⛔</span>хуулах оролдлого${jrConf.has ? `<span class="jr-c jr-x">Ч</span>чөлөөтэй<span class="jr-c jr-x jr-xb">Т</span>тасалсан` : ""}</div>
       <datalist id="jrGroups">${jrGroupOpts()}</datalist>
-      ${S.length ? `<div class="jr-wrap"><table class="jr-t">${head}<tbody>${rows.join("")}</tbody>${foot}</table></div>` : `<div class="empty">${jrEmpty(ql)}</div>`}`;
+      ${S.length ? `<div class="jr-wrap"><table class="jr-t${jrOn() ? " jr-on" : ""}">${head}<tbody>${rows.join("")}</tbody><tfoot>${jrFootHTML(S)}</tfoot></table></div>
+      <div class="jr-status"><span data-jr-selinfo aria-live="polite">${JR_HINT}</span><span class="jr-savest" data-jr-savest aria-live="polite"></span></div>` : `<div class="empty">${conds.length && !ql ? "Шүүлтэд тохирох суралцагч алга." : jrEmpty(ql)}</div>`}`;
     const w1 = $(".jr-wrap", box); if (w1 && sc) { w1.scrollTop = sc[0]; w1.scrollLeft = sc[1]; }
-    if (!(ed && jrEdit(ed.uid, ed.kind, ed)) && fsel) { const el = $(fsel, box); if (el) { el.focus({ preventScroll: true }); if (caret) try { el.setSelectionRange(caret[0], caret[1]); } catch {} } }
+    jrGridInit();
+    if (!(ed && jrEdit(ed.uid, ed.kind, ed))) {
+      if (inGrid) jrGrid.focus();
+      else if (fsel) { const el = $(fsel, box); if (el) { if (typed != null) el.value = typed; el.focus({ preventScroll: true }); if (caret) try { el.setSelectionRange(caret[0], caret[1]); } catch {} } }
+    }
+    jrSaveState();
     const inp = $(".jr-search input", box);
     inp.oninput = () => {
       const v = inp.value;
@@ -2523,6 +2771,8 @@ async function courseEditor(id) {
       }, 400);
     };
   };
+  // Эрэмбэ, шүүлт өөрчлөгдсөн: хадгалаад, хуудас хязгаарлагдсан бол серверээс дахин авна.
+  const jrSFChanged = () => { jrSFSave(); if (capped()) return jrSwitch({ ...jrView }); jrRedraw(); };
   const jrRedraw = () => drawJournal(jrQ());
   // Засвар дуусаад (гол өөр газар шилжсэн) — дарсан товчны үйлдлийг тасалдуулахгүйн тулд түр хүлээж дахин зурна.
   const jrRedrawSoon = () => { clearTimeout(jrRT); jrRT = setTimeout(() => { if (!jrEd && jrDirty) jrRedraw(); }, 400); };
@@ -2560,6 +2810,13 @@ async function courseEditor(id) {
   };
   const jrRefresh = (uid) => { if (jrEd) { jrPaintRow(uid); jrPaintChips(); jrDirty = true; } else jrRedraw(); };
   const jrPaintCell = (cell, kind, s, saving) => { cell.classList.remove("jr-editing"); cell.classList.toggle("jr-saving", !!saving); cell.innerHTML = kind === "alias" ? jrNameHTML(s) : esc(s.group || ""); };
+  // Дүнгийн нүдийг (нэр, бүлгээс бусад) дахин будна: текст, класс, тайлбар — сонголт (.sel), идэвхтэй нүд (.jr-act) хэвээр.
+  const jrPaintTd = (td, col, s) => {
+    if (jrEd && td.contains(jrEd.el)) return;
+    const [t, k, tip] = jrCellView(col, s), keep = ["sel", "jr-act", "jr-hx"].filter((x) => td.classList.contains(x)).join(" ");
+    td.className = jrTdClass(col, k) + (keep ? " " + keep : ""); td.textContent = t;
+    if (tip) td.title = tip; else td.removeAttribute("title");
+  };
   // Засварлаж байх үед мөрүүд байрандаа үлдэнэ (хурдан оруулахад үсрэхгүй): зөвхөн нүд, шүүлтүүрийн тоо шинэчлэгдэнэ.
   const jrPaintRow = (uid) => {
     const s = jrFind(uid), tr = s && $(`#journal tr[data-uid="${CSS.escape(uid)}"]`); if (!tr) return;
@@ -2568,30 +2825,268 @@ async function courseEditor(id) {
     if (g && !g.contains(jrEd?.el || null)) jrPaintCell(g, "group", s, false);
     tr.classList.toggle("jr-gone", !jrInView(s)); // одоогийн шүүлтээс гарсан — засвар дуусахад алга болно
   };
+  // Өгсөн суралцагчдын дүнгийн нүд, нийт дүн, хөлийн статистикийг дахин будна (бүтэн дахин зурахгүй).
+  const jrPaintCells = (uids) => {
+    const cols = jrCols();
+    for (const uid of new Set(uids)) {
+      const s = jrFind(uid), tr = jrRowEls.get(uid); if (!s || !tr || !tr.isConnected) continue;
+      cols.forEach((col, i) => { if (i > 1 && tr.children[i]) jrPaintTd(tr.children[i], col, s); });
+    }
+    const tf = $("#journal tfoot"); if (tf && !tf.contains(document.activeElement)) tf.innerHTML = jrFootHTML();
+    jrSelInfo();
+  };
   const jrPaintChips = () => {
     const el = $("#journal .jr-chips"), html = jrChipsHTML();
     if (el && html) el.outerHTML = html; else if (html) $("#journal .jr-head")?.insertAdjacentHTML("afterend", html);
     const dl = $("#jrGroups"); if (dl) dl.innerHTML = jrGroupOpts();
   };
-  // Нүдэн дэх засварлагч: kind "alias" (журнал дахь нэр) | "group" (бүлэг). keep — дахин зурахын өмнөх утга, курсор.
+
+  /* ---- Гар дүн, тэмдэг: шууд харагдана (optimistic), багцаар хадгална (POST …/journal/marks). Засвар 400 мс тасрахад
+     (эсвэл 50 нүд / 3 секунд хуримтлагдахад) илгээнэ, гэхдээ POST хооронд дор хаяж JR_GAP — хурдан бичихэд олон засвар нэг
+     хүсэлтэд нийлнэ. Нэг удаад нэг хүсэлт; нүд бүрийн base нь сүүлд мэдсэн ver, before нь сервер дээрх (мэдэгдэж буй) төлөв —
+     зөвхөн өөрчлөгдсөн талбарыг (v, m) илгээнэ. Зөрчил (өөр багш өөрчилсөн) бол одоогийн утгыг харуулж улбар шар хүрээгээр
+     тэмдэглэнэ; сервер татгалзсан нүдийг буцаана. Сүлжээ, 429, 5xx алдаанд нүд хүлээгдэж буй хэвээр үлдэж, хүлээгээд
+     (429 — серверийн retry_after, бусад — 2, 4, 8 … 60 сек) дахин илгээнэ. ---- */
+  const JR_GAP = 1100; // мс — сервер: багш тус бүрт секундэд 2 багц (дараалан 120)
+  let jrBat = [], jrQT = 0, jrQBusy = false, jrQMsg = "", jrUndoSt = null, jrRLT = 0, jrQLast = 0, jrQRetry = 0, jrQFail = 0;
+  const jrU = () => (jrUndoSt ||= G.createUndo(100));
+  const jrPendAdd = (k, d) => { const n = (jrPend.get(k) || 0) + d; if (n > 0) jrPend.set(k, n); else jrPend.delete(k); };
+  const jrSaveState = () => { const el = $("#journal [data-jr-savest]"); if (el) el.textContent = jrQFail && jrBat.length && !jrQBusy ? jrQMsg : jrQBusy || jrBat.length ? "Хадгалж байна…" : jrQMsg; };
+  // Хадгалагдаагүй (хүлээгдэж буй, илгээж буй) засвартай үед хуудас хаахаас өмнө сануулна. Сургалтын засварлагчаас гарсан
+  // (cleanup) бол дараалал хоосорсны дараа сонсогчийг хасна (хуучин хаалт санах ойд үлдэхгүй).
+  const jrUnload = (e) => { if (jrQBusy || jrBat.length || jrPend.size) { e.preventDefault(); e.returnValue = ""; } };
+  addEventListener("beforeunload", jrUnload);
+  let jrGone = false;
+  const jrUnloadOff = () => { if (jrGone && !jrQBusy && !jrBat.length && !jrPend.size) removeEventListener("beforeunload", jrUnload); };
+  const jrMarkSet = (uid, mid, st, ver) => { const row = (jrMarks[uid] ||= {}), cur = row[mid]; row[mid] = { v: st.v ?? null, m: st.m || "", ver: ver ?? cur?.ver ?? 0 }; };
+  const jrSetGrade = (uid, g) => { for (const d of [jr, jrAll, jrArc]) { const s = d?.students.find((x) => x.user_id === uid); if (s) s.grade = g; } };
+  const jrReloadSoon = () => { clearTimeout(jrRLT); jrRLT = setTimeout(() => { if (jrEd || jrQBusy || jrBat.length) jrReloadSoon(); else loadJournal(); }, 700); };
+  // Дараагийн илгээлт: сүүлийн засвараас idle мс, өмнөх POST-оос JR_GAP, алдааны дараах хүлээлтээс эрт биш.
+  const jrSchedule = (idle) => {
+    clearTimeout(jrQT);
+    if (jrQBusy || !jrBat.length) return;
+    const now = Date.now(), at = Math.max(now + idle, jrQLast + JR_GAP, jrQRetry);
+    jrQT = setTimeout(jrFlush, at - now);
+  };
+  // cells: [{uid, mid, v?, m?}] — v/m өгөөгүй бол хэвээр. Өөрчлөгдсөн нүдний тоог буцаана.
+  const jrApply = (src, cells, noUndo) => {
+    const rec = []; let batch = jrBat[jrBat.length - 1];
+    for (const x of cells) {
+      const cur = jrMk(x.uid, x.mid) || {}, before = { v: cur.v ?? null, m: cur.m || "" };
+      const after = { v: x.mid.startsWith("l:") ? null : x.v === undefined ? before.v : x.v, m: x.m === undefined ? before.m : x.m };
+      if (before.v === after.v && before.m === after.m) continue;
+      const k = x.uid + "|" + x.mid;
+      if (!batch || batch.src !== src || batch.cells.size >= 2000) jrBat.push((batch = { src, cells: new Map(), t: Date.now() }));
+      if (!batch.cells.has(k)) { batch.cells.set(k, { uid: x.uid, col: x.mid, before }); jrPendAdd(k, 1); }
+      jrMarkSet(x.uid, x.mid, after); delete jrConfl[k];
+      rec.push({ uid: x.uid, col: x.mid, before, after });
+    }
+    if (!rec.length) return 0;
+    if (!noUndo) jrU().push({ cells: rec });
+    jrPaintCells(rec.map((x) => x.uid));
+    const n = jrBat.reduce((a, b) => a + b.cells.size, 0);
+    jrSchedule(n >= 50 || Date.now() - jrBat[0].t > 3000 ? 0 : 400);
+    jrSaveState();
+    return rec.length;
+  };
+  const jrFlush = async () => {
+    clearTimeout(jrQT);
+    if (jrQBusy || !jrBat.length) return;
+    const now = Date.now();
+    if (now < jrQLast + JR_GAP || now < jrQRetry) return jrSchedule(0);
+    const b = jrBat.shift(), list = [...b.cells.values()];
+    // Хойно хүлээгдэж буй багц дахь ижил нүд (шинэ засвар) — түүний before-ийг серверийн шинэ төлөвөөр солино.
+    const next = (k) => { for (const x of jrBat) { const o = x.cells.get(k); if (o) return o; } return null; };
+    const edits = [];
+    for (const o of list) {
+      const mk = jrMk(o.uid, o.col) || {}, v = mk.v ?? null, m = mk.m || "", e = { uid: o.uid, col: o.col, base: mk.ver || 0 };
+      if (!o.col.startsWith("l:") && v !== o.before.v) e.v = v;
+      if (m !== o.before.m) e.m = m;
+      if ("v" in e || "m" in e) edits.push(e); // буцаад анхны утгаа авсан нүдийг илгээхгүй
+    }
+    let requeue = false;
+    if (edits.length) {
+      jrQBusy = true; jrQLast = now; jrSaveState();
+      try {
+        const r = await api(`/api/me/courses/${c.id}/journal/marks`, { method: "POST", body: { src: b.src, edits } });
+        jrQFail = 0; jrQRetry = 0;
+        for (const x of r.saved || []) {
+          const k = x.uid + "|" + x.col, n = next(k), st = { v: x.v ?? null, m: x.m || "" };
+          jrSavedSeq.set(k, jrSeq);
+          if (n) { n.before = st; jrMarkSet(x.uid, x.col, jrMk(x.uid, x.col) || {}, x.ver); } // шинэ засвар хэвээр, ver л шинэчлэгдэнэ
+          else jrMarkSet(x.uid, x.col, st, x.ver);
+        }
+        for (const x of r.conflicts || []) {
+          const k = x.uid + "|" + x.col, n = next(k), cur = { v: x.cur?.v ?? null, m: x.cur?.m || "" };
+          jrSavedSeq.set(k, jrSeq);
+          if (n) { n.before = cur; jrMarkSet(x.uid, x.col, jrMk(x.uid, x.col) || {}, x.cur?.ver || 0); }
+          else jrMarkSet(x.uid, x.col, cur, x.cur?.ver || 0);
+          jrConfl[k] = x.cur?.by_name || "";
+        }
+        for (const x of r.rejected || []) {
+          const k = x.uid + "|" + x.col, o = b.cells.get(k), n = next(k); if (!o) continue;
+          if (n) n.before = o.before; else jrMarkSet(x.uid, x.col, o.before);
+        }
+        for (const uid in r.grades || {}) jrSetGrade(uid, r.grades[uid]);
+        const nc = r.conflicts?.length || 0, nr = r.rejected?.length || 0;
+        if (nc) toast(`${nc} нүдийг өөр багш өөрчилсөн байна — одоогийн утгыг харууллаа`, true);
+        if (nr) toast(`${nr} нүд хадгалагдсангүй: ${r.rejected[0].reason}`, true);
+        jrQMsg = nc || nr ? "" : "Хадгалагдлаа ✓";
+      } catch (e) {
+        const st = e.status;
+        if (!st || st === 408 || st === 429 || st >= 500) {
+          // Түр алдаа: засвар алдагдахгүй — багцыг дарааллын эхэнд буцааж, хүлээгээд дахин илгээнэ.
+          requeue = true; jrQFail++;
+          const ra = +e.data?.retry_after || 0, wait = st === 429 && ra > 0 ? Math.min(ra, 300) * 1000 : Math.min(60000, 2000 * 2 ** Math.min(jrQFail - 1, 5));
+          jrQRetry = Date.now() + wait;
+          jrQMsg = `Хадгалагдаагүй — ${Math.ceil(wait / 1000)} сек дараа дахин оролдоно…`;
+          if (jrQFail === 1) toast(st === 429 ? `${e.message}. Засварууд хадгалагдаагүй байна — автоматаар дахин оролдоно.` : "Сүлжээний алдаа — засварууд хадгалагдаагүй байна, автоматаар дахин оролдоно. Хуудсаа хаахгүй байна уу.", true);
+        } else {
+          for (const o of list) { const n = next(o.uid + "|" + o.col); if (n) n.before = o.before; else jrMarkSet(o.uid, o.col, o.before); }
+          toast(e.message || "Хадгалагдсангүй — дахин оролдоно уу", true); jrQMsg = "Хадгалагдсангүй";
+        }
+      }
+    }
+    if (requeue) jrBat.unshift(b);
+    else for (const o of list) jrPendAdd(o.uid + "|" + o.col, -1);
+    jrQBusy = false; jrPaintCells(list.map((x) => x.uid)); jrSaveState();
+    jrSchedule(0); jrUnloadOff();
+  };
+  const jrUndoDo = (redo) => {
+    const e = redo ? jrU().redo() : jrU().undo();
+    if (!e) return toast(redo ? "Дахих зүйл алга" : "Буцаах зүйл алга");
+    const n = jrApply("undo", e.cells.map((x) => ({ uid: x.uid, mid: x.col, ...(redo ? x.after : x.before) })), true);
+    toast(redo ? `Дахин хийлээ (${n} нүд)` : `Буцаалаа (${n} нүд)`);
+  };
+  // Нүдэнд бичсэн текстийг гар дүн болгоно: тоо (0–дээд оноо, 2 хүртэлх орон), Ч/Т, хоосон (арилгана). Алдаа бол {err, why}.
+  const jrParseMark = (col, raw) => {
+    const t = jrNorm(raw), low = t.toLowerCase();
+    if (!t) return { v: null, m: "" };
+    if (low === "ч" || low === "ex") return { m: "EX" };
+    if (low === "т" || low === "ab") return { m: "AB" };
+    if (col.t === "les") return { ro: true };
+    if (col.col.kind === "pass") {
+      if (["1", "+", "✓", "тийм", "тэнцсэн"].includes(low)) return { v: 1, m: "" };
+      if (["0", "-", "−", "✗", "үгүй", "тэнцээгүй"].includes(low)) return { v: 0, m: "" };
+      return { err: "Тэнцсэн бол 1, тэнцээгүй бол 0 гэж бичнэ үү", why: `«${t.slice(0, 12)}» — 1 эсвэл 0` };
+    }
+    const n = G.parseNum(t), mx = col.col.max;
+    if (n == null) return { err: `«${t.slice(0, 20)}» тоо биш байна — оноо, эсвэл Ч (чөлөөтэй), Т (тасалсан) гэж бичнэ үү`, why: `«${t.slice(0, 12)}» тоо биш` };
+    if (n < 0 || n > mx) return { err: `Оноо 0–${jrNum(mx)} хооронд байх ёстой`, why: n < 0 ? `${jrNum(n)} < 0` : `${jrNum(n)} > ${jrNum(mx)}` };
+    return { v: Math.round(n * 100) / 100, m: "" };
+  };
+  const jrMarkText = (mk) => (mk?.m === "EX" ? "Ч" : mk?.m === "AB" ? "Т" : mk?.v == null ? "" : jrNum(mk.v));
+  // Даалгаврын оноог нүдэнд шууд засаж болох эсэх: рубрикгүй, хариу илгээсэн, тэмдэггүй нүд.
+  const jrAsgInline = (col, uid) => col?.t === "les" && col.l.kind === "assignment" && !col.l.rubric && !!jrCellsOf(uid)[col.l.id]?.asg && !jrMk(uid, col.mid)?.m;
+  const jrEdKind = (kind) => (kind === "alias" || kind === "group" ? kind : jrColBy(kind)?.t === "man" ? "mark" : "asg");
+  // Сонголт дахь дүнгийн (хичээл, гар багана) нүднүүд.
+  const jrSelCells = () => { const s = jrGrid?.sel(), out = []; if (!s) return out; const cs = s.cols.map(jrColBy).filter((x) => x && (x.t === "les" || x.t === "man")); for (const uid of s.rows) for (const col of cs) out.push({ uid, col }); return out; };
+  const jrSetMark = (m) => {
+    const cells = jrSelCells(); if (!cells.length) return;
+    const off = cells.length === 1 && jrMk(cells[0].uid, cells[0].col.mid)?.m === m; // нэг нүдэнд дахин дарвал арилна
+    const n = jrApply("grid", cells.map(({ uid, col }) => ({ uid, mid: col.mid, m: off ? "" : m })));
+    if (n > 1) toast(`${n} нүдэнд «${m === "EX" ? "Ч" : "Т"}» тэмдэг тавилаа — буцаах бол энд дарна уу`, false, () => jrUndoDo(false));
+  };
+  const jrClearSel = () => {
+    const cells = jrSelCells().filter(({ uid, col }) => { const mk = jrMk(uid, col.mid); return mk && (mk.m || mk.v != null); });
+    const n = jrApply("clear", cells.map(({ uid, col }) => ({ uid, mid: col.mid, v: null, m: "" })));
+    if (n) toast(`${n} нүд цэвэрлэгдлээ — буцаах бол энд дарна уу`, false, () => jrUndoDo(false));
+  };
+  // Ctrl+D: сонголтын эхний мөрийн утгыг доош бөглөнө (гар багана — утга, тэмдэг; хичээлийн нүд — тэмдэг).
+  const jrFillDown = () => {
+    const s = jrGrid?.sel(); if (!s || s.rows.length < 2) return toast("Доош бөглөхийн тулд хэд хэдэн мөр сонгоно уу (Shift+↓)");
+    const out = [];
+    for (const col of s.cols.map(jrColBy)) {
+      if (!col || (col.t !== "les" && col.t !== "man")) continue;
+      const src = jrMk(s.rows[0], col.mid) || {};
+      for (const uid of s.rows.slice(1)) out.push({ uid, mid: col.mid, v: src.v ?? null, m: src.m || "" });
+    }
+    const n = jrApply("fill", out);
+    toast(n ? `${n} нүд бөглөгдлөө` : "Бөглөх нүд алга");
+  };
+  // Хуулах: тоог түүхийгээр (78, «78%» биш) TSV + HTML хүснэгтээр — Excel-д шууд тоо болж бууна.
+  const jrCopyRows = (heads) => {
+    const s = jrGrid?.sel(); if (!s) return null;
+    const cs = s.cols.map(jrColBy).filter(Boolean), rows = heads ? [cs.map((x) => (x.t === "les" ? `${jrPos(x.l)} ${x.l.title}` : x.t === "man" ? x.col.title : jrColLabel(x)))] : [];
+    for (const uid of s.rows) { const st = jrFind(uid); if (st) rows.push(cs.map((x) => jrRaw(x, st))); }
+    return rows;
+  };
+  const jrInGrid = () => { const a = document.activeElement; return !!(jr && jrGrid && !jrEd && a?.matches?.("#journal tbody tr[data-uid] > [data-c]")); };
+  const onJrCopy = (e) => {
+    if (!jrInGrid() || !e.clipboardData) return;
+    const rows = jrCopyRows(false); if (!rows?.length) return;
+    e.clipboardData.setData("text/plain", G.toTSV(rows)); e.clipboardData.setData("text/html", G.toHTML(rows)); e.preventDefault();
+    const n = rows.length * rows[0].length; if (n > 1) toast(`${n} нүд хуулагдлаа`);
+  };
+  const jrCopyHeads = async () => {
+    const rows = jrCopyRows(true); if (!rows) return;
+    try { await navigator.clipboard.writeText(G.toTSV(rows)); toast("Толгойтойгоо хуулагдлаа"); } catch { toast("Хуулж чадсангүй — хөтчийн зөвшөөрлийг шалгана уу", true); }
+  };
+  /* Буулгах (Excel, Sheets-ээс): идэвхтэй нүднээс эхлэн байрлалаар, ачаалсан мөрүүд дээр. Гар баганад оноо/Ч/Т, хичээлийн нүдэнд
+     зөвхөн Ч/Т, «Бүлэг» баганад 50 хүртэл мөр. Нэгээс олон нүд бол эхлээд урьдчилан харуулна. */
+  const jrPaste = (data) => {
+    const at = jrGrid?.active(); if (!at || !data.length) return;
+    const cols = jrCols(), r0 = jrRowKeys.indexOf(at.r), c0 = cols.findIndex((x) => x.key === at.c); if (r0 < 0 || c0 < 0) return;
+    const ok = [], groups = [], bad = []; let ro = 0, same = 0;
+    data.forEach((line, i) => line.forEach((raw, j) => {
+      const uid = jrRowKeys[r0 + i], col = cols[c0 + j], s = uid && jrFind(uid);
+      if (!s || !col) { ro++; return; }
+      if (col.t === "group") { const g = jrNorm(raw).slice(0, 40); if (g === (s.group || "")) same++; else if (groups.length < 50) groups.push({ uid, group: g }); else ro++; return; }
+      if (col.t !== "les" && col.t !== "man") { ro++; return; }
+      const r = jrParseMark(col, raw), cur = jrMk(uid, col.mid) || {};
+      if (r.ro) { ro++; return; }
+      if (r.err) { bad.push(r.why); return; }
+      const v = col.t === "les" ? null : r.v === undefined ? cur.v ?? null : r.v, m = r.m === undefined ? cur.m || "" : r.m;
+      if (v === (cur.v ?? null) && m === (cur.m || "")) { same++; return; }
+      ok.push({ uid, mid: col.mid, v, m });
+    }));
+    const n = ok.length + groups.length, total = data.reduce((a, l) => a + l.length, 0);
+    const run = async () => {
+      const k = jrApply("paste", ok);
+      for (const g of groups) { try { await jrSave(g.uid, { group: g.group }); } catch (e) { toast(e.message, true); break; } }
+      toast(`${k + groups.length} нүд шинэчлэгдлээ` + (k ? " — буцаах бол энд дарна уу" : ""), false, k ? () => jrUndoDo(false) : undefined);
+    };
+    if (total === 1) { if (bad.length) return toast(`Буулгасангүй: ${bad[0]}`, true); if (ro) return toast("Энэ нүдэнд бичих боломжгүй", true); if (n) run(); return; }
+    const m = jrModal(`<span class="eyebrow">Буулгах</span><h3 class="h3">${total} нүд буулгах гэж байна</h3>
+      <p class="jr-paste-sum"><b>${n} нүд шинэчлэгдэнэ</b>${bad.length ? ` · <span class="an-bad">${bad.length} алдаатай (${esc(bad[0])}${bad.length > 1 ? " …" : ""})</span>` : ""}${ro ? ` · ${ro} бичих боломжгүй` : ""}${same ? ` · ${same} өөрчлөгдөхгүй` : ""}</p>
+      <p class="muted small">Идэвхтэй нүднээс баруун, доош байрлалаар буулгана. Гар баганад оноо эсвэл Ч/Т, хичээлийн нүдэнд зөвхөн Ч/Т, «Бүлэг» баганад 50 хүртэл мөр бичигдэнэ. Алдаатай, бичих боломжгүй нүдийг алгасна.</p>
+      <div class="jr-acts jr-acts-end"><button type="button" class="btn btn-ghost btn-sm" data-close>Болих</button><button type="button" class="btn btn-gold btn-sm" data-jr-paste-go${n ? "" : " disabled"}>Хэрэглэх</button></div>`, 520);
+    $("[data-jr-paste-go]", m).addEventListener("click", () => { jrClose(m); run(); });
+    $(n ? "[data-jr-paste-go]" : "[data-close]", m).focus();
+  };
+  const onJrPaste = (e) => {
+    if (!jrInGrid() || !e.clipboardData) return;
+    const text = e.clipboardData.getData("text/plain"); if (!text) return;
+    e.preventDefault(); jrPaste(G.parseTSV(text).slice(0, 2000));
+  };
+
+  // Нүдэн дэх засварлагч: kind "alias" (журнал дахь нэр) | "group" (бүлэг) | баганын түлхүүр (гар дүн "c:…", даалгаврын оноо "l:…").
+  // keep — дахин зурахын өмнөх утга, курсор.
   const jrEdit = (uid, kind, keep) => {
     if (jrEd) jrCommit(0);
-    const tr = $(`#journal tr[data-uid="${CSS.escape(uid)}"]`), s = jrFind(uid);
-    const cell = tr && $(kind === "alias" ? ":scope > th.jr-name" : ":scope > td.jr-g", tr);
-    if (!cell || !s) return false;
+    const tr = $(`#journal tr[data-uid="${CSS.escape(uid)}"]`), s = jrFind(uid), ek = jrEdKind(kind), col = ek === "mark" || ek === "asg" ? jrColBy(kind) : null, num = !!col;
+    const cell = tr && (ek === "alias" ? $(":scope > th.jr-name", tr) : ek === "group" ? $(":scope > td.jr-g", tr) : $(`:scope > td[data-c="${CSS.escape(kind)}"]`, tr));
+    if (!cell || !s || (ek === "asg" && !jrAsgInline(col, uid))) return false;
     clearTimeout(jrClickT); clearTimeout(jrRT);
-    const orig = kind === "alias" ? s.name || "" : s.group || "", inp = document.createElement("input");
-    Object.assign(inp, { className: "jr-edit", value: keep ? keep.value : orig, maxLength: kind === "alias" ? 80 : 40, autocomplete: "off", spellcheck: false, enterKeyHint: "next", placeholder: kind === "alias" ? s.account_name || s.name || "" : "Бүлгийн нэр…" });
-    if (kind === "group") inp.setAttribute("list", "jrGroups");
-    inp.setAttribute("aria-label", `${s.name || ""} — ${kind === "alias" ? "журнал дахь нэр" : "бүлэг"} (Enter — хадгалж дараагийнх руу, Esc — болих)`);
-    const who = kind === "alias" ? $(".jr-who", cell) : null;
+    const asg = ek === "asg" ? jrCellsOf(uid)[col.l.id].asg : null;
+    const orig = ek === "alias" ? s.name || "" : ek === "group" ? s.group || "" : ek === "mark" ? jrMarkText(jrMk(uid, col.mid)) : String(asg.score ?? ""), inp = document.createElement("input");
+    Object.assign(inp, { className: "jr-edit" + (num ? " jr-edit-n" : ""), value: keep ? keep.value : orig, maxLength: ek === "alias" ? 80 : ek === "group" ? 40 : 8, autocomplete: "off", spellcheck: false, enterKeyHint: "next",
+      placeholder: ek === "alias" ? s.account_name || s.name || "" : ek === "group" ? "Бүлгийн нэр…" : ek === "asg" ? "0–" + asg.max : col.col.kind === "pass" ? "1 / 0" : "0–" + jrNum(col.col.max) });
+    if (ek === "group") inp.setAttribute("list", "jrGroups");
+    if (num) inp.inputMode = "decimal";
+    inp.setAttribute("aria-label", num ? `${s.name || ""} — ${ek === "asg" ? col.l.title + " (оноо)" : col.col.title} (Enter — хадгалж доош, Tab — баруун тийш, Esc — болих)` : `${s.name || ""} — ${ek === "alias" ? "журнал дахь нэр" : "бүлэг"} (Enter — хадгалж дараагийнх руу, Esc — болих)`);
+    const who = ek === "alias" ? $(".jr-who", cell) : null;
     if (who) who.replaceWith(inp); else cell.replaceChildren(inp);
     cell.classList.add("jr-editing");
-    jrEd = { uid, kind, el: inp, cell, orig };
+    jrEd = { uid, kind, ek, col, el: inp, cell, orig };
+    const gk = ek === "alias" ? "name" : ek === "group" ? "group" : kind;
+    if (jrGrid && !jrGrid.isActive(uid, gk)) jrGrid.setActive(uid, gk, { focus: false }); // сонголт хэвээр (Ctrl+Enter бөглөхөд)
     inp.addEventListener("keydown", (e) => {
       if (jrEd?.el !== inp || e.isComposing) return;
-      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); jrCommit(e.shiftKey ? -1 : 1); }
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if ((e.ctrlKey || e.metaKey) && num) jrCommit(0, true); else jrCommit(e.shiftKey ? -1 : 1); }
+      else if (e.key === "Tab" && num) { e.preventDefault(); e.stopPropagation(); jrCommit({ dc: e.shiftKey ? -1 : 1 }); }
       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); jrCancel(); }
+      else e.stopPropagation(); // хүснэгтийн товчлол (сум, Delete, ч/т) засварлагч дотор ажиллахгүй
     });
     // Өөр цонх руу шилжихэд (жагсаалтаас хуулах г.м.) засварлагч нээлттэй үлдэнэ; хуудсан дотор өөр газар дарвал хадгална.
     inp.addEventListener("blur", () => { if (!inp._done && jrEd?.el === inp && document.hasFocus()) jrCommit(0); });
@@ -2599,11 +3094,33 @@ async function courseEditor(id) {
     try { if (keep) inp.setSelectionRange(keep.s0, keep.s1); else inp.select(); } catch {}
     return true;
   };
-  // Хадгалах (утга өөрчлөгдсөн бол): move 1/-1 — дараагийн/өмнөх мөрийн ижил нүд рүү (Enter / Shift+Enter), 0 — гол өөр тийш.
-  const jrCommit = (move) => {
+  // Хадгалах (утга өөрчлөгдсөн бол): move 1/-1 — дараагийн/өмнөх мөр (Enter / Shift+Enter), {dc} — баруун/зүүн (Tab), 0 — гол өөр тийш.
+  // fill — Ctrl+Enter: бичсэн утгаар сонгосон бүх нүдийг бөглөнө (гар дүн).
+  const jrCommit = (move, fill) => {
     const ed = jrEd; if (!ed) return;
+    const s = jrFind(ed.uid), v = jrNorm(ed.el.value), num = ed.ek === "mark" || ed.ek === "asg";
+    let mark = null, score = null;
+    const fail = (msg) => { toast(msg, true); if (!move && !fill) return jrCancel(true); ed.el.focus(); ed.el.select(); };
+    if (s && ed.ek === "mark" && (v !== ed.orig || fill)) { mark = jrParseMark(ed.col, v); if (mark.err) return fail(mark.err); }
+    if (s && ed.ek === "asg" && v !== ed.orig) {
+      // Дээд оноо: хичээлийн max (сервер: max_score, 0 бол 100) — нүдний asg.max 0 байж болно («Оноо 0–0» биш).
+      const n = G.parseNum(v), mx = +ed.col.l.max || +jrCellsOf(ed.uid)[ed.col.l.id]?.asg?.max || 100;
+      if (n == null || !Number.isInteger(n) || n < 0 || n > mx) return fail(`Оноо 0–${mx} хооронд бүхэл тоо байх ёстой`);
+      score = n;
+    }
     ed.el._done = true; jrEd = null;
-    const s = jrFind(ed.uid), v = jrNorm(ed.el.value);
+    if (num) {
+      ed.cell.classList.remove("jr-editing");
+      if (s) { ed.cell.textContent = ""; jrPaintTd(ed.cell, ed.col, s); }
+      if (mark) {
+        const cells = fill ? jrSelCells().filter((x) => x.col.t === "man" || mark.v === undefined) : [{ uid: ed.uid, col: ed.col }];
+        jrApply(fill ? "fill" : "grid", cells.map((x) => ({ uid: x.uid, mid: x.col.mid, ...(x.col.t === "man" ? mark : { m: mark.m }) })));
+      }
+      if (score != null) jrAsgSave(ed.uid, ed.col, score);
+      if (move || fill) { jrGrid?.setActive(ed.uid, ed.kind); if (move) jrGrid?.move(typeof move === "number" ? move : 0, move.dc || 0); }
+      if (jrDirty) jrRedrawSoon();
+      return;
+    }
     let patch = null, view = s;
     if (s && ed.kind === "group" && v !== ed.orig) { patch = { group: v }; view = { ...s, group: v }; }
     if (s && ed.kind === "alias" && v !== ed.orig) {
@@ -2620,29 +3137,365 @@ async function courseEditor(id) {
     if (move) ed.cell.focus({ preventScroll: true }); // сүүлийн мөр — нүдэн дээрээ үлдэнэ
     if (jrDirty) { if (move) jrRedraw(); else jrRedrawSoon(); }
   };
-  const jrCancel = () => {
+  const jrCancel = (noFocus) => {
     const ed = jrEd; if (!ed) return;
     ed.el._done = true; jrEd = null;
-    const s = jrFind(ed.uid); if (s) jrPaintCell(ed.cell, ed.kind, s, false);
-    ed.cell.focus({ preventScroll: true });
+    const s = jrFind(ed.uid);
+    if (ed.col) { ed.cell.classList.remove("jr-editing"); if (s) { ed.cell.textContent = ""; jrPaintTd(ed.cell, ed.col, s); } }
+    else if (s) jrPaintCell(ed.cell, ed.kind, s, false);
+    if (!noFocus) ed.cell.focus({ preventScroll: true });
     if (jrDirty) jrRedraw();
   };
-  // Гарнаас: нэр/бүлгийн нүдэн дээр F2 эсвэл Enter — засах; Space — нэр дээр дэлгэрэнгүй цонх, бүлэг дээр засах.
+  // Даалгаврын оноог нүднээс шууд: PUT …/submissions/{uid} {score} — тайлбар (feedback) илгээхгүй тул хадгалагдсан нь хэвээр.
+  const jrAsgSave = async (uid, col, score) => {
+    const x = jrCellsOf(uid)[col.l.id]?.asg; if (!x) return;
+    const old = x.score, k = uid + "|" + col.mid;
+    x.score = score; jrPendAdd(k, 1); jrPaintCells([uid]);
+    try { await api(`/api/courses/${c.id}/lessons/${col.l.id}/submissions/${encodeURIComponent(uid)}`, { method: "PUT", body: { score } }); jrQMsg = "Хадгалагдлаа ✓"; jrReloadSoon(); }
+    catch (e) { if (old == null) delete x.score; else x.score = old; toast(e.message, true); }
+    finally { jrPendAdd(k, -1); jrPaintCells([uid]); jrSaveState(); jrUnloadOff(); }
+  };
+  // Нүдийг нээх: detail (Space, хүрэлт) — дэлгэрэнгүй; эс бөгөөс (Enter, F2, хоёр товшилт) засах, уншихын нүд бол дэлгэрэнгүй.
+  const jrOpen = (uid, col, detail) => {
+    if (!col) return;
+    if (col.t === "name") return detail ? jrStudentModal(uid, true) : jrEdit(uid, "alias");
+    if (col.t === "group") return jrEdit(uid, "group");
+    if (col.t === "man") return jrEdit(uid, col.key);
+    if (col.t === "les") return !detail && jrAsgInline(col, uid) ? jrEdit(uid, col.key) : jrCellModal(uid, col.l.id);
+    if (col.t === "fin") return jrGradeModal(uid);
+    return jrStudentModal(uid);
+  };
+  /* Гарнаас (хүснэгтийн нүдэн дээр, засварлагчийн гадна): сум — шилжих, Shift+сум — сонголт сунгах, Ctrl+сум — өгөгдлийн зах,
+     Tab, Home/End, PageUp/Down, Enter/F2 — засах/дэлгэрэнгүй, Space — дэлгэрэнгүй, Shift/Ctrl+Space — мөр/багана, Ctrl+A,
+     Delete — цэвэрлэх, Ctrl+Z/Y, Ctrl+D, Ctrl+F, Alt+↓ — баганын цэс, ч/т — тэмдэг, ? — товчлолын жагсаалт. */
   const jrKey = (e) => {
-    const cell = jr && e.target.matches?.("#journal tbody th.jr-name[data-jr-student], #journal tbody td.jr-g[data-jr-group]") ? e.target : null;
-    if (!cell || e.altKey || e.ctrlKey || e.metaKey) return false;
-    const uid = cell.closest("tr").dataset.uid, isName = cell.matches("th");
-    if (e.key === "F2" || e.key === "Enter") { e.preventDefault(); jrEdit(uid, isName ? "alias" : "group"); return true; }
-    if (e.key === " ") { e.preventDefault(); if (isName) jrStudentModal(uid, true); else jrEdit(uid, "group"); return true; }
-    if (!isName && e.key.length === 1 && !e.repeat) { e.preventDefault(); jrEdit(uid, "group", { value: e.key, s0: 1, s1: 1 }); return true; } // бүлгийн нүдэнд шууд бичиж эхэлнэ (Excel шиг)
+    if (e.target.matches?.("[data-jr-outof]")) { // «Нэгдсэн хувь»: Enter — хадгална (change), Esc — буцаана
+      if (e.key === "Enter") { e.preventDefault(); e.target.blur(); return true; }
+      if (e.key === "Escape") { e.target.value = jrOn() ? jrNum(jrConf.cfg.out_of, 1) : ""; jrUniErr(""); e.target.blur(); return true; }
+      return false;
+    }
+    const cell = jr && jrGrid && e.target.matches?.("#journal tbody tr[data-uid] > [data-c]") ? e.target : null;
+    if (!cell || e.isComposing) return false;
+    const uid = cell.parentElement.dataset.uid, key = cell.dataset.c, col = jrColBy(key); if (!col) return false;
+    if (!jrGrid.isActive(uid, key)) jrGrid.setActive(uid, key, { focus: false, scroll: false });
+    const k = e.key, ctrl = e.ctrlKey || e.metaKey, sh = e.shiftKey, hit = () => { e.preventDefault(); return true; };
+    const arrow = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[k];
+    if (arrow) {
+      if (e.altKey) { if (k !== "ArrowDown") return false; jrColMenu(key); return hit(); }
+      jrGrid.move(arrow[0], arrow[1], { extend: sh, jump: ctrl }); return hit();
+    }
+    if (e.altKey) return false;
+    if (k === "Tab") return !ctrl && jrGrid.move(0, sh ? -1 : 1) ? hit() : false;
+    if (k === "Home" || k === "End") { jrGrid.edge(ctrl ? (k === "Home" ? "first" : "last") : k === "Home" ? "rowStart" : "rowEnd", sh); return hit(); }
+    if (k === "PageUp" || k === "PageDown") { jrGrid.page(k === "PageUp" ? -1 : 1, sh); return hit(); }
+    if (ctrl) {
+      switch (e.code) {
+        case "KeyA": jrGrid.selectAll(); return hit();
+        case "KeyZ": jrUndoDo(sh); return hit();
+        case "KeyY": jrUndoDo(true); return hit();
+        case "KeyD": jrFillDown(); return hit();
+        case "KeyF": { const i = $("#journal .jr-search input"); if (!i) return false; i.focus(); i.select(); return hit(); }
+        case "KeyC": if (!sh) return false; jrCopyHeads(); return hit();
+        case "Space": jrGrid.selectCol(); return hit();
+      }
+      return false;
+    }
+    if (k === " ") { if (sh) jrGrid.selectRow(); else jrOpen(uid, col, true); return hit(); }
+    if (k === "Enter" || k === "F2") { jrOpen(uid, col, false); return hit(); }
+    if (k === "Escape") return jrGrid.collapse() ? hit() : false;
+    if (k === "Delete" || k === "Backspace") { jrClearSel(); return hit(); }
+    if (k === "?") { jrHelp(); return hit(); }
+    if (k.length === 1 && !e.repeat) {
+      const low = k.toLowerCase(), grade = col.t === "les" || col.t === "man";
+      if (grade && jrConf.has && (low === "ч" || low === "т")) { jrSetMark(low === "ч" ? "EX" : "AB"); return hit(); }
+      if (col.t === "group") { jrEdit(uid, "group", { value: k, s0: 1, s1: 1 }); return hit(); } // бүлгийн нүдэнд шууд бичиж эхэлнэ (Excel шиг)
+      if (col.t === "man" || (/\d/.test(k) && jrAsgInline(col, uid))) { jrEdit(uid, key, { value: k, s0: 1, s1: 1 }); return hit(); }
+    }
     return false;
   };
-  // Нэр дээр хоёр товшвол журнал дахь нэрийг засна (нэг товшилтын дэлгэрэнгүй цонхыг цуцална).
+  // Хоёр товшилт: нэр дээр — журнал дахь нэрийг засна (нэг товшилтын дэлгэрэнгүй цонхыг цуцална); дүнгийн нүд дээр — засах/дэлгэрэнгүй.
   const onJrDblClick = (e) => {
-    const nm = jr && !e.target.closest(".jr-edit") && e.target.closest("#journal tbody th.jr-name[data-jr-student]"); if (!nm) return;
-    clearTimeout(jrClickT); jrClickT = 0; getSelection()?.removeAllRanges();
-    jrEdit(nm.closest("tr").dataset.uid, "alias");
+    if (!jr || e.target.closest(".jr-edit")) return;
+    const nm = e.target.closest("#journal tbody th.jr-name[data-jr-student]");
+    if (nm) {
+      clearTimeout(jrClickT); jrClickT = 0; getSelection()?.removeAllRanges();
+      jrEdit(nm.closest("tr").dataset.uid, "alias");
+      return;
+    }
+    const td = e.target.closest("#journal tbody tr[data-uid] > td[data-c]"); if (!td || td.dataset.c === "group") return;
+    getSelection()?.removeAllRanges(); jrOpen(td.parentElement.dataset.uid, jrColBy(td.dataset.c), false);
   };
+  // Хулгана: дарж сонгоно, Shift+дарж эсвэл чирж муж сонгоно (нэрийн нүдийг чирэх нь бүлэгт зөөх хэвээр).
+  const JR_FINE = matchMedia("(pointer:fine)");
+  let jrDragSel = false;
+  const jrCellAt = (t) => t.closest?.("#journal tbody tr[data-uid] > [data-c]");
+  const onJrMouseDown = (e) => {
+    if (!jr || !jrGrid || e.button !== 0 || e.target.closest(".jr-edit")) return;
+    const cell = jrCellAt(e.target); if (!cell) return;
+    const uid = cell.parentElement.dataset.uid, key = cell.dataset.c;
+    if (e.shiftKey && jrGrid.active()) { e.preventDefault(); jrGrid.extendTo(uid, key, { scroll: false }); return; }
+    jrGrid.setActive(uid, key, { focus: false, scroll: false });
+    if (cell.tagName === "TD") { jrDragSel = true; window.addEventListener("mouseup", () => { jrDragSel = false; }, { once: true }); }
+  };
+  const onJrMouseOver = (e) => {
+    if (!jrDragSel || !(e.buttons & 1) || jrEd) return;
+    const cell = jrCellAt(e.target); if (!cell || jrGrid.sel()?.count === 1 && jrGrid.isActive(cell.parentElement.dataset.uid, cell.dataset.c)) return;
+    jrGrid.extendTo(cell.parentElement.dataset.uid, cell.dataset.c, { focus: false, scroll: false });
+  };
+
+  /* ---- Дүнгийн тохиргоо (PUT …/journal/config): «Нэгдсэн хувь», гар баганууд, тооцох арга, жин, хуваарь ---- */
+  const JR_CATS = [{ id: "exam", name: "Шалгалт", w: 40 }, { id: "asg", name: "Даалгавар", w: 30 }, { id: "manual", name: "Гар дүн", w: 20 }, { id: "lesson", name: "Хичээл (идэвх)", w: 10 }];
+  const jrDefCfg = (outOf = 100, on = false) => ({ v: 1, on, mode: "avg", out_of: outOf, cats: JR_CATS.map((x) => ({ ...x })), lesson_cat: {}, cols: [], scale: { preset: "pct" }, pass: 60, missing: "zero", round: 1 });
+  // Одоогийн тохиргоонд (байхгүй бол анхдагч) ганц өөрчлөлт (mut) хийж хадгална. 409 (өөр багш өөрчилсөн) бол шинэ тохиргоонд
+  // дахин хэрэглэж нэг удаа давтана. dry — юу ч хадгалахгүй, үнэлгээ өөрчлөгдөх суралцагчдыг буцаана.
+  const jrCfgPut = async (mut, dry) => {
+    const send = (base, ver) => { const cfg = base ? JSON.parse(JSON.stringify(base)) : jrDefCfg(); mut(cfg); return api(`/api/me/courses/${c.id}/journal/config${dry ? "?dry_run=1" : ""}`, { method: "PUT", body: { ver, config: cfg } }); };
+    let r;
+    try { r = await send(jrConf.cfg, jrConf.ver); }
+    catch (e) { if (e.status !== 409 || dry) throw e; r = await send(e.data?.config || null, +e.data?.ver || 0); }
+    if (!dry) { jrConf = { cfg: r.config, ver: +r.ver || 0, has: true }; jrConfSeq = ++jrSeq; }
+    return r;
+  };
+  const jrUniErr = (msg) => { const el = $("#journal .jr-uni-err"), inp = $("#journal [data-jr-outof]"); if (el) { el.textContent = msg; el.hidden = !msg; } if (inp) inp.setAttribute("aria-invalid", String(!!msg)); };
+  // «Нэгдсэн хувь»: утга → тохиргоо асаж out_of солигдоно (тохиргоогүй бол анхдагчаар үүснэ); хоосон → унтарна (жин, багана хэвээр).
+  let jrUniBusy = false;
+  const jrOutOf = async (inp) => {
+    if (jrUniBusy) return;
+    const raw = inp.value.trim(), cur = jrOn() ? jrConf.cfg.out_of : null;
+    let x = null;
+    if (raw) {
+      const n = G.parseNum(raw);
+      if (n == null || n <= 0 || n > 100) return jrUniErr("Нэгдсэн хувь 0-ээс их, 100-аас ихгүй тоо байх ёстой (жишээ нь 70)");
+      x = Math.round(n * 10) / 10;
+      if (x <= 0) return jrUniErr("Нэгдсэн хувь 0-ээс их, 100-аас ихгүй тоо байх ёстой (жишээ нь 70)");
+    }
+    jrUniErr("");
+    if (x === cur) { inp.value = x == null ? "" : jrNum(x, 1); return; }
+    jrUniBusy = true; inp.disabled = true;
+    try {
+      await jrCfgPut((cfg) => { if (x == null) cfg.on = false; else { cfg.on = true; cfg.out_of = x; } });
+      toast(x == null ? "Нэгдсэн хувь унтарлаа — тохиргоо, гар баганууд хэвээр" : `Нэгдсэн хувь ${jrNum(x, 1)}% — бүх хичээлийн дунджийг ${jrNum(x, 1)} хуваарьт тооцлоо ✓`);
+      await loadJournal();
+    } catch (e) { inp.disabled = false; jrUniErr(e.message); }
+    finally { jrUniBusy = false; const i = $("#journal [data-jr-outof]"); if (i) i.disabled = false; }
+  };
+  const jrCatList = () => (jrConf.cfg?.cats?.length ? jrConf.cfg.cats : JR_CATS);
+  // Гар багана нэмэх / засах.
+  const jrColModal = (old) => {
+    const x = old || { title: "", short: "", kind: "num", max: 10, cat: "", after: "", date: "" }, sel = (a, b) => (a === b ? " selected" : "");
+    const m = jrModal(`<span class="eyebrow">Гар дүн</span><h3 class="h3">${old ? "Багана засах" : "Шинэ багана"}</h3>
+      <p class="muted small">Платформоос гадуурх дүнг (ам шалгалт, цаасан даалгавар, идэвх, ирц) гараар оруулах багана. Нүдэнд оноогоо бичнэ; Ч — чөлөөтэй (тооцохгүй), Т — тасалсан (0).</p>
+      <form class="jr-meta jr-colf" novalidate>
+        <div class="jr-meta-f"><label>Нэр<input name="title" maxlength="40" value="${esc(x.title)}" placeholder="Ам шалгалт" autocomplete="off" required></label>
+          <label>Товч нэр (толгойд)<input name="short" maxlength="8" value="${esc(x.short || "")}" placeholder="Ам1" autocomplete="off"></label></div>
+        <div class="jr-meta-f"><label>Төрөл<select name="kind"><option value="num"${sel(x.kind, "num")}>Оноо</option><option value="pass"${sel(x.kind, "pass")}>Тэнцсэн/Тэнцээгүй</option></select></label>
+          <label data-jr-max>Дээд оноо<input name="max" inputmode="decimal" maxlength="7" value="${esc(jrNum(x.max))}" autocomplete="off"></label></div>
+        <div class="jr-meta-f"><label>Ангилал<select name="cat"><option value="">Гар дүн (анхдагч)</option>${jrCatList().filter((k) => k.id !== "manual").map((k) => `<option value="${esc(k.id)}"${sel(x.cat, k.id)}>${esc(k.name)}</option>`).join("")}</select></label>
+          <label>Огноо<input name="date" type="date" value="${esc(x.date || "")}"></label></div>
+        <label>Байрлал<select name="after"><option value="">Төгсгөлд (бүх хичээлийн ард)</option>${jr.lessons.map((l) => `<option value="${esc(l.id)}"${sel(x.after, l.id)}>${jrPos(l)} · ${esc(l.title)} — ард нь</option>`).join("")}</select></label>
+        <p class="muted small">Ангилал нь «Ангиллын жинтэй» аргаар тооцоход хэрэглэгдэнэ. Огноо нь «Хугацаа өнгөрсөн бол 0» тооцоонд хугацаа болно.</p>
+        <p class="form-error" role="alert"></p>
+        <div class="jr-acts jr-acts-end">${old ? `<button type="button" class="btn btn-danger btn-sm" data-jr-coldel>${ico("trash", 15)}Устгах</button>` : ""}<button type="button" class="btn btn-ghost btn-sm" data-close>Болих</button><button class="btn btn-gold btn-sm">Хадгалах</button></div></form>`, 560);
+    const f = $("form", m), F = f.elements, err = $(".form-error", f), mx = $("[data-jr-max]", f);
+    const kindSync = () => { mx.hidden = F.kind.value === "pass"; }; kindSync();
+    F.kind.addEventListener("change", kindSync);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault(); err.textContent = "";
+      const v = { title: jrNorm(F.title.value), short: jrNorm(F.short.value), kind: F.kind.value, max: F.kind.value === "pass" ? 1 : G.parseNum(F.max.value), cat: F.cat.value, after: F.after.value, date: F.date.value };
+      if (!v.title) { err.textContent = "Баганын нэрээ бичнэ үү"; return F.title.focus(); }
+      if (v.max == null || v.max < 1 || v.max > 1000) { err.textContent = "Дээд оноо 1–1000 байх ёстой"; return F.max.focus(); }
+      v.max = Math.round(v.max * 100) / 100;
+      const b = $("button.btn-gold", f); b.disabled = true;
+      try {
+        await jrCfgPut((cfg) => {
+          const y = { ...v }; if (y.cat && !cfg.cats.some((k) => k.id === y.cat)) y.cat = "";
+          const cur = old && cfg.cols.find((z) => z.id === old.id);
+          if (cur) Object.assign(cur, y); else cfg.cols.push({ id: "", ...y, deleted: false });
+        });
+        jrClose(m); toast(old ? "Багана хадгалагдлаа ✓" : `«${v.title}» багана нэмэгдлээ — нүдэнд оноогоо бичээд Enter дарна уу`);
+        await loadJournal();
+      } catch (x2) { err.textContent = x2.message; b.disabled = false; }
+    });
+    $("[data-jr-coldel]", f)?.addEventListener("click", () => { jrClose(m); jrColDel(old); });
+    F.title.focus();
+  };
+  const jrColDel = async (col) => {
+    if (!col || !confirm(`«${col.title}» баганыг устгах уу?\nОруулсан дүн нь журналд харагдахаа больж, нийт дүнд тооцогдохгүй.`)) return;
+    try { await jrCfgPut((cfg) => { const y = cfg.cols.find((z) => z.id === col.id); if (y) y.deleted = true; }); toast(`«${col.title}» багана устлаа`); await loadJournal(); }
+    catch (e) { toast(e.message, true); }
+  };
+  // «Дүнгийн тохиргоо»: Нэгдсэн хувь, тооцох арга (энгийн дундаж ↔ ангиллын жинтэй), ангилал ба жин, хичээл → ангилал,
+  // хуваарь, хоосон дүн. Хадгалахын өмнө dry_run — хэдэн суралцагчийн үнэлгээ өөрчлөгдөхийг асууна.
+  const JR_SCALES = [["pct", "Хувиар"], ["mn", "МУИС 12 шатлал (A … F)"], ["af", "A–F"], ["pass", "Тэнцсэн/Тэнцээгүй"]];
+  const jrGradingModal = () => {
+    const cfg = jrConf.cfg, st = JSON.parse(JSON.stringify(cfg || jrDefCfg(100, true))), L = jr.lessons;
+    st.lesson_cat ||= {}; st.cats ||= [];
+    const kindCat = { exam: "exam", assignment: "asg", lesson: "lesson" }, kindName = { exam: "шалгалт", assignment: "даалгавар", lesson: "хичээл" };
+    const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`;
+    const scales = st.scale?.preset === "custom" ? [...JR_SCALES, ["custom", "Өөрийн хуваарь"]] : JR_SCALES;
+    const m = jrModal(`<span class="eyebrow">Журнал</span><h3 class="h3">Дүнгийн тохиргоо</h3>
+      <form class="jr-gradef" novalidate>
+        <div class="jr-gsec jr-gtop"><label class="jr-gout">Нэгдсэн хувь<span class="jr-uni-in"><input name="out_of" inputmode="decimal" maxlength="6" placeholder="—" value="${cfg && !cfg.on ? "" : esc(jrNum(st.out_of, 1))}" autocomplete="off"><i aria-hidden="true">%</i></span>
+            <small class="muted">Нийт хувийг энэ хуваарьт шилжүүлнэ: 70 гэвэл 80%-ийн дундаж 56 болно. Хоосон орхивол нийт дүн тооцохгүй.</small></label>
+          <fieldset class="jr-gmode"><legend>Тооцох арга</legend>
+            <label class="check"><input type="radio" name="mode" value="avg"${st.mode !== "weighted" ? " checked" : ""}> Бүх хичээлийн энгийн дундаж</label>
+            <label class="check"><input type="radio" name="mode" value="weighted"${st.mode === "weighted" ? " checked" : ""}> Ангиллын жинтэй</label></fieldset></div>
+        <div class="jr-gsec" data-jr-cats></div>
+        <div class="jr-gsec" data-jr-lc></div>
+        <div class="jr-gsec"><h4>Дүнгийн хуваарь</h4><div class="jr-meta-f jr-g3"><label>Хуваарь<select name="preset">${scales.map(([v, t]) => opt(v, t, st.scale?.preset || "pct")).join("")}</select></label>
+          <label>Тэнцэх босго, %<input name="pass" inputmode="decimal" maxlength="5" value="${esc(jrNum(st.pass))}" autocomplete="off"></label>
+          <label>Бутархайн орон<select name="round">${[0, 1, 2].map((v) => opt(String(v), String(v), String(st.round ?? 1))).join("")}</select></label></div></div>
+        <div class="jr-gsec"><h4>Хоосон дүн</h4><label>Үзээгүй хичээл, өгөөгүй шалгалт/даалгавар, оруулаагүй гар дүнг<select name="missing">${[["zero", "0 гэж тооцно"], ["zero_due", "Хугацаа өнгөрсөн бол 0"], ["skip", "Тооцохгүй"]].map(([v, t]) => opt(v, t, st.missing || "zero")).join("")}</select></label>
+          <p class="muted small">Ч (чөлөөтэй) тэмдэгтэй нүд хэзээ ч тооцогдохгүй, Т (тасалсан) үргэлж 0.</p></div>
+        <p class="form-error" role="alert"></p>
+        <div class="jr-acts jr-acts-end" data-jr-step1><button type="button" class="btn btn-ghost btn-sm" data-close>Болих</button><button class="btn btn-gold btn-sm">Хадгалах</button></div>
+        <div class="jr-dry" data-jr-dry hidden></div></form>`, 720);
+    const f = $("form", m), F = f.elements, err = $(".form-error", f), catsBox = $("[data-jr-cats]", f), lcBox = $("[data-jr-lc]", f), dry = $("[data-jr-dry]", f), step1 = $("[data-jr-step1]", f);
+    const mode = () => (F.mode.value === "weighted" ? "weighted" : "avg");
+    const draw = () => {
+      const w = mode() === "weighted", sum = st.cats.reduce((a, k) => a + (+k.w || 0), 0);
+      catsBox.hidden = !w;
+      catsBox.innerHTML = `<h4>Ангилал ба жин</h4>${st.cats.map((k, i) => `<div class="jr-cat" data-i="${i}"><input data-cn maxlength="40" value="${esc(k.name)}" aria-label="Ангиллын нэр" autocomplete="off"><span class="jr-uni-in"><input data-cw inputmode="decimal" maxlength="5" value="${esc(jrNum(k.w))}" aria-label="«${esc(k.name)}» ангиллын жин" autocomplete="off"><i aria-hidden="true">%</i></span><button type="button" class="icon-btn" data-cat-del title="Ангиллыг хасах" aria-label="«${esc(k.name)}» ангиллыг хасах">${ico("x", 15)}</button></div>`).join("")}
+        <div class="jr-acts"><button type="button" class="btn btn-glass btn-sm" data-cat-add${st.cats.length >= 12 ? " disabled" : ""}>${ico("plus", 14)}Ангилал</button><button type="button" class="btn btn-ghost btn-sm" data-cat-preset>Санал болгох: Шалгалт 40 · Даалгавар 30 · Гар дүн 20 · Хичээл 10</button></div>
+        <p class="small ${Math.abs(sum - 100) > 1e-6 ? "jr-warn" : "muted"}" data-jr-wsum>${Math.abs(sum - 100) > 1e-6 ? `Жингийн нийлбэр ${jrNum(sum)} — 100 биш тул харьцаагаар тооцно.` : "Жингийн нийлбэр 100."} Дүнгүй ангилал тооцоонд орохгүй.</p>`;
+      lcBox.innerHTML = `<h4>${w ? "Хичээл → ангилал" : "Нийт дүнд тооцох хичээл"}</h4><div class="jr-lc">${L.map((l) => { const v = st.lesson_cat[l.id], def = st.cats.find((k) => k.id === kindCat[l.kind]);
+        return `<label class="jr-lc-r${w ? "" : " check"}">${w ? "" : `<input type="checkbox" data-lc="${esc(l.id)}"${v === "" ? "" : " checked"}>`}<span>${jrPos(l)} · ${esc(l.title)} <small class="muted">${kindName[l.kind] || ""}</small></span>${w ? `<select data-lc="${esc(l.id)}" aria-label="${esc(l.title)} — ангилал">${opt("__d", `Анхдагч (${def ? def.name : "ангилалгүй"})`, v === undefined ? "__d" : "")}${st.cats.map((k) => opt(k.id, k.name, v)).join("")}${opt("__x", "Тооцохгүй", v === "" ? "__x" : "")}</select>` : ""}</label>`; }).join("") || `<p class="muted small">Хичээл алга.</p>`}</div>
+        ${jrManCols().length ? `<p class="muted small">Гар баганууд (${jrManCols().map((x) => esc(x.short || x.title)).join(", ")}) үргэлж тооцогдоно — ангиллыг нь баганын цэснээс «Багана засах»-аар солино.</p>` : ""}`;
+    };
+    // Маягтаас st руу (дахин зурахын өмнө, хадгалахын өмнө).
+    const pull = () => {
+      st.mode = mode();
+      $$(".jr-cat", catsBox).forEach((row) => { const k = st.cats[+row.dataset.i]; if (!k) return; k.name = jrNorm($("[data-cn]", row).value); const w = G.parseNum($("[data-cw]", row).value); k.w = w == null ? NaN : w; });
+      $$("[data-lc]", lcBox).forEach((el) => {
+        const lid = el.dataset.lc;
+        if (el.type === "checkbox") { if (!el.checked) st.lesson_cat[lid] = ""; else if (st.lesson_cat[lid] === "") delete st.lesson_cat[lid]; }
+        else if (el.value === "__d") delete st.lesson_cat[lid]; else st.lesson_cat[lid] = el.value === "__x" ? "" : el.value;
+      });
+    };
+    draw();
+    f.addEventListener("change", (e) => { if (e.target.name === "mode") { pull(); draw(); } else if (e.target.matches("[data-cw]")) { pull(); const k = document.activeElement; draw(); if (k?.matches?.("[data-cw],[data-cn]")) $(`.jr-cat[data-i="${k.closest(".jr-cat")?.dataset.i}"] ${k.matches("[data-cw]") ? "[data-cw]" : "[data-cn]"}`, catsBox)?.focus(); } });
+    f.addEventListener("click", (e) => {
+      const del = e.target.closest("[data-cat-del]");
+      if (del) { pull(); const [k] = st.cats.splice(+del.closest(".jr-cat").dataset.i, 1); for (const lid in st.lesson_cat) if (st.lesson_cat[lid] === k.id) delete st.lesson_cat[lid]; return draw(); }
+      if (e.target.closest("[data-cat-add]")) { pull(); st.cats.push({ id: "k" + Math.random().toString(36).slice(2, 8), name: "Шинэ ангилал", w: 0 }); draw(); const i = $$("[data-cn]", catsBox).pop(); i?.focus(); i?.select(); return; }
+      if (e.target.closest("[data-cat-preset]")) { pull(); for (const d of JR_CATS) { const k = st.cats.find((y) => y.id === d.id); if (k) k.w = d.w; else st.cats.push({ ...d }); } for (const k of st.cats) if (!JR_CATS.some((d) => d.id === k.id)) k.w = 0; return draw(); }
+      if (e.target.closest("[data-jr-dry-back]")) { dry.hidden = true; step1.hidden = false; return; }
+      if (e.target.closest("[data-jr-dry-go]")) return save(e.target.closest("button"));
+    });
+    let outOf = null, pass = 60;
+    const mut = (c2) => {
+      c2.on = outOf != null; if (outOf != null) c2.out_of = outOf;
+      c2.mode = st.mode; c2.cats = st.cats.map((k) => ({ id: k.id, name: k.name, w: k.w }));
+      const ids = new Set(c2.cats.map((k) => k.id));
+      c2.lesson_cat = {}; for (const lid in st.lesson_cat) if (st.lesson_cat[lid] === "" || ids.has(st.lesson_cat[lid])) c2.lesson_cat[lid] = st.lesson_cat[lid];
+      for (const x of c2.cols || []) if (x.cat && !ids.has(x.cat)) x.cat = "";
+      c2.scale = F.preset.value === "custom" ? { preset: "custom", bands: c2.scale?.bands || st.scale?.bands || [] } : { preset: F.preset.value };
+      c2.pass = pass; c2.missing = F.missing.value; c2.round = +F.round.value || 0;
+    };
+    const save = async (b) => {
+      b.disabled = true; err.textContent = "";
+      try { await jrCfgPut(mut); jrClose(m); toast("Дүнгийн тохиргоо хадгалагдлаа ✓"); await loadJournal(); }
+      catch (x) { err.textContent = x.message; b.disabled = false; }
+    };
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault(); if (!dry.hidden) return;
+      pull(); err.textContent = "";
+      const raw = F.out_of.value.trim(), n = raw ? G.parseNum(raw) : null;
+      if (raw && (n == null || n <= 0 || n > 100)) { err.textContent = "Нэгдсэн хувь 0-ээс их, 100-аас ихгүй тоо байх ёстой (жишээ нь 70)"; return F.out_of.focus(); }
+      outOf = n == null ? null : Math.round(n * 10) / 10;
+      const p = G.parseNum(F.pass.value);
+      if (p == null || p < 0 || p > 100) { err.textContent = "Тэнцэх босго 0–100 байх ёстой"; return F.pass.focus(); }
+      pass = p;
+      if (st.cats.some((k) => !k.name)) { err.textContent = "Ангиллын нэр хоосон байна"; return; }
+      if (st.cats.some((k) => !(k.w >= 0 && k.w <= 100))) { err.textContent = "Ангиллын жин 0–100 байх ёстой"; return; }
+      if (st.mode === "weighted" && !st.cats.some((k) => k.w > 0)) { err.textContent = "Дор хаяж нэг ангилалд жин өгнө үү"; return; }
+      const b = $("button.btn-gold", step1); b.disabled = true;
+      try {
+        const r = await jrCfgPut(mut, true);
+        if (!r.count) return await save(b);
+        const list = (r.changes || []).slice(0, 10).map((x) => `<li><b>${esc(x.name)}</b>: ${esc(x.from ?? "—")} → ${esc(x.to ?? "—")}</li>`).join("");
+        dry.innerHTML = `<p><b>${+r.count} суралцагчийн үнэлгээ өөрчлөгдөнө. Хадгалах уу?</b></p><ul class="jr-dry-l">${list}${r.count > 10 ? `<li class="muted">… ба бусад ${r.count - 10}</li>` : ""}</ul>
+          <div class="jr-acts jr-acts-end"><button type="button" class="btn btn-ghost btn-sm" data-jr-dry-back>Буцах</button><button type="button" class="btn btn-gold btn-sm" data-jr-dry-go>Хадгалах</button></div>`;
+        dry.hidden = false; step1.hidden = true; $("[data-jr-dry-go]", dry).focus();
+      } catch (x) { err.textContent = x.message; }
+      finally { b.disabled = false; }
+    });
+  };
+  // Суралцагчийн нийт дүнгийн задаргаа (Нийт %, Нэгдсэн, Үнэлгээ нүднээс).
+  const jrGradeModal = (uid) => {
+    const s = jrFind(uid), g = s?.grade, cfg = jrConf.cfg; if (!s || !g || !cfg) return;
+    const rows = [["Нийт хувь", g.pct != null ? `<b>${jrNum(g.pct)}%</b>` : "— (тооцох дүн алга)"]];
+    if (g.val != null) rows.push([`Нэгдсэн /${esc(jrNum(g.out_of, 1))}`, `Дундаж ${jrNum(g.pct)}% × ${jrNum(g.out_of, 1)}% = <b>${jrNum(g.val)}</b>`]);
+    if (g.letter) rows.push(["Үнэлгээ", `<span class="jr-c ${jrBand(g)}">${esc(g.letter)}</span>${g.gpa != null ? ` · голч ${jrNum(g.gpa)}` : ""}`]);
+    if (g.pct != null) rows.push(["Төлөв", g.pass ? "✓ Тэнцсэн" : `Тэнцээгүй (босго ${jrNum(cfg.pass)}%)`]);
+    rows.push(["Тооцсон арга", cfg.mode === "weighted" ? "Ангиллын жинтэй" : "Бүх хичээлийн энгийн дундаж"]);
+    const fl = jrFlags(g); if (fl) rows.push(["Анхаарах", esc(fl)]);
+    const cats = (cfg.cats || []).filter((k) => g.cats && k.id in g.cats);
+    jrModal(`<span class="eyebrow">Нийт дүн</span><h3 class="h3">${esc(s.name)}</h3>
+      <dl class="jr-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+      ${cats.length ? `<h4 class="jr-rb-h">Ангиллаар</h4><table class="tbl"><thead><tr><th>Ангилал</th>${cfg.mode === "weighted" ? "<th>Жин</th>" : ""}<th>Дундаж хувь</th></tr></thead><tbody>${cats.map((k) => `<tr><td>${esc(k.name)}</td>${cfg.mode === "weighted" ? `<td>${jrNum(k.w)}%</td>` : ""}<td>${g.cats[k.id] == null ? `<span class="muted">дүнгүй</span>` : `<b>${jrNum(g.cats[k.id])}%</b>`}</td></tr>`).join("")}</tbody></table>` : ""}
+      <p class="muted small" style="margin:12px 0 0">Тооцоог сервер хийнэ. Арга, жин, хуваарийг «Дүнгийн тохиргоо»-ноос өөрчилнө.</p>`, 560);
+  };
+  const jrHelp = () => {
+    const K = [["← ↑ → ↓", "Нүд хооронд шилжих"], ["Shift + сум", "Сонголтыг сунгах"], ["Ctrl + сум", "Өгөгдлийн зах руу үсрэх"], ["Tab / Shift+Tab", "Баруун / зүүн нүд"], ["Home / End", "Мөрийн эхлэл / төгсгөл"], ["Ctrl+Home / Ctrl+End", "Хүснэгтийн эхлэл / төгсгөл"], ["PageUp / PageDown", "Дэлгэцээр дээш / доош"],
+      ["Enter / F2", "Засах (уншихын нүдэнд — дэлгэрэнгүй)"], ["Тоо, үсэг", "Гар баганад шууд бичиж эхлэх"], ["ч / т", "Ч — чөлөөтэй, Т — тасалсан тэмдэг (дахин дарвал арилна)"], ["Space", "Дэлгэрэнгүй"], ["Shift+Space / Ctrl+Space", "Мөр / баганыг сонгох"], ["Ctrl+A", "Бүгдийг сонгох"],
+      ["Delete", "Сонгосон гар дүн, тэмдгийг цэвэрлэх"], ["Ctrl+C / Ctrl+Shift+C", "Хуулах / толгойтой нь хуулах"], ["Ctrl+V", "Excel-ээс буулгах"], ["Ctrl+D", "Эхний мөрийн утгаар доош бөглөх"], ["Ctrl+Enter", "Бичсэн утгаар сонголтыг бөглөх (засварлагч дотор)"], ["Ctrl+Z / Ctrl+Y", "Буцаах / дахих"], ["Ctrl+F", "Нэрээр хайх"], ["Alt+↓", "Баганын цэс (эрэмбэ, шүүлт)"], ["Esc", "Сонголтыг арилгах / засварыг болих"]];
+    jrModal(`<span class="eyebrow">Журнал</span><h3 class="h3">Гарын товчлол</h3><table class="tbl jr-keys"><tbody>${K.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join("")}</tbody></table>
+      <p class="muted small" style="margin:12px 0 0">Засварлагч дотор: Enter / Shift+Enter — хадгалж доош / дээш, Tab — хадгалж баруун тийш, Esc — болих.</p>`, 560);
+  };
+  // Баганын цэс: эрэмбэ, шүүлт (сервертэй ижил түлхүүр), гар баганад засах/устгах.
+  let jrMenuEl = null;
+  const jrColMenuClose = (refocus) => { const m = jrMenuEl; if (!m) return; jrMenuEl = null; m._kill(); if (refocus) jrGrid?.focus(); };
+  const jrColMenu = (key, anchor) => {
+    jrColMenuClose();
+    const col = jrColBy(key); if (!col) return;
+    anchor ||= $(`#journal thead th[data-jr-col="${CSS.escape(key)}"]`); if (!anchor) return;
+    const sk = jrSortKey(col), has = (f) => jrSF.f.includes(f), num = col.t !== "name" && col.t !== "group" && col.key !== "letter";
+    const it = (act, label, on) => `<button type="button" role="menuitemcheckbox" aria-checked="${!!on}" data-act="${esc(act)}">${label}</button>`;
+    let h = `<b class="jr-menu-h">${esc(col.t === "les" ? `${jrPos(col.l)} · ${col.l.title}` : col.t === "man" ? col.col.title : jrColLabel(col))}</b>`
+      + it("sort:asc", "↑ Өсөхөөр эрэмбэлэх", jrSF.sort === sk + ":asc") + it("sort:desc", "↓ Буурахаар эрэмбэлэх", jrSF.sort === sk + ":desc");
+    if (col.t !== "name") h += "<hr>" + it("f:empty:" + sk, "Шүүх: хоосон", has("empty:" + sk));
+    if (num) h += it(`f:gte:${sk}:0`, "Шүүх: оруулсан", has(`gte:${sk}:0`))
+      + `<label class="jr-menu-n">Шүүх: &lt; <input inputmode="decimal" maxlength="7" data-n="lt" placeholder="60" aria-label="Үүнээс бага"></label><label class="jr-menu-n">Шүүх: ≥ <input inputmode="decimal" maxlength="7" data-n="gte" placeholder="60" aria-label="Үүнээс их буюу тэнцүү"></label>`;
+    if (col.t === "fin") h += "<hr>" + it("f:fail", "Тэнцээгүй", has("fail")) + it("f:missing", "Оруулаагүй дүнтэй", has("missing"));
+    if (col.t === "fin" || (col.t === "les" && col.l.kind === "assignment")) h += it("f:ungraded", "Дүгнээгүй", has("ungraded"));
+    if (col.t === "les" && col.l.kind === "assignment") h += "<hr>" + it("grade", "Хариунуудыг дүгнэх…");
+    if (col.t === "man") h += "<hr>" + it("coledit", "Багана засах…") + it("coldel", "Багана устгах");
+    if (col.t === "fin") h += "<hr>" + it("grading", "Дүнгийн тохиргоо…");
+    const m = document.createElement("div"); m.className = "jr-menu"; m.dataset.key = key; m.setAttribute("role", "menu"); m.setAttribute("aria-label", "Баганын цэс"); m.innerHTML = h;
+    document.body.append(m);
+    const place = () => { const r = anchor.getBoundingClientRect(), w = m.offsetWidth; m.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)) + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px"; };
+    place();
+    const out = (ev) => { if (!m.contains(ev.target) && !ev.target.closest?.("thead th[data-jr-col]")) jrColMenuClose(); };
+    const onScroll = (ev) => { if (!m.contains(ev.target)) jrColMenuClose(); };
+    m._kill = () => { m.remove(); document.removeEventListener("pointerdown", out, true); removeEventListener("scroll", onScroll, true); removeEventListener("resize", place); };
+    setTimeout(() => { if (jrMenuEl === m) { document.addEventListener("pointerdown", out, true); addEventListener("scroll", onScroll, true); addEventListener("resize", place); } }, 0);
+    jrMenuEl = m;
+    const done = () => { jrColMenuClose(); jrSFChanged(); jrGrid?.focus(); };
+    const run = (a) => {
+      if (a.startsWith("sort:")) { const v = sk + a.slice(4); jrSF.sort = jrSF.sort === v ? "" : v; return done(); }
+      if (a.startsWith("f:")) { const x = a.slice(2); jrSF.f = has(x) ? jrSF.f.filter((y) => y !== x) : [...jrSF.f, x].slice(-20); return done(); }
+      jrColMenuClose();
+      if (a === "grade") return gradeModal(col.l.id);
+      if (a === "coledit") return jrColModal(col.col);
+      if (a === "coldel") return jrColDel(col.col);
+      if (a === "grading") return jrGradingModal();
+    };
+    m.addEventListener("click", (ev) => { const b = ev.target.closest("[data-act]"); if (b) run(b.dataset.act); });
+    m.addEventListener("keydown", (ev) => {
+      const items = $$("button, input", m), i = items.indexOf(document.activeElement);
+      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); jrColMenuClose(true); }
+      else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); items[(i + (ev.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+      else if (ev.key === "Enter" && ev.target.matches("input[data-n]")) {
+        ev.preventDefault();
+        const n = G.parseNum(ev.target.value); if (n == null) return ev.target.select();
+        const op = ev.target.dataset.n; jrSF.f = [...jrSF.f.filter((y) => !y.startsWith(`${op}:${sk}:`)), `${op}:${sk}:${n}`].slice(-20); done();
+      } else if (ev.key === "Tab") { jrColMenuClose(true); }
+    });
+    $("button", m)?.focus();
+  };
+
+
   // Идэвхтэй бүлгийн нэр солих (өөр байгаа бүлгийн нэр бол нэгтгэнэ) эсвэл тараах — PUT …/journal/groups {from, to}.
   const jrGroupOp = async (dissolve) => {
     const from = jrView.group; if (!from) return;
@@ -2767,7 +3620,8 @@ async function courseEditor(id) {
       ${x.reasons?.length ? `<p class="muted small" style="margin:10px 0 0">Үндэслэл: ${x.reasons.map(esc).join(", ")}</p>` : ""}
       ${l.rubric && x.asg?.rubric ? `<h4 class="jr-rb-h">Рубрикийн дүн</h4>${SG.rubricView(l.rubric, x.asg.rubric)}` : ""}
       ${l.kind === "assignment" && x.asg ? `<div class="hero-cta" style="margin:14px 0 0"><button class="btn btn-gold btn-sm" data-jr-grade="${esc(l.id)}">${ico("users", 15)}Дүгнэх</button></div>` : ""}
-      ${l.kind === "exam" && x.exam ? `<div class="hero-cta jr-reopen" style="margin:14px 0 0"><button class="btn btn-gold btn-sm" data-reopen-exam="${esc(l.id)}" data-reopen-user="${esc(uid)}">🔓 Шалгалтыг дахин нээх (+1 оролдлого)</button><span class="muted small">${x.exam.terminated ? "Хаагдсан шалгалтыг" : "Оролдлого дууссан ч"} дахин өгөх боломж олгоно — суралцагчид мэдэгдэл очно.</span></div>` : ""}`, l.rubric && x.asg?.rubric ? 900 : 640);
+      ${l.kind === "exam" && x.exam ? `<div class="hero-cta jr-reopen" style="margin:14px 0 0"><button class="btn btn-gold btn-sm" data-reopen-exam="${esc(l.id)}" data-reopen-user="${esc(uid)}">🔓 Шалгалтыг дахин нээх (+1 оролдлого)</button><span class="muted small">${x.exam.terminated ? "Хаагдсан шалгалтыг" : "Оролдлого дууссан ч"} дахин өгөх боломж олгоно — суралцагчид мэдэгдэл очно.</span></div>` : ""}
+      ${jrConf.has ? (() => { const mk = jrMk(uid, "l:" + l.id)?.m || ""; return `<div class="jr-mkrow"><span class="muted small">Тэмдэг${mk ? `: <b>${mk === "EX" ? "Ч — чөлөөтэй (нийт дүнд тооцохгүй)" : "Т — тасалсан (0 гэж тооцно)"}</b>` : ""}</span><button type="button" class="btn btn-glass btn-sm" data-jr-mk="EX" data-uid="${esc(uid)}" data-lid="${esc(l.id)}" aria-pressed="${mk === "EX"}">Ч · Чөлөөтэй</button><button type="button" class="btn btn-glass btn-sm" data-jr-mk="AB" data-uid="${esc(uid)}" data-lid="${esc(l.id)}" aria-pressed="${mk === "AB"}">Т · Тасалсан</button>${mk ? `<button type="button" class="btn btn-ghost btn-sm" data-jr-mk="" data-uid="${esc(uid)}" data-lid="${esc(l.id)}">Тэмдэг арилгах</button>` : ""}</div>`; })() : ""}`, l.rubric && x.asg?.rubric ? 900 : 640);
   };
   // Суралцагчийн цонх (хүрэлтээр засах зам): журнал дахь нэр, бүлэг; архивлах эсвэл (архивт) сэргээх, бүрмөсөн устгах.
   const jrStudentModal = (uid, kbd) => {
@@ -2787,7 +3641,8 @@ async function courseEditor(id) {
       <div class="an-tiles"><div class="an-tile"><small>Эрэмбэ</small><b>${esc(s.rank?.insignia || "")} ${esc(s.rank?.name || "—")}</b><span class="muted small">${+s.rank?.points || 0} оноо</span></div>
         <div class="an-tile"><small>Дууссан</small><b>${s.done ?? 0}/${nVis}</b></div>
         <div class="an-tile"><small>Дундаж оноо</small><b>${s.avg || "—"}</b></div>
-        <div class="an-tile"><small>Идэвхтэй</small><b>${dur2(s.active)}</b>${s.last ? `<span class="muted small">сүүлд ${fmtDate(s.last)}</span>` : ""}</div></div>
+        <div class="an-tile"><small>Идэвхтэй</small><b>${dur2(s.active)}</b>${s.last ? `<span class="muted small">сүүлд ${fmtDate(s.last)}</span>` : ""}</div>
+        ${s.grade?.pct != null ? `<div class="an-tile"><small>Нийт · Нэгдсэн /${esc(jrNum(s.grade.out_of, 1))}</small><b>${jrNum(s.grade.pct)}% · ${jrNum(s.grade.val)}</b>${s.grade.letter ? `<span class="muted small">үнэлгээ ${esc(s.grade.letter)}</span>` : ""}</div>` : ""}</div>
       <table class="tbl"><thead><tr><th>Хичээл</th><th>Төлөв</th><th>Оноо / дүн</th></tr></thead><tbody>${jr.lessons.map((l) => { const x = row[l.id], [t, k] = jrCell(l, x);
         return `<tr><td>${String(l.position).padStart(2, "0")} · ${esc(l.title)}</td><td>${!x ? `<span class="muted">Үзээгүй</span>` : x.disq ? "⛔ Зөрчилтэй" : x.done || x.exam?.passed ? "✓ Дууссан" : x.asg ? "Илгээсэн" : "Үзэж байна"}</td><td><span class="jr-c ${k}">${t || "—"}</span></td></tr>`; }).join("")}</tbody></table>`);
     const f = $("form.jr-meta", m), F = f.elements, err = $(".form-error", f);
@@ -2854,20 +3709,27 @@ async function courseEditor(id) {
     const m = $("#jrModal"); SG.openModal(m);
     m.addEventListener("click", (e) => {
       const g = e.target.closest("[data-jr-grade]"); if (g) { jrClose(m); return gradeModal(g.dataset.jrGrade); }
+      const mk = e.target.closest("[data-jr-mk]"); if (mk) { jrClose(m); return jrApply("grid", [{ uid: mk.dataset.uid, mid: "l:" + mk.dataset.lid, m: mk.dataset.jrMk }]); }
       const ro = e.target.closest("[data-reopen-exam]"); if (ro) return reopenExam(ro, loadJournal);
       if (e.target === m || e.target.closest("[data-close]")) jrClose(m);
     });
     return m;
   };
   const jrClose = (m) => { SG.closeModal(m); setTimeout(() => m.remove(), 300); };
-  // CSV (Excel): одоо харагдаж буй мөрүүд (эсвэл өгсөн суралцагчид). Томьёо болж ажиллахаас сэргийлж = + - @ (таб, CR)-ээр
-  // эхэлсэн нүдний өмнө ' залгана.
+  // CSV (Excel): одоо харагдаж буй мөрүүд (эсвэл өгсөн суралцагчид). Тоо — түүхий тоогоор (78, «78%» биш), тэмдэг — Ч/Т.
+  // Гар баганууд, дүн асаалттай бол «Нийт %», «Үнэлгээ», «Нэгдсэн /X». Томьёо болж ажиллахаас сэргийлж = + - @ | (таб, CR,
+  // бүтэн өргөний ＝＋－＠)-ээр эхэлсэн текст нүдний өмнө ' залгана.
   const jrCSV = (list = jrShown, tag = jrView.archived ? "архив" : jrView.none ? "бүлэггүй" : jrView.group || jrView.parent || "") => {
-    const L = jr.lessons, n = L.filter((l) => !l.hidden).length;
-    const cell = (v) => { let x = String(v ?? ""); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
+    const n = jr.lessons.filter((l) => !l.hidden).length, cols = jrCols().filter((x) => x.t === "les" || x.t === "man"), fin = jrCols().filter((x) => x.t === "fin");
+    const cell = (v) => { if (typeof v === "number") return Number.isFinite(v) ? String(v) : '""'; let x = String(v ?? ""); if (/^[=+\-@\t\r|＝＋－＠]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
+    const finName = { final: "Нийт %", letter: "Үнэлгээ", val: "Нэгдсэн /" + jrOutOfTxt() };
     // «@»-ээр эхэлсэн гарчгийг Excel томьёо гэж уншдаг тул «Хэрэглэгчийн @нэр».
-    const lines = [["Суралцагч", "Бүлэг", "Бүртгэлийн нэр", "Хэрэглэгчийн @нэр", ...L.map((l) => `${String(l.position).padStart(2, "0")} ${l.title}`), "Дууссан", "Дундаж", "Эрэмбэ", "Оноо"].map(cell).join(",")];
-    for (const s of list) { const row = jrCellsOf(s.user_id); lines.push([s.name, s.group || "", s.account_name || s.name, s.username || "", ...L.map((l) => jrCell(l, row[l.id])[0]), `${s.done ?? 0}/${n}`, s.avg || "", s.rank?.name || "", s.rank?.points ?? ""].map(cell).join(",")); }
+    const lines = [["Суралцагч", "Бүлэг", "Бүртгэлийн нэр", "Хэрэглэгчийн @нэр", ...cols.map((x) => (x.t === "les" ? `${jrPos(x.l)} ${x.l.title}` : x.col.title + (x.col.kind === "pass" ? " (1/0)" : ` (/${jrNum(x.col.max)})`))), "Дууссан", "Идэвхийн дундаж", "Эрэмбэ", "Оноо", ...fin.map((x) => finName[x.key])].map(cell).join(",")];
+    for (const s of list) {
+      const g = s.grade;
+      lines.push([s.name, s.group || "", s.account_name || s.name, s.username || "", ...cols.map((x) => jrRaw(x, s)), `${s.done ?? 0}/${n}`, s.avg ?? "", s.rank?.name || "", s.rank?.points ?? "",
+        ...fin.map((x) => (x.key === "final" ? g?.pct ?? "" : x.key === "val" ? g?.val ?? "" : g?.letter || ""))].map(cell).join(","));
+    }
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
     a.download = `zhurnal-${(c.title + (tag ? "-" + tag : "")).replace(/[\\/:*?"<>|]+/g, "_")}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
@@ -3128,9 +3990,12 @@ async function courseEditor(id) {
     if (t.closest("[data-sec-add]") && sec) return kindMenu(t.closest("[data-sec-add]"), sec.dataset.sec);
     if (t.closest("[data-grade]")) { const lid = t.closest("[data-lid]")?.dataset.lid; if (lid) return gradeModal(lid); }
     if (jr && t.closest("#journal")) {
-      if (t.closest(".jr-edit")) return; // нүдэн дэх засварлагч дотор дарсан
-      const td = t.closest("td.jr-c[data-lid]"), nm = t.closest("[data-jr-student]"), gc = t.closest("td.jr-g[data-jr-group]");
-      if (td) return jrCellModal(td.closest("tr").dataset.uid, td.dataset.lid);
+      if (t.closest(".jr-edit, [data-jr-outof], [data-jr-stat]")) return; // нүдэн дэх засварлагч, «Нэгдсэн хувь», хөлийн сонголт
+      const hd = t.closest("thead th[data-jr-col]");
+      if (hd) { const k = hd.dataset.jrCol; if (jrMenuEl?.dataset.key === k) return jrColMenuClose(true); return jrColMenu(k, hd); }
+      const td = t.closest("tbody tr[data-uid] > td[data-c]:not([data-c=group])"), nm = t.closest("[data-jr-student]"), gc = t.closest("td.jr-g[data-jr-group]");
+      // Хулганаар нэг дарвал зөвхөн сонгоно (хоёр товшиж эсвэл Enter — засах/дэлгэрэнгүй); хүрэлтээр — шууд дэлгэрэнгүй/засах.
+      if (td) { if (JR_FINE.matches && e.detail > 0) return; return jrOpen(td.parentElement.dataset.uid, jrColBy(td.dataset.c), true); }
       if (gc) return jrEdit(gc.closest("tr").dataset.uid, "group");
       if (nm) { // нэг дарвал дэлгэрэнгүй цонх — хоёр товшвол (dblclick) нэр засах тул түр хүлээнэ
         const uid = nm.closest("tr").dataset.uid;
@@ -3153,8 +4018,13 @@ async function courseEditor(id) {
       if (t.closest("[data-jr-grename]")) return jrGroupOp(false);
       if (t.closest("[data-jr-gdel]")) return jrGroupOp(true);
       if (t.closest("[data-jr-csv]")) return jrCSV();
+      if (t.closest("[data-jr-addcol]")) return jrColModal();
+      if (t.closest("[data-jr-grading]")) return jrGradingModal();
+      if (t.closest("[data-jr-sortdel]")) { jrSF.sort = ""; return jrSFChanged(); }
+      const fd = t.closest("[data-jr-fdel]"); if (fd) { jrSF.f = jrSF.f.filter((_, i) => i !== +fd.dataset.jrFdel); return jrSFChanged(); }
+      if (t.closest("[data-jr-fclear]")) { jrSF.f = []; return jrSFChanged(); }
       const so = t.closest("[data-jr-sort]");
-      if (so) { jrSort = so.dataset.jrSort; try { localStorage.setItem("sg_jr_sort", jrSort); } catch {} return drawJournal($("#journal .jr-search input")?.value || ""); }
+      if (so) { jrSF.sort = so.dataset.jrSort === "name" ? "name:asc" : ""; return jrSFChanged(); } // «Идэвхээр» — серверийн анхны дараалал
     }
     const tab = t.closest("[data-view]");
     if (tab) { view = tab.dataset.view; try { localStorage.setItem("sg_course_view", view); } catch {} return render(); }
@@ -3244,6 +4114,8 @@ async function courseEditor(id) {
     } catch (err) { if (ctl) ctl.checked = !hidden; toast(err.message, true); } finally { if (ctl) ctl.disabled = false; }
   };
   const onChange = async (e) => {
+    if (e.target.matches?.("#journal [data-jr-outof]")) return jrOutOf(e.target);
+    if (e.target.matches?.("#journal [data-jr-stat]")) { jrSF.stat = e.target.value; jrSFSave(); const tf = $("#journal tfoot"); if (tf) { tf.innerHTML = jrFootHTML(); $("[data-jr-stat]", tf)?.focus(); } return; }
     if (e.target.id === "ppLesson") { ppLesson = e.target.value; return loadPeopleTab(); }
     if (e.target.id === "ppDays") { ppDays = +e.target.value || 90; return loadPeopleTab(); }
     const sv = e.target.closest("[data-sec-vis]");
@@ -3303,9 +4175,11 @@ async function courseEditor(id) {
     } catch (err) { if (errBox) errBox.textContent = err.message; toast(err.message, true); }
   };
   const onEdInput = (e) => { const pe = e.target.closest?.(".post-editor"); if (pe) pe.dataset.dirty = "1"; }; // хадгалаагүй өөрчлөлт
-  const evs = [["click", onClick], ["dblclick", onJrDblClick], ["change", onChange], ["submit", onSubmit], ["pointerdown", onPointerDown], ["keydown", onKeyDown], ["focusout", onFocusOut], ["input", onEdInput], ["dragstart", onDragStart], ["dragover", onDragOver], ["drop", onDrop], ["dragend", onDragEnd], ["touchstart", onTouchStart], ["touchmove", onTouchMove], ["touchend", onTouchUp], ["touchcancel", jrTouchEnd]];
+  const evs = [["click", onClick], ["dblclick", onJrDblClick], ["change", onChange], ["submit", onSubmit], ["pointerdown", onPointerDown], ["keydown", onKeyDown], ["focusout", onFocusOut], ["input", onEdInput], ["dragstart", onDragStart], ["dragover", onDragOver], ["drop", onDrop], ["dragend", onDragEnd], ["touchstart", onTouchStart], ["touchmove", onTouchMove], ["touchend", onTouchUp], ["touchcancel", jrTouchEnd], ["mousedown", onJrMouseDown], ["mouseover", onJrMouseOver]];
   evs.forEach(([n, f]) => main.addEventListener(n, f, n === "touchmove" ? { passive: false } : n === "touchstart" ? { passive: true } : undefined));
-  cleanup = () => { evs.forEach(([n, f]) => main.removeEventListener(n, f)); onPointerUp(); };
+  // Хуулах/буулгах үйл явдал фокустай нүднээс document руу (зарим хөтөч body-д) очдог тул document дээр сонсоно.
+  document.addEventListener("copy", onJrCopy); document.addEventListener("paste", onJrPaste);
+  cleanup = () => { jrGone = true; jrUnloadOff(); evs.forEach(([n, f]) => main.removeEventListener(n, f)); onPointerUp(); document.removeEventListener("copy", onJrCopy); document.removeEventListener("paste", onJrPaste); jrColMenuClose(); };
   render();
 }
 

@@ -52,6 +52,12 @@ func (m *Memory) DeleteUserData(_ context.Context, uid string) error {
 			delete(m.cmeta, k)
 		}
 	}
+	owned := map[string]bool{} // багшийн өөрийн сургалтууд: журналын дүнгийн тохиргоо, гар дүн, түүх (доор grade.mu-д)
+	for id, co := range m.courses {
+		if co.TeacherID == uid {
+			owned[id] = true
+		}
+	}
 	for k := range m.enrollments {
 		if k[0] == uid {
 			delete(m.enrollments, k)
@@ -121,6 +127,9 @@ func (m *Memory) DeleteUserData(_ context.Context, uid string) error {
 		}
 	}
 	m.mu.Unlock()
+
+	m.grade.dropCourses(owned)
+	m.grade.dropUser("", uid) // суралцагчийн бүх сургалтын журналд оруулсан гар дүн, түүх
 
 	l := &m.learn
 	l.mu.Lock()

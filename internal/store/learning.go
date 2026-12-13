@@ -33,6 +33,18 @@ type ExamAttempt struct {
 	OptN map[string]int `json:"-"`
 }
 
+// ExamSummary — нэг суралцагчийн нэг шалгалтын дууссан оролдлогуудын нэгтгэл (журналд).
+type ExamSummary struct {
+	UserID     string
+	LessonID   string
+	Best       int        // хамгийн өндөр хувь
+	Passed     bool       // аль нэг оролдлого тэнцсэн
+	Tries      int        // дууссан оролдлогын тоо
+	Terminated int        // зөрчлөөр зогсоосон оролдлогын тоо
+	LastStart  time.Time  // сүүлд эхэлсэн мөч
+	LastFinish *time.Time // сүүлд дууссан мөч (байхгүй бол nil)
+}
+
 const (
 	AttemptActive     = "active"
 	AttemptSubmitted  = "submitted"
@@ -105,8 +117,8 @@ type ActivityEvent struct {
 type ActivityFilter struct {
 	TeacherID, CourseID, UserID, LessonID, Kind string
 	// Type — зөвхөн энэ төрлийн үйл явдал (ActivityEvents; жишээ нь "story_view").
-	Type string
-	Since                                       time.Time
+	Type  string
+	Since time.Time
 	// BeforeAt/BeforeID — хуудаслалтын курсор: (at, id)-ээс өмнөх мөрүүд (зөвхөн ActivityEvents).
 	BeforeAt time.Time
 	BeforeID string
@@ -163,6 +175,9 @@ type LearningStore interface {
 	CreateExamAttempt(ctx context.Context, a *ExamAttempt) error
 	ExamAttemptByID(ctx context.Context, id string) (*ExamAttempt, error)
 	ExamAttempts(ctx context.Context, f ActivityFilter) ([]ExamAttempt, error)
+	// ExamSummaries — сургалтын дууссан (active биш) оролдлогуудыг (суралцагч, шалгалт)-аар нэгтгэнэ: нэг асуулга, мөрийн
+	// хязгааргүй (ExamAttempts нь хамгийн шинэ 5000-ыг л өгдөг тул журналын шилдэг хувь буруу гарч болдог).
+	ExamSummaries(ctx context.Context, courseID string) ([]ExamSummary, error)
 	// FinishExamAttempt нь зөвхөн active төлөвтэйг дуусгана; бусад үед ErrConflict.
 	FinishExamAttempt(ctx context.Context, a *ExamAttempt) error
 	AddAttemptViolation(ctx context.Context, id string) error
@@ -190,8 +205,9 @@ type LearningStore interface {
 	SaveSubmission(ctx context.Context, sub *Submission) error
 	SubmissionFor(ctx context.Context, userID, lessonID string) (*Submission, error)
 	Submissions(ctx context.Context, lessonID string) ([]Submission, error)
-	// GradeSubmission — оноо, тайлбар; rubric нь рубрикаар үнэлсэн бол сонгосон түвшнүүд (тоогоор бол nil).
-	GradeSubmission(ctx context.Context, lessonID, userID string, score int, feedback string, rubric map[string]int) error
+	// GradeSubmission — оноо, тайлбар (feedback nil бол хадгалсан тайлбар хэвээр); rubric нь рубрикаар үнэлсэн бол сонгосон
+	// түвшнүүд (тоогоор бол nil). Дүгнэхээс өмнөх хариуг (хуулбар) буцаана — анх дүгнэсэн эсэх, оноо өөрчлөгдсөнийг харьцуулахад.
+	GradeSubmission(ctx context.Context, lessonID, userID string, score int, feedback *string, rubric map[string]int) (*Submission, error)
 	// AddPeerReview — authorID-ийн хариунд ангийн найзын үнэлгээг нэмнэ (ижил үнэлэгч дахин өгвөл шинэчилнэ).
 	AddPeerReview(ctx context.Context, lessonID, authorID string, rv PeerReview) error
 	AddQuizLog(ctx context.Context, l QuizLog) error

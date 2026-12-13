@@ -1,6 +1,37 @@
 package ratelimit
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+// Reserve: токен байвал n-ийг (өр болтол) хасна; өртэй үед татгалзаж хүлээх хугацааг өгнө; Refund буцаана.
+func TestReserveRefund(t *testing.T) {
+	l := New(1, 10)
+	if ok, _ := l.Reserve("t", 25); !ok {
+		t.Fatal("эхний Reserve зөвшөөрөгдөх ёстой")
+	}
+	ok, wait := l.Reserve("t", 1)
+	if ok || wait < 15*time.Second || wait > 17*time.Second {
+		t.Fatalf("өр -15: татгалзаж ~16 сек хүлээлгэх ёстой: %v %v", ok, wait)
+	}
+	l.Refund("t", 20)
+	if ok, _ := l.Reserve("t", 1); !ok {
+		t.Fatal("Refund-ийн дараа зөвшөөрөгдөх ёстой")
+	}
+	l.Refund("t", 1000)
+	for i := 0; i < 10; i++ {
+		if !l.Allow("t") {
+			t.Fatalf("Refund burst-аас хэтрэхгүй, гэхдээ бүтэн дүүрнэ: %d", i)
+		}
+	}
+	if l.Allow("t") {
+		t.Fatal("burst 10-аас хэтэрсэн")
+	}
+	if ok, _ := New(0, 0).Reserve("x", 1e9); !ok {
+		t.Fatal("rate 0 бол хязгааргүй")
+	}
+}
 
 func TestBurstThenBlock(t *testing.T) {
 	l := New(1, 5)

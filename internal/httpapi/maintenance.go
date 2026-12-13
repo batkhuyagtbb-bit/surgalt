@@ -231,7 +231,7 @@ func (s *Server) pauseBackground(ctx context.Context) (resume func(), err error)
 // *cache.Cache нэмбэл энд нэмнэ (TestResetCachesCoversAll шалгана).
 func (s *Server) dataCaches() []interface{ Clear() } {
 	return []interface{ Clear() }{s.profiles, s.courses, s.qrs, s.ogs, s.alive, s.planEnds, s.managed, s.clouds,
-		s.rosters, s.analyticsAgg, s.journals, s.peers, s.reviewDue, s.blocks, s.dripOpen, s.activeBase}
+		s.rosters, s.analyticsAgg, s.journals, s.jmarks, s.grades, s.jstats, s.peers, s.reviewDue, s.blocks, s.dripOpen, s.activeBase}
 }
 
 // resetCaches — өгөгдлийн сан бүхэлдээ солигдсоны дараа процесс доторх бүх кэш, санах ойн төлөвийг хаяна (store-ийн

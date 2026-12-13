@@ -119,6 +119,24 @@ func (c *ClickHouse) ExamAttempts(ctx context.Context, f ActivityFilter) ([]Exam
 	return c.attemptsWhere(ctx, w, "ORDER BY started_at DESC LIMIT 5000", args...)
 }
 
+func (c *ClickHouse) ExamSummaries(ctx context.Context, courseID string) ([]ExamSummary, error) {
+	out := []ExamSummary{}
+	err := c.query(ctx, `SELECT user_id, lesson_id, max(pct), max(passed), count(), countIf(status = ?), max(started_at), max(finished_at)
+		FROM exam_attempts FINAL WHERE course_id = ? AND status != ? GROUP BY user_id, lesson_id`,
+		[]any{AttemptTerminated, courseID, AttemptActive}, func(r driver.Rows) error {
+			var s ExamSummary
+			var best int32
+			var tries, term uint64
+			if err := r.Scan(&s.UserID, &s.LessonID, &best, &s.Passed, &tries, &term, &s.LastStart, &s.LastFinish); err != nil {
+				return err
+			}
+			s.Best, s.Tries, s.Terminated = int(best), int(tries), int(term)
+			out = append(out, s)
+			return nil
+		})
+	return out, err
+}
+
 func (c *ClickHouse) FinishExamAttempt(ctx context.Context, a *ExamAttempt) error {
 	unlock, err := c.lock(ctx, "attempt:"+a.ID)
 	if err != nil {
@@ -671,17 +689,25 @@ func (c *ClickHouse) AddPeerReview(ctx context.Context, lessonID, authorID strin
 	return c.writeSub(ctx, cur)
 }
 
-func (c *ClickHouse) GradeSubmission(ctx context.Context, lessonID, userID string, score int, feedback string, rubric map[string]int) error {
+func (c *ClickHouse) GradeSubmission(ctx context.Context, lessonID, userID string, score int, feedback *string, rubric map[string]int) (*Submission, error) {
 	unlock, err := c.lock(ctx, "sub:"+userID+":"+lessonID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer unlock()
 	cur, err := c.SubmissionFor(ctx, userID, lessonID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	prev := *cur
+	if cur.Score != nil {
+		v := *cur.Score
+		prev.Score = &v
 	}
 	now := time.Now()
-	cur.Score, cur.Feedback, cur.GradedAt, cur.Rubric = &score, feedback, &now, rubric
-	return c.writeSub(ctx, cur)
+	cur.Score, cur.GradedAt, cur.Rubric = &score, &now, rubric
+	if feedback != nil {
+		cur.Feedback = *feedback
+	}
+	return &prev, c.writeSub(ctx, cur)
 }

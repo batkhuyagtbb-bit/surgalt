@@ -36,16 +36,16 @@ type Config struct {
 	LogRequests   bool
 	// AIKey — Anthropic API түлхүүр (ANTHROPIC_API_KEY): AI туслах багш; хоосон бол унтраалттай. AIModel — загвар (AI_MODEL).
 	AIKey, AIModel string
-	LoadFile      string // ачааллын хяналтын бүртгэлийг хадгалах файл (хоосон бол зөвхөн санах ойд; loadmon.go)
-	RateLimitRPS  float64 // IP тус бүрт; 0 бол хязгааргүй
-	RateBurst     float64
-	StorageFreeMB int64         // багш бүрт үнэгүй багтаамж
-	StoragePlans  []StoragePlan // худалдаж авах багцууд
-	ContactEmail  string        // нууцлал, нөхцөлийн хуудсанд харагдах холбоо барих имэйл
-	AdminEmails   []string      // чатын мэдүүлэг шийдвэрлэх хянагчид (жижиг үсгээр; moderation.go)
-	Mail          mail.Sender   // нууц үг сэргээх имэйл (nil бол илгээхгүй; демо горимд холбоосыг логт гаргана)
-	PayoutMin     int64         // багшийн орлого татах доод дүн (₮; 0 бол 1000)
-	Bank          BankConfig    // Хаан банкаар (CGW) татах хүсэлтийг шилжүүлэх (bank.go)
+	LoadFile       string  // ачааллын хяналтын бүртгэлийг хадгалах файл (хоосон бол зөвхөн санах ойд; loadmon.go)
+	RateLimitRPS   float64 // IP тус бүрт; 0 бол хязгааргүй
+	RateBurst      float64
+	StorageFreeMB  int64         // багш бүрт үнэгүй багтаамж
+	StoragePlans   []StoragePlan // худалдаж авах багцууд
+	ContactEmail   string        // нууцлал, нөхцөлийн хуудсанд харагдах холбоо барих имэйл
+	AdminEmails    []string      // чатын мэдүүлэг шийдвэрлэх хянагчид (жижиг үсгээр; moderation.go)
+	Mail           mail.Sender   // нууц үг сэргээх имэйл (nil бол илгээхгүй; демо горимд холбоосыг логт гаргана)
+	PayoutMin      int64         // багшийн орлого татах доод дүн (₮; 0 бол 1000)
+	Bank           BankConfig    // Хаан банкаар (CGW) татах хүсэлтийг шилжүүлэх (bank.go)
 	// ServiceFeePct — төлбөр бүрийн үнэ дээр нэмж авах үйлчилгээний хураамж (%, жишээ нь 1). Багшийн орлогод орохгүй.
 	ServiceFeePct float64
 	// PixabayKey — цагаан самбарын зураг хайлтад Pixabay (SafeSearch) ашиглах түлхүүр (хоосон бол Openverse + Wikimedia).
@@ -104,6 +104,9 @@ type Server struct {
 	resetLim     *ratelimit.Limiter // нэг имэйл рүү нууц үг сэргээх захидал (2 минутад 1 орчим)
 	wipeLim      *ratelimit.Limiter // журнал: суралцагчийн өгөгдөл устгах (эзэмшигч тус бүрт; journal_meta.go)
 	wipeSem      chan struct{}      // журнал: процесс дотор нэг удаад нэг устгал
+	markLim      *ratelimit.Limiter // журнал: гар дүнгийн багц (багш тус бүрт секундэд 2, дараалан 120; journal_grades.go)
+	markCells    *ratelimit.Limiter // журнал: өөрчилсөн нүдний хоногийн төсөв (багш тус бүрт; Reserve/Refund; journal_grades.go)
+	jcfgLim      *ratelimit.Limiter // журнал: дүнгийн тохиргоо PUT ба dry_run (багш тус бүрт; journal_grades.go)
 	capLim       *ratelimit.Limiter // captcha зураг (IP тутам)
 	top          topCache           // нүүр хуудасны «Шилдэг багш нар» (top_teachers.go)
 	topStu       topCache           // нүүр хуудасны «Идэвхтэй суралцагчид» (top_students.go)
@@ -126,24 +129,27 @@ type Server struct {
 	profiles     *cache.Cache[*Rendered[PublicProfile]]
 	courses      *cache.Cache[*Rendered[PublicCourse]]
 	qrs          *cache.Cache[[]byte]
-	ogs          *cache.Cache[[]byte]         // профайлыг хуваалцах зураг (og.go)
-	alive        *cache.Cache[int64]          // хэрэглэгч бүрийн «энэ цагаас өмнөх токен хүчингүй» (миллисекунд; account.go)
-	planEnds     *cache.Cache[time.Time]      // багшийн системийн эрх дуусах хугацаа (plans.go)
-	managed      *cache.Cache[[]TeacherRef]   // хэрэглэгчийн удирддаг байгууллагууд (org.go)
-	clouds       *cache.Cache[*cloudAgg]      // үүлэн үгийн нэгтгэл (cloud.go): бүх суралцагч 2 секунд хуваалцана
-	rosters      *cache.Cache[*roster]        // багшийн суралцагчид (roster.go), 60 секунд
-	analyticsAgg *cache.Cache[*analyticsData] // багшийн хяналтын нэгтгэл (analytics.go), 20 секунд
-	journals     *cache.Cache[*journalAgg]    // сургалтын журнал (journal.go), 30 секунд
-	peers        *cache.Cache[*peerData]      // сургалтын харилцан үнэлгээ + үнэлэгчдийн баримт (peer_ratings.go), 25 секунд
-	reviewDue    *cache.Cache[[]ReviewDue]    // хэрэглэгчийн давтах popup-ийн жагсаалт (review_due.go), 60 секунд
-	blocks       *cache.Cache[*LessonBlock]   // суралцагч × хичээлийн хориг (blocks.go), 15 секунд
-	dripOpen     *cache.Cache[bool]           // дараалсан нээлтээр нээгдсэн хичээл (service.go), 10 минут
-	activeBase   *cache.Cache[int]            // сесс → тухайн хичээлийн бусад сессийн идэвхтэй секунд (activity.go), 2 минут
-	cloudPush    cloudThrottle                // үүлэн үгийн WebSocket түлхэлт (ws_topics.go)
-	watch        watchBook                    // суралцагч одоо үзэж буй хичээл (presence.go)
-	where        sync.Map                     // uid -> сайтын аль хэсэгт байгаа (presence.go)
-	seen         presence                     // багшийн онлайн төлөв, сүүлд идэвхтэй байсан мөч (presence.go)
-	smap         sitemapCache                 // /sitemap.xml (seo.go)
+	ogs          *cache.Cache[[]byte]            // профайлыг хуваалцах зураг (og.go)
+	alive        *cache.Cache[int64]             // хэрэглэгч бүрийн «энэ цагаас өмнөх токен хүчингүй» (миллисекунд; account.go)
+	planEnds     *cache.Cache[time.Time]         // багшийн системийн эрх дуусах хугацаа (plans.go)
+	managed      *cache.Cache[[]TeacherRef]      // хэрэглэгчийн удирддаг байгууллагууд (org.go)
+	clouds       *cache.Cache[*cloudAgg]         // үүлэн үгийн нэгтгэл (cloud.go): бүх суралцагч 2 секунд хуваалцана
+	rosters      *cache.Cache[*roster]           // багшийн суралцагчид (roster.go), 60 секунд
+	analyticsAgg *cache.Cache[*analyticsData]    // багшийн хяналтын нэгтгэл (analytics.go), 20 секунд
+	journals     *cache.Cache[*journalAgg]       // сургалтын журнал (journal.go), 30 секунд
+	jmarks       *cache.Cache[*journalMarks]     // журналын гар дүн (journal_grades.go), 30 секунд; бичихэд Delete
+	grades       *cache.Cache[*gradeSet]         // журналын нийт дүн (grading.go): нэгтгэл, тохиргооны ver, гар дүнгийн gen-ээр
+	jstats       *cache.Cache[*journalStatsMemo] // журналын хөлийн статистик (journal_view.go): нэгтгэл, ver, gen, шүүлтийн мөрөөр
+	peers        *cache.Cache[*peerData]         // сургалтын харилцан үнэлгээ + үнэлэгчдийн баримт (peer_ratings.go), 25 секунд
+	reviewDue    *cache.Cache[[]ReviewDue]       // хэрэглэгчийн давтах popup-ийн жагсаалт (review_due.go), 60 секунд
+	blocks       *cache.Cache[*LessonBlock]      // суралцагч × хичээлийн хориг (blocks.go), 15 секунд
+	dripOpen     *cache.Cache[bool]              // дараалсан нээлтээр нээгдсэн хичээл (service.go), 10 минут
+	activeBase   *cache.Cache[int]               // сесс → тухайн хичээлийн бусад сессийн идэвхтэй секунд (activity.go), 2 минут
+	cloudPush    cloudThrottle                   // үүлэн үгийн WebSocket түлхэлт (ws_topics.go)
+	watch        watchBook                       // суралцагч одоо үзэж буй хичээл (presence.go)
+	where        sync.Map                        // uid -> сайтын аль хэсэгт байгаа (presence.go)
+	seen         presence                        // багшийн онлайн төлөв, сүүлд идэвхтэй байсан мөч (presence.go)
+	smap         sitemapCache                    // /sitemap.xml (seo.go)
 	notif        *notifier
 	search       *searchIndex
 
@@ -189,6 +195,9 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 		resetLim:     ratelimit.New(1.0/120, 2),
 		wipeLim:      ratelimit.New(1.0/60, 3),
 		wipeSem:      make(chan struct{}, 1),
+		markLim:      ratelimit.New(journalMarkRate, journalMarkBurst),
+		markCells:    ratelimit.New(journalCellsPerDay/86400, journalCellsPerDay),
+		jcfgLim:      ratelimit.New(journalCfgRate, journalCfgBurst),
 		capLim:       ratelimit.New(0.5, 15),
 		admLim:       ratelimit.New(1.0/30, 5),
 		boardLim:     ratelimit.New(25, 100),
@@ -211,6 +220,9 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 		rosters:      cache.New[*roster](time.Minute, 0, nil),
 		analyticsAgg: cache.New[*analyticsData](20*time.Second, 0, nil),
 		journals:     cache.New[*journalAgg](30*time.Second, 0, nil),
+		jmarks:       cache.New[*journalMarks](30*time.Second, 0, nil),
+		grades:       cache.New[*gradeSet](30*time.Second, 0, nil),
+		jstats:       cache.New[*journalStatsMemo](20*time.Second, 0, nil),
 		blocks:       cache.New[*LessonBlock](15*time.Second, 0, nil),
 		dripOpen:     cache.New[bool](10*time.Minute, 0, nil),
 		activeBase:   cache.New[int](2*time.Minute, 0, nil),
@@ -242,6 +254,9 @@ func (s *Server) Background(ctx context.Context) {
 	go s.rosters.Janitor(ctx, time.Minute)
 	go s.analyticsAgg.Janitor(ctx, time.Minute)
 	go s.journals.Janitor(ctx, time.Minute)
+	go s.jmarks.Janitor(ctx, time.Minute)
+	go s.grades.Janitor(ctx, time.Minute)
+	go s.jstats.Janitor(ctx, time.Minute)
 	go s.blocks.Janitor(ctx, time.Minute)
 	go s.dripOpen.Janitor(ctx, 5*time.Minute)
 	go s.activeBase.Janitor(ctx, time.Minute)
@@ -255,6 +270,9 @@ func (s *Server) Background(ctx context.Context) {
 	go s.phoneLim.Janitor(ctx)
 	go s.resetLim.Janitor(ctx)
 	go s.wipeLim.Janitor(ctx)
+	go s.markLim.Janitor(ctx)
+	go s.markCells.Janitor(ctx)
+	go s.jcfgLim.Janitor(ctx)
 	go s.capLim.Janitor(ctx)
 	go s.admLim.Janitor(ctx)
 	go s.boardLim.Janitor(ctx)
@@ -326,6 +344,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/me/courses/{id}/journal/students/{uid}", s.handleJournalStudent)
 	mux.HandleFunc("PUT /api/me/courses/{id}/journal/groups", s.handleJournalGroups)
 	mux.HandleFunc("POST /api/me/courses/{id}/journal/students/{uid}/reset", s.handleJournalReset)
+	// Ухаалаг журнал (journal_grades.go): дүнгийн тохиргоо (баганууд, жин, «Нэгдсэн хувь»), гар дүн/тэмдэг.
+	mux.HandleFunc("PUT /api/me/courses/{id}/journal/config", s.handleJournalConfig)
+	mux.HandleFunc("POST /api/me/courses/{id}/journal/marks", s.handleJournalMarks)
 	mux.HandleFunc("POST /api/me/students/{uid}/chat", s.handleStudentChat)
 	mux.HandleFunc("GET /api/me/conversations", s.handleMyConversations)
 	mux.HandleFunc("GET /api/me/notifications", s.handleNotifications)

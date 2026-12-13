@@ -188,5 +188,6 @@ func (m *Memory) resetWipe(courseID, userID string, lids map[string]bool) (int, 
 		}
 	}
 	e.mu.Unlock()
+	n += m.grade.dropUser(courseID, userID) // журналын гар дүн, түүх (cmetaMu → grade.mu)
 	return n, m.resetFault("engagement")
 }

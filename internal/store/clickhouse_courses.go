@@ -138,9 +138,12 @@ func (c *ClickHouse) DeleteCourse(ctx context.Context, teacherID, courseID strin
 	if cur.TeacherID != teacherID {
 		return ErrNotFound
 	}
-	// Журналд суралцагчдад өгсөн нэр, бүлэг (course_student_meta) — устгалаас өмнө: алдаа гарвал сургалт хэвээр, дахин оролдоно.
-	if err := c.conn.Exec(ctx, "DELETE FROM course_student_meta WHERE course_id = ?", courseID); err != nil {
-		return fmt.Errorf("course_student_meta: %w", err)
+	// Журнал: суралцагчдад өгсөн нэр, бүлэг (course_student_meta), дүнгийн тохиргоо, гар дүн, түүх — устгалаас өмнө: алдаа
+	// гарвал сургалт хэвээр, дахин оролдоно.
+	for _, t := range eraseOwnedCourse {
+		if err := c.conn.Exec(ctx, "DELETE FROM "+t+" WHERE course_id = ?", courseID); err != nil {
+			return fmt.Errorf("%s: %w", t, err)
+		}
 	}
 	// Багш гараар нээсэн хичээлүүд (lesson_grants) — мөн устгалаас өмнө.
 	if err := c.conn.Exec(ctx, "DELETE FROM lesson_grants WHERE course_id = ?", courseID); err != nil {

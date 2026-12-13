@@ -131,6 +131,9 @@ void main() {
       expect((m('/c/abc#meet=m1') as WebLink).path, '/c/abc#meet=m1');
       expect((m('/privacy#my-data') as WebLink).path, '/privacy#my-data');
       expect(m('https://meet.google.com/xyz'), isA<ExternalLink>());
+      // виртуал лаборатори апп-д байхгүй — вэб сайтыг гадаад хөтчөөр нээнэ
+      expect((m('/lab#civil-14/2') as ExternalLink).uri.toString(), 'https://surgalt.mn/lab#civil-14/2');
+      expect((m('https://surgalt.mn/lab') as ExternalLink).uri.path, '/lab');
       final ub = m('unblock:u1:l1') as ActionLink;
       expect(ub.kind, 'unblock');
       expect(ub.args, ['u1', 'l1']);

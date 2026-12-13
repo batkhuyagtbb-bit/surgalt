@@ -334,9 +334,33 @@ class MyCourseDetail {
   final Map<String, int> comments;
 }
 
-/// Журнал (journal.go:121).
+double? _numOrNull(Object? v) {
+  if (v is num) return v.isFinite ? v.toDouble() : null;
+  if (v is String) return double.tryParse(v.trim());
+  return null;
+}
+
+/// Тохиргооны хувилбар: хариунд `ver` (эсвэл `config_ver`, эсвэл config дотор `ver`) — аль нь ч ирсэн уншина.
+int journalConfigVer(Json body) => asInt(body['ver'] ?? body['config_ver'] ?? asMap(body['config'])['ver']);
+
+/// Журнал (GET /api/me/courses/{id}/journal). Шинэ талбарууд (config, marks, stats, partial, groups, grade)
+/// бүгд заавал биш — хуучин сервер өгөхгүй ч задарна.
 class Journal {
-  Journal({required this.courseTitle, required this.lessons, required this.students, required this.cells, required this.studentsTotal});
+  Journal({
+    required this.courseTitle,
+    required this.lessons,
+    required this.students,
+    required this.cells,
+    required this.studentsTotal,
+    this.config,
+    this.configVer = 0,
+    this.marks = const {},
+    this.stats = const {},
+    this.partial = false,
+    this.groups = const [],
+    this.ungrouped = 0,
+    this.archived = 0,
+  });
   factory Journal.fromJson(Json j) {
     final cells = <String, Map<String, JournalCell>>{};
     asMap(j['cells']).forEach((uid, row) {
@@ -344,12 +368,32 @@ class Journal {
       asMap(row).forEach((lid, cell) => m[lid] = JournalCell.fromJson(asMap(cell)));
       cells[uid] = m;
     });
+    final marks = <String, Map<String, JournalMark>>{};
+    asMap(j['marks']).forEach((uid, row) {
+      final m = <String, JournalMark>{};
+      asMap(row).forEach((col, v) {
+        if (v is Map) m[col] = JournalMark.fromJson(asMap(v));
+      });
+      if (m.isNotEmpty) marks[uid] = m;
+    });
+    final stats = <String, JournalStat>{};
+    asMap(j['stats']).forEach((k, v) {
+      if (v is Map) stats[k] = JournalStat.fromJson(asMap(v));
+    });
     return Journal(
       courseTitle: asString(asMap(j['course'])['title']),
       lessons: asList(j['lessons'], JournalLesson.fromJson),
       students: asList(j['students'], JournalStudent.fromJson),
       cells: cells,
       studentsTotal: asInt(j['students_total']),
+      config: JournalConfig.maybe(j['config']),
+      configVer: journalConfigVer(j),
+      marks: marks,
+      stats: stats,
+      partial: asBool(j['partial']),
+      groups: asList(j['groups'], JournalGroup.fromJson),
+      ungrouped: asInt(j['ungrouped']),
+      archived: asInt(j['archived']),
     );
   }
   final String courseTitle;
@@ -357,22 +401,81 @@ class Journal {
   final List<JournalStudent> students;
   final Map<String, Map<String, JournalCell>> cells;
   final int studentsTotal;
+
+  /// Дүнгийн тохиргоо (байхгүй бол null) ба түүний хувилбар — PUT …/journal/config-д `ver` болгон буцаана.
+  final JournalConfig? config;
+  final int configVer;
+
+  /// Багшийн тэмдэглэгээ: uid → багана (`c_…` гар багана, `l:<lessonID>` хичээлийн нүд) → {v, m, ver}.
+  final Map<String, Map<String, JournalMark>> marks;
+
+  /// Шүүсэн бүх мөрийн статистик (зөвхөн жагсаалт таслагдсан үед): түлхүүр → {n, avg, med, min, max, pass}.
+  final Map<String, JournalStat> stats;
+
+  /// Сервер өгөгдлийг бүрэн ачаалж чадаагүй — дүн буруу байж болно.
+  final bool partial;
+  final List<JournalGroup> groups;
+  final int ungrouped;
+  final int archived;
+
+  /// Дүн тооцоолол асаалттай эсэх.
+  bool get gradingOn => config?.on ?? false;
+
+  /// Сервер эхний хэсгийг л өгсөн (бусдыг хайлт/шүүлтээр).
+  bool get capped => studentsTotal > students.length;
+
+  JournalMark? mark(String uid, String col) => marks[uid]?[col];
+}
+
+/// Сургалтын бүлэг ба архивлаагүй суралцагчийн тоо.
+class JournalGroup {
+  JournalGroup({required this.name, required this.count});
+  factory JournalGroup.fromJson(Json j) => JournalGroup(name: asString(j['name']), count: asInt(j['count']));
+  final String name;
+  final int count;
 }
 
 class JournalLesson {
-  JournalLesson({required this.id, required this.title, required this.position, required this.kind, required this.hidden});
-  factory JournalLesson.fromJson(Json j) => JournalLesson(
-        id: asString(j['id']),
-        title: asString(j['title']),
-        position: asInt(j['position']),
-        kind: asString(j['kind'], 'lesson'),
-        hidden: asBool(j['hidden']),
-      );
+  JournalLesson({
+    required this.id,
+    required this.title,
+    required this.position,
+    required this.kind,
+    required this.hidden,
+    this.section = '',
+    this.due,
+    this.max,
+  });
+  factory JournalLesson.fromJson(Json j) {
+    final due = j['due'];
+    return JournalLesson(
+      id: asString(j['id']),
+      title: asString(j['title']),
+      position: asInt(j['position']),
+      kind: asString(j['kind'], 'lesson'),
+      hidden: asBool(j['hidden']),
+      section: asString(j['section']),
+      due: due is Map ? asDate(due['at']) : asDate(due),
+      max: _numOrNull(j['max']),
+    );
+  }
   final String id;
   final String title;
   final int position;
+
+  /// lesson | exam | assignment
   final String kind;
   final bool hidden;
+  final String section;
+
+  /// Даалгавар/шалгалтын эцсийн хугацаа.
+  final DateTime? due;
+
+  /// Дээд оноо (даалгаврынх).
+  final double? max;
+
+  bool get isExam => kind == 'exam';
+  bool get isAssignment => kind == 'assignment';
 }
 
 class JournalStudent {
@@ -385,6 +488,9 @@ class JournalStudent {
     required this.active,
     required this.enrolled,
     required this.archived,
+    this.accountName = '',
+    this.username = '',
+    this.grade,
   });
   factory JournalStudent.fromJson(Json j) => JournalStudent(
         userId: asString(j['user_id']),
@@ -395,6 +501,9 @@ class JournalStudent {
         active: asInt(j['active']),
         enrolled: asBool(j['enrolled']),
         archived: asBool(j['archived']),
+        accountName: asString(j['account_name']),
+        username: asString(j['username']),
+        grade: j['grade'] is Map ? JournalGrade.fromJson(asMap(j['grade'])) : null,
       );
   final String userId;
   final String name;
@@ -404,22 +513,394 @@ class JournalStudent {
   final int active;
   final bool enrolled;
   final bool archived;
+  final String accountName;
+  final String username;
+
+  /// Серверийн тооцсон дүн (зөвхөн тохиргоо асаалттай үед).
+  final JournalGrade? grade;
+}
+
+/// Суралцагчийн нийт дүн (grading.go computeGrades): pct — 0–100, val — pct × out_of / 100.
+class JournalGrade {
+  JournalGrade({
+    required this.pct,
+    required this.val,
+    required this.outOf,
+    required this.letter,
+    required this.gpa,
+    required this.pass,
+    required this.cats,
+    required this.flags,
+  });
+  factory JournalGrade.fromJson(Json j) {
+    final cats = <String, double?>{};
+    asMap(j['cats']).forEach((k, v) => cats[k] = _numOrNull(v));
+    return JournalGrade(
+      pct: _numOrNull(j['pct']),
+      val: _numOrNull(j['val']),
+      outOf: _numOrNull(j['out_of']),
+      letter: asString(j['letter']),
+      gpa: _numOrNull(j['gpa']),
+      pass: asBool(j['pass']),
+      cats: cats,
+      flags: asStringList(j['flags']),
+    );
+  }
+  final double? pct;
+  final double? val;
+  final double? outOf;
+  final String letter;
+  final double? gpa;
+  final bool pass;
+  final Map<String, double?> cats;
+
+  /// "ungraded:2", "missing:1" г.м.
+  final List<String> flags;
+
+  /// "ungraded:2" → 2 (байхгүй бол 0).
+  int flag(String name) {
+    for (final f in flags) {
+      final i = f.indexOf(':');
+      if ((i < 0 ? f : f.substring(0, i)) == name) return i < 0 ? 1 : asInt(f.substring(i + 1), 1);
+    }
+    return 0;
+  }
+}
+
+/// Багшийн тэмдэглэгээ: v — оноо (гар баганад), m — "" | "EX" (Ч «Чөлөөтэй») | "AB" (Т «Тасалсан»).
+class JournalMark {
+  JournalMark({required this.v, required this.m, required this.ver, this.byName = ''});
+  factory JournalMark.fromJson(Json j) =>
+      JournalMark(v: _numOrNull(j['v']), m: asString(j['m']), ver: asInt(j['ver']), byName: asString(j['by_name']));
+  final double? v;
+  final String m;
+  final int ver;
+
+  /// Зөрчлийн хариунд: сүүлд өөрчилсөн багшийн нэр.
+  final String byName;
+
+  bool get excused => m == 'EX';
+  bool get absent => m == 'AB';
+}
+
+class JournalStat {
+  JournalStat({required this.n, this.avg, this.med, this.min, this.max, this.pass});
+  factory JournalStat.fromJson(Json j) => JournalStat(
+        n: asInt(j['n']),
+        avg: _numOrNull(j['avg']),
+        med: _numOrNull(j['med']),
+        min: _numOrNull(j['min']),
+        max: _numOrNull(j['max']),
+        pass: _numOrNull(j['pass']),
+      );
+  final int n;
+  final double? avg;
+  final double? med;
+  final double? min;
+  final double? max;
+  final double? pass;
+}
+
+class JournalCat {
+  JournalCat({required this.id, required this.name, required this.w});
+  factory JournalCat.fromJson(Json j) => JournalCat(id: asString(j['id']), name: asString(j['name']), w: asDouble(j['w']));
+  final String id;
+  final String name;
+  final double w;
+}
+
+/// Багшийн нэмсэн багана (тохиргооны cols).
+class JournalCol {
+  JournalCol({
+    required this.id,
+    required this.title,
+    required this.short,
+    required this.kind,
+    required this.max,
+    required this.cat,
+    required this.after,
+    required this.date,
+    required this.deleted,
+  });
+  factory JournalCol.fromJson(Json j) => JournalCol(
+        id: asString(j['id']),
+        title: asString(j['title']),
+        short: asString(j['short']),
+        kind: asString(j['kind'], 'num'),
+        max: asDouble(j['max'], 100),
+        cat: asString(j['cat']),
+        after: asString(j['after']),
+        date: asString(j['date']),
+        deleted: asBool(j['deleted']),
+      );
+  final String id;
+  final String title;
+  final String short;
+
+  /// num | pass
+  final String kind;
+  final double max;
+  final String cat;
+
+  /// Энэ хичээлийн ард байрлана ("" — төгсгөлд).
+  final String after;
+  final String date;
+  final bool deleted;
+
+  bool get isPass => kind == 'pass';
+  String get head => short.isNotEmpty ? short : title;
+}
+
+/// Журналын дүнгийн тохиргоо. Серверээс ирсэн JSON-ийг бүтнээр нь хадгална: апп зөвхөн `out_of`/`on`-ийг өөрчилж,
+/// бусад талбарыг (жин, багана, хуваарь) хэвээр нь буцааж илгээнэ — вэбээр тохируулсан зүйл алдагдахгүй.
+class JournalConfig {
+  JournalConfig(Json raw) : raw = Map.unmodifiable(raw);
+
+  /// Map бол тохиргоо (хувилбарын `ver` талбарыг хасна — тэр нь биеийн дээд түвшинд явна).
+  static JournalConfig? maybe(Object? v) {
+    if (v is! Map) return null;
+    final m = Map<String, dynamic>.of(asMap(v))..remove('ver');
+    return JournalConfig(m);
+  }
+
+  /// Шинэ тохиргоо: «Нэгдсэн хувь» анх оруулахад (бүх хичээлийн энгийн дундаж, хоосон нь 0).
+  factory JournalConfig.defaults(double outOf) => JournalConfig({
+        'v': 1,
+        'on': true,
+        'mode': 'avg',
+        'out_of': _jsonNum(outOf),
+        'cats': [
+          {'id': 'exam', 'name': 'Шалгалт', 'w': 40},
+          {'id': 'asg', 'name': 'Даалгавар', 'w': 30},
+          {'id': 'manual', 'name': 'Гар дүн', 'w': 20},
+          {'id': 'lesson', 'name': 'Хичээл (идэвх)', 'w': 10},
+        ],
+        'lesson_cat': <String, dynamic>{},
+        'cols': <dynamic>[],
+        'scale': {'preset': 'pct'},
+        'pass': 60,
+        'missing': 'zero',
+        'round': 1,
+      });
+
+  final Json raw;
+
+  bool get on => asBool(raw['on']);
+
+  /// avg | weighted
+  String get mode => asString(raw['mode'], 'avg');
+
+  /// «Нэгдсэн хувь» (0 < X ≤ 100); тохируулаагүй бол null.
+  double? get outOf {
+    final v = _numOrNull(raw['out_of']);
+    return v != null && v > 0 ? v : null;
+  }
+
+  /// Тэнцэх босго, хувиар.
+  double get pass => _numOrNull(raw['pass']) ?? 60;
+  int get round => asInt(raw['round']);
+
+  /// skip | zero_due | zero
+  String get missing => asString(raw['missing'], 'zero');
+  String get scalePreset => asString(asMap(raw['scale'])['preset'], 'pct');
+
+  /// Үсгэн үнэлгээний багана харуулах эсэх (хувиар бол үгүй).
+  bool get hasLetter => const {'mn', 'af', 'pass', 'custom'}.contains(scalePreset);
+  List<JournalCat> get cats => asList(raw['cats'], JournalCat.fromJson);
+  List<JournalCol> get cols => asList(raw['cols'], JournalCol.fromJson);
+  List<JournalCol> get activeCols => [for (final c in cols) if (!c.deleted && c.id.isNotEmpty) c];
+  Map<String, String> get lessonCat => {for (final e in asMap(raw['lesson_cat']).entries) e.key: asString(e.value)};
+
+  /// Зөвхөн «Нэгдсэн хувь»-ийг солино (асаана).
+  JournalConfig withOutOf(double v) => JournalConfig({...raw, 'out_of': _jsonNum(v), 'on': true});
+
+  /// Асаах/унтраах (тохиргоо хадгалагдана).
+  JournalConfig withOn(bool on) => JournalConfig({...raw, 'on': on});
+
+  static num _jsonNum(double v) => v == v.roundToDouble() ? v.toInt() : v;
+}
+
+/// PUT …/journal/config-ийн хариу.
+class JournalConfigSaved {
+  JournalConfigSaved({required this.config, required this.ver});
+  final JournalConfig? config;
+  final int ver;
+}
+
+/// Гар дүн/тэмдгийн нэг засвар (POST …/journal/marks). [setV] үед v-г илгээнэ (null — арилгана); [m] null бол тэмдгийг
+/// хөндөхгүй, "" — арилгана, "EX" — Ч, "AB" — Т. [base] — нүдний сүүлд харсан ver (хоосон нүд 0).
+class JournalMarkEdit {
+  JournalMarkEdit({required this.uid, required this.col, this.v, this.setV = false, this.m, this.base = 0});
+  final String uid;
+  final String col;
+  final double? v;
+  final bool setV;
+  final String? m;
+  final int base;
+
+  Json toJson() => {'uid': uid, 'col': col, if (setV) 'v': v, if (m != null) 'm': m, 'base': base};
+}
+
+/// POST …/journal/marks-ийн хариу: хадгалсан нүд, зөрчил (өөр багш өөрчилсөн), татгалзсан засвар, шинэ дүн.
+class JournalMarksResult {
+  JournalMarksResult({required this.saved, required this.conflicts, required this.rejected, required this.grades});
+  factory JournalMarksResult.fromJson(Json j) {
+    final saved = <String, Map<String, JournalMark>>{};
+    final conflicts = <String, Map<String, JournalMark>>{};
+    final rejected = <String, Map<String, String>>{};
+    void each(Object? list, void Function(String uid, String col, Json row) f) {
+      if (list is! List) return;
+      for (final x in list) {
+        if (x is Map) f(asString(x['uid']), asString(x['col']), asMap(x));
+      }
+    }
+
+    each(j['saved'], (u, c, r) => (saved[u] ??= {})[c] = JournalMark.fromJson(r));
+    each(j['conflicts'], (u, c, r) => (conflicts[u] ??= {})[c] = JournalMark.fromJson(asMap(r['cur'])));
+    each(j['rejected'], (u, c, r) => (rejected[u] ??= {})[c] = asString(r['reason']));
+    final grades = <String, JournalGrade>{};
+    asMap(j['grades']).forEach((uid, g) {
+      if (g is Map) grades[uid] = JournalGrade.fromJson(asMap(g));
+    });
+    return JournalMarksResult(saved: saved, conflicts: conflicts, rejected: rejected, grades: grades);
+  }
+
+  /// uid → багана → нүдний эцсийн төлөв.
+  final Map<String, Map<String, JournalMark>> saved;
+
+  /// uid → багана → одоогийн (өөр багшийн) утга; [JournalMark.byName] — хэн өөрчилсөн.
+  final Map<String, Map<String, JournalMark>> conflicts;
+
+  /// uid → багана → шалтгаан.
+  final Map<String, Map<String, String>> rejected;
+  final Map<String, JournalGrade> grades;
+}
+
+/// «Нэгдсэн хувь»-ийн оруулга: "70", "70,5", "70.5 %" → тоо; хоосон, 0 ба түүнээс бага, 100-аас их, нэгээс олон
+/// аравтын оронтой бол null.
+double? parseOutOf(String s) {
+  final t = s.replaceAll(' ', '').replaceAll(' ', '').replaceAll('%', '').replaceAll(',', '.');
+  if (!RegExp(r'^\d{1,3}(\.\d)?$').hasMatch(t)) return null;
+  final v = double.parse(t);
+  return v > 0 && v <= 100 ? v : null;
+}
+
+/// Тоог илүү тэггүйгээр: 70 → "70", 56.30 → "56.3", 80.456 → "80.46" (дээд тал нь [maxDec] орон).
+String fmtScore(num v, [int maxDec = 2]) {
+  var s = v.toStringAsFixed(maxDec);
+  if (s.contains('.')) s = s.replaceFirst(RegExp(r'\.?0+$'), '');
+  return s == '-0' ? '0' : s;
+}
+
+const _mnAlphabet = 'абвгдеёжзийклмноөпрстуүфхцчшщъыьэюя';
+
+/// Монгол цагаан толгойн дарааллаар харьцуулна (о < ө < п, у < ү < ф); бусад тэмдэгтийг кодоор.
+int mnCompare(String a, String b) {
+  final x = a.toLowerCase(), y = b.toLowerCase();
+  final n = x.length < y.length ? x.length : y.length;
+  for (var i = 0; i < n; i++) {
+    final ca = x[i], cb = y[i];
+    if (ca == cb) continue;
+    final ia = _mnAlphabet.indexOf(ca), ib = _mnAlphabet.indexOf(cb);
+    if (ia >= 0 && ib >= 0) return ia.compareTo(ib);
+    return ca.codeUnitAt(0).compareTo(cb.codeUnitAt(0));
+  }
+  return x.length.compareTo(y.length);
+}
+
+class JournalExam {
+  JournalExam({required this.best, required this.passed, required this.tries, required this.terminated});
+  factory JournalExam.fromJson(Json j) => JournalExam(
+        best: asInt(j['best'], -1),
+        passed: asBool(j['passed']),
+        tries: asInt(j['tries']),
+        terminated: asInt(j['terminated']),
+      );
+
+  /// Шилдэг хувь; −1 — хоосон.
+  final int best;
+  final bool passed;
+  final int tries;
+  final int terminated;
+}
+
+class JournalAsg {
+  JournalAsg({required this.score, required this.max, required this.late, required this.at, required this.feedback});
+  factory JournalAsg.fromJson(Json j) => JournalAsg(
+        score: _numOrNull(j['score']),
+        max: asDouble(j['max']),
+        late: asBool(j['late']),
+        at: asDate(j['at']),
+        feedback: asString(j['feedback']),
+      );
+
+  /// null — илгээсэн ч дүгнээгүй.
+  final double? score;
+  final double max;
+  final bool late;
+  final DateTime? at;
+  final String feedback;
 }
 
 class JournalCell {
-  JournalCell({required this.pts, required this.viewed, required this.done, required this.disq, required this.active});
+  JournalCell({
+    required this.pts,
+    required this.viewed,
+    required this.done,
+    required this.disq,
+    required this.active,
+    this.improved = false,
+    this.qOk = 0,
+    this.qN = 0,
+    this.total = 0,
+    this.sessions = 0,
+    this.video = 0,
+    this.hasVideo = false,
+    this.refl = false,
+    this.tabs = 0,
+    this.reasons = const [],
+    this.exam,
+    this.asg,
+    this.last,
+  });
   factory JournalCell.fromJson(Json j) => JournalCell(
         pts: asDouble(j['pts']),
         viewed: asBool(j['viewed']),
         done: asBool(j['done']),
         disq: asBool(j['disq']),
         active: asInt(j['active']),
+        improved: asBool(j['improved']),
+        qOk: asInt(j['q_ok']),
+        qN: asInt(j['q_n']),
+        total: asInt(j['total']),
+        sessions: asInt(j['sessions']),
+        video: asInt(j['video']),
+        hasVideo: asBool(j['has_video']),
+        refl: asBool(j['refl']),
+        tabs: asInt(j['tabs']),
+        reasons: asStringList(j['reasons']),
+        exam: j['exam'] is Map ? JournalExam.fromJson(asMap(j['exam'])) : null,
+        asg: j['asg'] is Map ? JournalAsg.fromJson(asMap(j['asg'])) : null,
+        last: asDate(j['last']),
       );
   final double pts;
   final bool viewed;
   final bool done;
   final bool disq;
   final int active;
+  final bool improved;
+  final int qOk;
+  final int qN;
+  final int total;
+  final int sessions;
+  final int video;
+  final bool hasVideo;
+  final bool refl;
+  final int tabs;
+  final List<String> reasons;
+  final JournalExam? exam;
+  final JournalAsg? asg;
+  final DateTime? last;
 }
 
 /// Тэмдэглэлийн статистикийн нэгтгэл (notes_stats.go:169 summary).

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
+
 	"surgalt/internal/store"
 )
 
@@ -24,6 +27,10 @@ type JournalLesson struct {
 	IsFree   bool   `json:"is_free,omitempty"`
 	// Rubric — рубрикаар үнэлдэг даалгаврын хүснэгт (журналд шалгуур бүрийн дүнг харуулахад).
 	Rubric *store.Rubric `json:"rubric,omitempty"`
+	// Due — шалгалт, даалгаврын дуусах хугацаа (Exam.Due.At / Assignment.Due.At; хугацаагүй бол алга).
+	Due *time.Time `json:"due,omitempty"`
+	// Max — нүдний дээд утга: даалгавар — дээд оноо, шалгалт — 100 (%), хичээл — 100 (оноо).
+	Max int `json:"max,omitempty"`
 }
 
 type JournalExam struct {
@@ -82,6 +89,8 @@ type JournalStudent struct {
 	Active     int        `json:"active"` // нийт идэвхтэй секунд
 	Last       *time.Time `json:"last,omitempty"`
 	Recent     bool       `json:"recent,omitempty"` // сүүлийн 7 хоногт хичээллэсэн
+	// Grade — нийт дүн (дүнгийн тохиргоо асаалттай үед л; хуудасны хуулбарт тавина, кэшлэсэн нэгтгэлд хэзээ ч үгүй).
+	Grade *StudentGrade `json:"grade,omitempty"`
 }
 
 // recentDays — журнал, тэмдэглэлд «идэвхтэй» гэж тооцох хугацаа.
@@ -117,7 +126,8 @@ func sortJournal(out []JournalStudent) {
 	})
 }
 
-// handleCourseJournal: GET /api/me/courses/{id}/journal?q=&group=&nogroup=1&archived=1
+// handleCourseJournal: GET /api/me/courses/{id}/journal?q=&group=&parent=&nogroup=1&archived=1&sort=<key>:<asc|desc>&f=…
+// sort, f (давтагдана) нь 300 мөрийн хязгаараас ӨМНӨ хэрэглэгдэнэ (journal_view.go).
 func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.requireTeacherAny(w, r)
 	if !ok {
@@ -137,6 +147,19 @@ func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, r, err) {
 		return
 	}
+	// Дүнгийн тохиргоо (хүсэлт бүрт), гар дүн (30 сек кэш), нийт дүн (нэгтгэл, тохиргооны ver, гар дүнгийн gen-ээр кэш).
+	// Уншилтын алдаа журналыг бүхэлд нь унагахгүй: лог бичиж, тохиргоогүй (config:null), гар дүнгүй (marks:{}), partial:true.
+	partial := jr.partial
+	g, cfgVer, err := s.journalGrading(ctx, course.ID, jr)
+	if err != nil {
+		if ctx.Err() != nil {
+			s.storeErr(w, r, err)
+			return
+		}
+		s.log.Warn("журнал: дүнгийн тохиргоо/гар дүн уншиж чадсангүй", "err", err, "course", course.ID)
+		g, cfgVer, partial = &journalGrading{marks: map[string]map[string]store.JournalMark{}, cols: map[string]bool{}, now: time.Now()}, 0, true
+	}
+	g.stats = true
 	// Хуудас: нэрээр хайж, бүлэг/архиваар шүүж, эхний journalStudents-ийг (сүүлд идэвхтэй байснаас) нүднүүдийнх нь хамт.
 	qv := r.URL.Query()
 	v := journalPage(jr, metas, journalFilter{
@@ -145,9 +168,15 @@ func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 		parent:   journalName(qv.Get("parent")),
 		noGroup:  qv.Get("nogroup") == "1",
 		archived: qv.Get("archived") == "1",
+		sort:     parseJournalSort(qv.Get("sort")),
+		conds:    parseJournalConds(qv["f"]),
+		g:        g,
 	}, journalStudents)
-	w.Header().Set("Cache-Control", "private, no-store")
-	writeJSON(w, http.StatusOK, map[string]any{
+	var cfg any // тохиргоогүй бол null
+	if g.cfg != nil {
+		cfg = g.cfg
+	}
+	out := map[string]any{
 		"course":         map[string]any{"id": course.ID, "title": course.Title},
 		"lessons":        jr.lessons,
 		"students":       v.students,
@@ -156,7 +185,16 @@ func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 		"groups":         v.groups,
 		"ungrouped":      v.ungrouped,
 		"archived":       v.archived,
-	})
+		"config":         cfg,
+		"config_ver":     cfgVer,
+		"marks":          v.marks,
+		"partial":        partial,
+	}
+	if v.stats != nil {
+		out["stats"] = v.stats
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	writeJSON(w, http.StatusOK, out)
 }
 
 // journal — сургалтын нэгтгэл (30 секунд кэштэй).
@@ -173,9 +211,13 @@ type journalAgg struct {
 	lessons  []JournalLesson
 	students []JournalStudent // sortJournal-ийн дарааллаар
 	cells    map[string]map[string]*JournalCell
-	lower    [][2]string // students-тэй ижил дарааллаар: жижиг үсгээр нэр, username (хайлтад)
-	blank    RankInfo    // эхлээгүй суралцагчийн эрэмбэ (өгөгдөл нь устсан суралцагчийн хоосон мөрөнд)
-	built    time.Time   // тооцоо эхэлсэн мөч — үүнээс хойш өгөгдөл нь устсан суралцагчийн мөр хуучирсан
+	lower    [][2]string    // students-тэй ижил дарааллаар: жижиг үсгээр нэр, username (хайлтад)
+	ckey     [][]byte       // students-тэй ижил дарааллаар: нэрийн монгол цагаан толгойн эрэмбийн түлхүүр (sort=name)
+	idx      map[string]int // user_id → students-ийн индекс (гар дүн бичихэд гишүүнчлэл шалгах)
+	lix      map[string]int // lesson_id → lessons-ийн индекс
+	blank    RankInfo       // эхлээгүй суралцагчийн эрэмбэ (өгөгдөл нь устсан суралцагчийн хоосон мөрөнд)
+	built    time.Time      // тооцоо эхэлсэн мөч — үүнээс хойш өгөгдөл нь устсан суралцагчийн мөр хуучирсан
+	partial  bool           // эх өгөгдлийн нэг нь алдаатай эсвэл хязгаартаа (50 000) хүрсэн — дүн бүрэн биш байж болно
 }
 
 // journalGroupSep — бүлгийн нэр дэх дээд бүлгийн тусгаарлагч: «10-р анги / 1.12» → дээд бүлэг «10-р анги», бүлэг «1.12».
@@ -194,6 +236,9 @@ type journalFilter struct {
 	q, group          string
 	parent            string // дээд бүлэг: «Дээд / Бүлэг» нэртэй бүлгүүдийн эхний хэсэг
 	noGroup, archived bool
+	sort              journalSort     // хоосон бол sortJournal-ийн дараалал
+	conds             []journalCond   // f= шүүлтүүд (бүгд AND)
+	g                 *journalGrading // дүн, гар дүн, статистик (nil: зөвхөн нэгтгэл — тоо, тест)
 }
 
 // JournalGroup — сургалтын бүлэг ба архивлаагүй суралцагчийн тоо.
@@ -207,6 +252,8 @@ type JournalGroup struct {
 type journalView struct {
 	students  []JournalStudent
 	cells     map[string]map[string]*JournalCell
+	marks     map[string]map[string]journalMarkView // хуудасны мөрүүдийн гар дүн (f.g-тэй үед)
+	stats     map[string]*JournalStat               // шүүсэн бүх мөрөөр (total > limit бөгөөд f.g.stats үед л)
 	total     int
 	groups    []JournalGroup
 	ungrouped int
@@ -216,13 +263,20 @@ type journalView struct {
 // journalPage — кэшлэсэн нэгтгэлийг журналын мэдээлэлтэй нэг давталтаар нийлүүлнэ. jr-ийг өөрчлөхгүй: зөвхөн хуудсанд
 // орох мөрүүдийг хуулна. Бүлэг, бүлэггүй, архивын тоо нь шүүлтээс үл хамааран бүх суралцагчаар. Мэдээлэл нь нэгтгэлээс
 // хойш устгагдсан (ResetAt > built) суралцагчийн мөр хуучирсан тул элссэн бол хоосон мөр (нүдгүй), элсээгүй бол хасна.
+//
+// sort, conds (f.g-тэй) байвал шүүсэн БҮХ мөрийг эрэмбэлж/шүүгээд хязгаарлана; f.g.stats бөгөөд total > limit бол шүүсэн бүх
+// мөрийн статистик. Эдгээргүй үед дараалал, үр дүн нь өмнөх шигээ.
 func journalPage(jr *journalAgg, metas map[string]store.CourseStudentMeta, f journalFilter, limit int) journalView {
-	v := journalView{students: make([]JournalStudent, 0, max(0, min(limit, len(jr.students)))), cells: map[string]map[string]*JournalCell{}}
+	v := journalView{students: make([]JournalStudent, 0, max(0, min(limit, len(jr.students)))), cells: map[string]map[string]*JournalCell{},
+		marks: map[string]map[string]journalMarkView{}}
 	type grp struct {
 		name string
 		n    int
 	}
 	groups := map[string]*grp{}
+	conds := jr.resolveConds(f.conds, f.g)
+	var idx []int  // шүүлтэд тэнцсэн мөрүүд (нэгтгэлийн дарааллаар)
+	var sig uint64 // idx-ийн гарын үсэг (статистикийн кэш)
 	for i := range jr.students {
 		js := &jr.students[i]
 		m := metas[js.UserID]
@@ -252,10 +306,20 @@ func journalPage(jr *journalAgg, metas map[string]store.CourseStudentMeta, f jou
 				continue
 			}
 		}
-		v.total++
-		if len(v.students) >= limit {
+		if len(conds) > 0 && !jr.condsMatch(conds, i, m, stale, f.g) {
 			continue
 		}
+		idx = append(idx, i)
+		sig = statsSigAdd(sig, i, stale)
+	}
+	v.total = len(idx)
+	if f.sort.key != "" {
+		jr.sortRows(idx, f.sort, metas, f.g)
+	}
+	for _, i := range idx[:min(max(limit, 0), len(idx))] {
+		js := &jr.students[i]
+		m := metas[js.UserID]
+		stale := m.ResetAt != nil && m.ResetAt.After(jr.built)
 		cp := *js
 		if stale {
 			cp = JournalStudent{UserID: js.UserID, Name: js.Name, Username: js.Username, Avatar: js.Avatar, Enrolled: js.Enrolled, Rank: jr.blank}
@@ -267,7 +331,16 @@ func journalPage(jr *journalAgg, metas map[string]store.CourseStudentMeta, f jou
 			cp.Name = m.Alias
 		}
 		cp.Alias, cp.Group, cp.Archived, cp.ArchivedAt = m.Alias, m.Group, m.Archived, m.ArchivedAt
+		if f.g != nil {
+			cp.Grade = f.g.gradeOf(js.UserID, stale)
+			if mv := f.g.markView(js.UserID); mv != nil {
+				v.marks[js.UserID] = mv
+			}
+		}
 		v.students = append(v.students, cp)
+	}
+	if f.g != nil && f.g.stats && v.total > limit {
+		v.stats = f.g.statsOf(jr, idx, sig, metas)
 	}
 	keys := make([]string, 0, len(groups))
 	for k := range groups {
@@ -301,12 +374,28 @@ func (s *Server) buildJournal(ctx context.Context, course *store.Course) (*journ
 	if err != nil {
 		return nil, err
 	}
+	// Эх өгөгдлийн алдаа нэгтгэлийг бүхэлд нь унагахгүй: лог бичиж, хариунд partial:true (дүн бүрэн биш байж болно).
+	partial := false
+	warn := func(what string, err error) {
+		if err != nil {
+			partial = true
+			s.log.Warn("журнал: эх өгөгдөл уншиж чадсангүй", "what", what, "err", err, "course", course.ID)
+		}
+	}
 	f := store.ActivityFilter{CourseID: course.ID}
-	ss, _ := s.store.Sessions(ctx, f, 50000)
-	refs, _ := s.store.Reflections(ctx, f, 50000)
-	watches, _ := s.store.VideoWatches(ctx, f)
-	atts, _ := s.store.ExamAttempts(ctx, f)
-	students, _ := s.store.CourseStudents(ctx, course.ID)
+	ss, err := s.store.Sessions(ctx, f, journalSourceMax)
+	warn("sessions", err)
+	refs, err := s.store.Reflections(ctx, f, journalSourceMax)
+	warn("reflections", err)
+	if len(ss) >= journalSourceMax || len(refs) >= journalSourceMax {
+		partial = true
+	}
+	watches, err := s.store.VideoWatches(ctx, f)
+	warn("video_watches", err)
+	sums, err := s.store.ExamSummaries(ctx, course.ID)
+	warn("exam_summaries", err)
+	students, err := s.store.CourseStudents(ctx, course.ID)
+	warn("course_students", err)
 
 	users, enrolled, names := map[string]bool{}, map[string]bool{}, map[string]string{}
 	for _, st := range students {
@@ -351,42 +440,35 @@ func (s *Server) buildJournal(ctx context.Context, course *store.Course) (*journ
 		}
 		return cells[uid][lid]
 	}
-	for _, a := range atts {
-		if a.Status == store.AttemptActive {
-			continue
-		}
+	// Шалгалт: дууссан оролдлогуудыг (суралцагч, шалгалт)-аар нэг GROUP BY асуулгаар (5000 мөрийн хязгааргүй).
+	for _, a := range sums {
 		users[a.UserID] = true
-		touch(a.UserID, a.StartedAt)
-		if a.FinishedAt != nil {
-			touch(a.UserID, *a.FinishedAt)
+		touch(a.UserID, a.LastStart)
+		if a.LastFinish != nil {
+			touch(a.UserID, *a.LastFinish)
 		}
-		cl := cell(a.UserID, a.LessonID)
-		if cl.Exam == nil {
-			cl.Exam = &JournalExam{Best: -1}
-		}
-		cl.Exam.Tries++
-		cl.Exam.Best = max(cl.Exam.Best, a.Pct)
-		cl.Exam.Passed = cl.Exam.Passed || a.Passed
-		if a.Status == store.AttemptTerminated {
-			cl.Exam.Terminated++
-		}
+		cell(a.UserID, a.LessonID).Exam = &JournalExam{Best: a.Best, Passed: a.Passed, Tries: a.Tries, Terminated: a.Terminated}
 	}
 	jl := make([]JournalLesson, len(lessons))
 	for i, l := range lessons {
-		kind := "lesson"
+		kind, mx := "lesson", 100
+		var due *time.Time
 		if l.Exam != nil {
-			kind = "exam"
+			kind, due = "exam", l.Exam.Due.At
 		} else if l.Assignment != nil {
-			kind = "assignment"
-			if subs, err := s.store.Submissions(ctx, l.ID); err == nil {
-				for _, sb := range subs {
-					users[sb.UserID] = true
-					touch(sb.UserID, sb.SubmittedAt)
-					cell(sb.UserID, l.ID).Asg = &JournalAsg{Score: sb.Score, Max: l.Assignment.MaxScore, Late: sb.Late, At: sb.SubmittedAt, Feedback: sb.Feedback, Rubric: sb.Rubric}
-				}
+			kind, due = "assignment", l.Assignment.Due.At
+			if l.Assignment.MaxScore > 0 {
+				mx = l.Assignment.MaxScore
+			}
+			subs, err := s.store.Submissions(ctx, l.ID)
+			warn("submissions", err)
+			for _, sb := range subs {
+				users[sb.UserID] = true
+				touch(sb.UserID, sb.SubmittedAt)
+				cell(sb.UserID, l.ID).Asg = &JournalAsg{Score: sb.Score, Max: l.Assignment.MaxScore, Late: sb.Late, At: sb.SubmittedAt, Feedback: sb.Feedback, Rubric: sb.Rubric}
 			}
 		}
-		jl[i] = JournalLesson{ID: l.ID, Title: l.Title, Position: l.Position, Section: l.Section, Kind: kind, Hidden: l.Hidden, IsFree: l.IsFree}
+		jl[i] = JournalLesson{ID: l.ID, Title: l.Title, Position: l.Position, Section: l.Section, Kind: kind, Hidden: l.Hidden, IsFree: l.IsFree, Due: due, Max: mx}
 		if l.Assignment != nil && l.Assignment.Grading == "rubric" {
 			jl[i].Rubric = l.Assignment.Rubric
 		}
@@ -439,7 +521,9 @@ func (s *Server) buildJournal(ctx context.Context, course *store.Course) (*journ
 	for _, js := range out {
 		ids = append(ids, js.UserID)
 	}
-	if us, err := s.store.UsersByIDs(ctx, ids); err == nil {
+	if us, err := s.store.UsersByIDs(ctx, ids); err != nil {
+		warn("users", err)
+	} else {
 		byID := make(map[string]store.User, len(us))
 		for _, u := range us {
 			byID[u.ID] = u
@@ -457,9 +541,23 @@ func (s *Server) buildJournal(ctx context.Context, course *store.Course) (*journ
 	}
 	sortJournal(out)
 	lower := make([][2]string, len(out))
+	ckey := make([][]byte, len(out))
+	idx := make(map[string]int, len(out))
+	coll := collate.New(language.Mongolian)
+	var buf collate.Buffer
 	for i := range out {
 		lower[i] = [2]string{strings.ToLower(out[i].Name), strings.ToLower(out[i].Username)}
+		ckey[i] = append([]byte(nil), coll.KeyFromString(&buf, out[i].Name)...)
+		buf.Reset()
+		idx[out[i].UserID] = i
+	}
+	lix := make(map[string]int, len(jl))
+	for i := range jl {
+		lix[jl[i].ID] = i
 	}
 	_, blank := computeRanks(visible, nil, newRankEvidence())
-	return &journalAgg{lessons: jl, students: out, cells: cells, lower: lower, blank: blank, built: built}, nil
+	return &journalAgg{lessons: jl, students: out, cells: cells, lower: lower, ckey: ckey, idx: idx, lix: lix, blank: blank, built: built, partial: partial}, nil
 }
+
+// journalSourceMax — журналын нэгтгэлд унших сесс, дүгнэлтийн дээд тоо (хүрвэл partial).
+const journalSourceMax = 50000

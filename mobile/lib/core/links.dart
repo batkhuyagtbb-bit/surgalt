@@ -88,6 +88,9 @@ AppLink mapLink(String? raw, AppConfig config) {
     }
   }
 
+  // Виртуал лаборатори апп-д байхгүй — вэб сайтаас (гадаад хөтчөөр) нээнэ.
+  if (segs.isNotEmpty && segs.first == 'lab') return ExternalLink(config.resolve(rel));
+
   if (segs.length == 2 && segs[0] == 'c' && _idRe.hasMatch(segs[1])) {
     final cid = Uri.encodeComponent(segs[1]);
     final lid = hash['l'];

@@ -30,10 +30,10 @@ import (
 //     дээрх түгжээ (locker.go). Имэйлийн давхардалд нэмээд бичсэний дараах шалгалт (CreateUser) бий.
 type ClickHouse struct {
 	conn   driver.Conn
-	locker Locker // процесс доторх эсвэл Keeper дээрх түгжээ (олон хуулбарт)
-	rc     *readCache       // уншилтын кэш (clickhouse_cache.go); олон хуулбарт nil
-	sess   *sessionBuffer   // идэвхтэй сессийн бичилтийн буфер (clickhouse_sessbuf.go); олон хуулбарт nil
-	visits *visitBuffer     // хуудас үзэлтийн хугацааны буфер (clickhouse_visitbuf.go); олон хуулбарт nil
+	locker Locker         // процесс доторх эсвэл Keeper дээрх түгжээ (олон хуулбарт)
+	rc     *readCache     // уншилтын кэш (clickhouse_cache.go); олон хуулбарт nil
+	sess   *sessionBuffer // идэвхтэй сессийн бичилтийн буфер (clickhouse_sessbuf.go); олон хуулбарт nil
+	visits *visitBuffer   // хуудас үзэлтийн хугацааны буфер (clickhouse_visitbuf.go); олон хуулбарт nil
 	stop   context.CancelFunc
 }
 
@@ -249,21 +249,21 @@ var chMigrations = []string{
 	"ALTER TABLE users ADD COLUMN IF NOT EXISTS consent_at Nullable(" + tsType + ")",
 	"ALTER TABLE users ADD COLUMN IF NOT EXISTS tokens_after Nullable(" + tsType + ")",
 	"ALTER TABLE notifications ADD COLUMN IF NOT EXISTS actor_id String DEFAULT ''",
-	"ALTER TABLE users ADD COLUMN IF NOT EXISTS plan String DEFAULT ''",              // системийн эрх (plans.go)
-	"ALTER TABLE orders ADD COLUMN IF NOT EXISTS plan String DEFAULT ''",             // багцын захиалга
+	"ALTER TABLE users ADD COLUMN IF NOT EXISTS plan String DEFAULT ''",            // системийн эрх (plans.go)
+	"ALTER TABLE orders ADD COLUMN IF NOT EXISTS plan String DEFAULT ''",           // багцын захиалга
 	"ALTER TABLE orders ADD COLUMN IF NOT EXISTS commission_pct Float64 DEFAULT 0", // төлөгдөх үеийн шимтгэл (0 = хуучин)
 	"ALTER TABLE payouts ADD COLUMN IF NOT EXISTS bank_ref String DEFAULT ''",      // Хаан банкаар шилжүүлсэн: transferid
 	"ALTER TABLE payouts ADD COLUMN IF NOT EXISTS journal String DEFAULT ''",
-	"ALTER TABLE courses ADD COLUMN IF NOT EXISTS cover String DEFAULT ''", // толгойн зургийн загвар (t01–t20)
-	"ALTER TABLE submissions ADD COLUMN IF NOT EXISTS peers String DEFAULT ''", // ангийн найзуудын үнэлгээ (JSON)
+	"ALTER TABLE courses ADD COLUMN IF NOT EXISTS cover String DEFAULT ''",          // толгойн зургийн загвар (t01–t20)
+	"ALTER TABLE submissions ADD COLUMN IF NOT EXISTS peers String DEFAULT ''",      // ангийн найзуудын үнэлгээ (JSON)
 	"ALTER TABLE submissions ADD COLUMN IF NOT EXISTS tab_switches Int32 DEFAULT 0", // даалгаврын хариу бичихэд таб сольсон тоо
-	"ALTER TABLE submissions ADD COLUMN IF NOT EXISTS html String DEFAULT ''",        // текст засварлагчийн хариу (цэвэрлэсэн HTML)       // банкны журналын дугаар
-	"ALTER TABLE users ADD COLUMN IF NOT EXISTS org String DEFAULT ''",             // байгууллагын гэрээ, хөтөлбөрүүд (JSON)
-	"ALTER TABLE courses ADD COLUMN IF NOT EXISTS program_id String DEFAULT ''",    // байгууллагын мэргэжлийн хөтөлбөр
-	"ALTER TABLE courses ADD COLUMN IF NOT EXISTS teachers Array(String)",          // байгууллагын сургалтад холбосон багш нар
-	"ALTER TABLE users ADD COLUMN IF NOT EXISTS cover_y Int32 DEFAULT 50",          // нүүр зургийн босоо байрлал (%)
-	"ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS mix Bool DEFAULT false",    // хариултын хувилбарыг холисон оролдлого
-	"ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS opt_n Map(String, Int32)",  // холисон асуултын эхлэх үеийн хувилбарын тоо
+	"ALTER TABLE submissions ADD COLUMN IF NOT EXISTS html String DEFAULT ''",       // текст засварлагчийн хариу (цэвэрлэсэн HTML)       // банкны журналын дугаар
+	"ALTER TABLE users ADD COLUMN IF NOT EXISTS org String DEFAULT ''",              // байгууллагын гэрээ, хөтөлбөрүүд (JSON)
+	"ALTER TABLE courses ADD COLUMN IF NOT EXISTS program_id String DEFAULT ''",     // байгууллагын мэргэжлийн хөтөлбөр
+	"ALTER TABLE courses ADD COLUMN IF NOT EXISTS teachers Array(String)",           // байгууллагын сургалтад холбосон багш нар
+	"ALTER TABLE users ADD COLUMN IF NOT EXISTS cover_y Int32 DEFAULT 50",           // нүүр зургийн босоо байрлал (%)
+	"ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS mix Bool DEFAULT false",     // хариултын хувилбарыг холисон оролдлого
+	"ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS opt_n Map(String, Int32)",   // холисон асуултын эхлэх үеийн хувилбарын тоо
 	// Эцэг эхийн зөвшөөрлийн боломжийг хассан: хадгалсан нас, эцэг эхийн нэр, утсыг устгана.
 	"ALTER TABLE users DROP COLUMN IF EXISTS age_group",
 	"ALTER TABLE users DROP COLUMN IF EXISTS guardian_name",
@@ -373,6 +373,16 @@ var chTables = []chTable{
 		archived_at Nullable(` + tsType + `), reset_at Nullable(` + tsType + `), reset_by String,
 		updated_by String, updated_at ` + tsType + `, ver UInt64)
 	ENGINE = ReplacingMergeTree(ver) ORDER BY (course_id, user_id)`},
+	// Ухаалаг журнал (journal_grades.go): сургалтын дүнгийн тохиргоо (JSON, ver-ээр өрсөлдөөн илрүүлнэ), багшийн гар
+	// дүн/тэмдэг (col_id "c_<ID>" гар багана, "l:<хичээл>" платформын нүдний тэмдэг), өөрчлөлтийн түүх (730 хоног).
+	{"journal_config", `(course_id String, data String CODEC(ZSTD(3)), updated_by String, updated_at ` + tsType + `, ver UInt64)
+	ENGINE = ReplacingMergeTree(ver) ORDER BY course_id`},
+	{"journal_marks", `(course_id String, user_id String, col_id String, val Nullable(Float64), mark LowCardinality(String), note String,
+		updated_by String, updated_at ` + tsType + `, ver UInt64)
+	ENGINE = ReplacingMergeTree(ver) ORDER BY (course_id, user_id, col_id)`},
+	{"journal_mark_log", `(course_id String, user_id String, col_id String, old_val Nullable(Float64), new_val Nullable(Float64),
+		old_mark String, new_mark String, src LowCardinality(String), edited_by String, at ` + tsType + `)
+	ENGINE = MergeTree ORDER BY (course_id, user_id, col_id, at) TTL toDateTime(at) + INTERVAL 730 DAY`},
 	// Бүлэг чатын харилцан үнэлгээ: суралцагч ангийн найздаа өгсөн «хамтарч ажилласан» оноо, ерөнхий (lesson_id "")
 	// эсвэл хичээл бүрээр (peer_ratings.go).
 	// snap_* — суралцагчийн өдрийн snapshot-д: өнөөдрийн хилээс өмнөх төлөв (store.PeerRating).

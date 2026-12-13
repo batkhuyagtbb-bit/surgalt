@@ -18,12 +18,18 @@ var eraseByUser = []struct{ table, col string }{
 	{"book_access", "user_id"}, {"meeting_access", "user_id"}, {"identities", "user_id"}, {"conversation_members", "user_id"},
 	{"page_visits", "visitor_id"}, {"highlights", "user_id"}, {"cloud_answers", "user_id"}, {"course_unlocks", "user_id"}, {"chat_hides", "user_id"}, {"review_reminders", "user_id"},
 	{"course_student_meta", "user_id"}, // багшийн журналд өгсөн нэр, бүлэг
+	{"journal_marks", "user_id"},       // багшийн журналд оруулсан гар дүн, тэмдэг
+	{"journal_mark_log", "user_id"},    // гар дүнгийн өөрчлөлтийн түүх
 	{"lesson_grants", "user_id"},       // багш гараар нээсэн хичээлүүд
 	{"peer_ratings", "rater_id"},       // бүлэг чатад ангийн найздаа өгсөн үнэлгээ
 	{"peer_ratings", "ratee_id"},       // ангийн найзуудаас авсан үнэлгээ
 	{"payout_accounts", "teacher_id"},  // дансны мэдээлэл (татах хүсэлтүүд санхүүгийн баримт тул үлдэнэ)
 	{"push_devices", "user_id"},        // гар утасны push токенууд
 }
+
+// eraseOwnedCourse — бүртгэлээ устгасан багшийн ӨӨРИЙН сургалтуудын журналын хүснэгтүүд (course_id-аар бүхэлд нь).
+// Сургалт устгахад (DeleteCourse) ч эдгээрийг мөн устгана.
+var eraseOwnedCourse = []string{"course_student_meta", "journal_config", "journal_marks", "journal_mark_log"}
 
 func (c *ClickHouse) DeleteUserData(ctx context.Context, uid string) error {
 	defer c.forgetAll() // нэр, сургалт, элсэлт олон газар өөрчлөгдөнө
@@ -45,7 +51,8 @@ func (c *ClickHouse) DeleteUserData(ctx context.Context, uid string) error {
 	if err := c.conn.Exec(ctx, "DELETE FROM board_rooms WHERE room = ?", key); err != nil { // цагаан самбар дээрх хувийн самбар
 		return fmt.Errorf("erase board_rooms: %w", err)
 	}
-	// Багшийн өөрийн сургалтуудын журналд суралцагчдад өгсөн нэр, бүлэг (course_student_meta).
+	// Багшийн өөрийн сургалтуудын журнал: суралцагчдад өгсөн нэр, бүлэг (course_student_meta), дүнгийн тохиргоо, гар дүн,
+	// түүх (journal_config, journal_marks, journal_mark_log).
 	var owned []string
 	if err := c.query(ctx, "SELECT DISTINCT id FROM courses WHERE teacher_id = ?", []any{uid}, func(r driver.Rows) error {
 		var id string
@@ -58,8 +65,10 @@ func (c *ClickHouse) DeleteUserData(ctx context.Context, uid string) error {
 		return err
 	}
 	if len(owned) > 0 {
-		if err := c.conn.Exec(ctx, "DELETE FROM course_student_meta WHERE has(?, course_id)", owned); err != nil {
-			return fmt.Errorf("erase course_student_meta: %w", err)
+		for _, t := range eraseOwnedCourse {
+			if err := c.conn.Exec(ctx, "DELETE FROM "+t+" WHERE has(?, course_id)", owned); err != nil {
+				return fmt.Errorf("erase %s: %w", t, err)
+			}
 		}
 	}
 	for _, t := range []string{"message_reactions", "conversation_reads"} {
