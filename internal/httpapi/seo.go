@@ -43,7 +43,19 @@ func (s *Server) handleRobots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	// Номын хавтас нь хуваалцах зураг (og:image) — Facebook, хайлтын систем татаж чаддаг байх ёстой.
-	_, _ = w.Write([]byte("User-agent: *\nAllow: /\nAllow: /api/books/*/cover\nDisallow: /api/\nDisallow: /board-img/\n\nSitemap: " + s.cfg.PublicURL + "/sitemap.xml\n"))
+	_, _ = w.Write([]byte(robotsTxt(s.cfg.PublicURL)))
+}
+
+// robotsTxt — хайлтын систем, AI хайлтын бот (Googlebot, bingbot, OAI-SearchBot, PerplexityBot, Claude-SearchBot …)
+// «*» бүлгийг дагана; /_hp/ — хуулагчийн урхи (botguard.go). Сургалтын/SEO мөлхөгч, офлайн хуулагчид бүрэн хаалттай.
+func robotsTxt(publicURL string) string {
+	var b strings.Builder
+	b.WriteString("User-agent: *\nAllow: /\nAllow: /api/books/*/cover\nDisallow: /api/\nDisallow: /board-img/\nDisallow: " + hpPrefix + "\n\n")
+	for _, a := range robotsBlockAgents {
+		b.WriteString("User-agent: " + a + "\n")
+	}
+	b.WriteString("Disallow: /\n\nSitemap: " + publicURL + "/sitemap.xml\n")
+	return b.String()
 }
 
 // handleSitemap: GET /sitemap.xml

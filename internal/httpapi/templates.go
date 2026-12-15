@@ -191,6 +191,7 @@ func parseTemplates() *template.Template {
 		},
 		"inlineScript": inlineScript, // CSP-д хэшээр зөвшөөрсөн inline скрипт (csp.go)
 		"splitWords":   splitWords,
+		"hp":           hpPath, // хуулагчийн урхи (botguard.go)
 	}
 	return template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
 }

@@ -316,6 +316,8 @@ func run(log *slog.Logger) error {
 		// Өгөгдлийн сангийн автомат нөөшлөлт (backup.go): schedule.json байхгүй үед ашиглах анхдагч.
 		BackupIntervalHours: int(envInt("BACKUP_INTERVAL_HOURS", 168)),
 		BackupKeep:          int(envInt("BACKUP_KEEP", 7)),
+		// Хуулагч/хусуурдагч ботоос хамгаалалт: BOTGUARD=off — унтраана, BOTGUARD_ALLOW_IPS — чөлөөлөх IP/CIDR.
+		BotGuard: httpapi.BotGuardFromEnv(os.Getenv),
 	}, st, tokens, hub, fstore, log)
 
 	base := env("PUBLIC_URL", "http://localhost"+env("ADDR", ":8080"))

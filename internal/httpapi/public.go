@@ -613,7 +613,7 @@ func (s *Server) pageLab(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	for _, f := range []string{"/static/lab.js", "/static/vendor/three-r128.min.js"} {
+	for _, f := range []string{"/static/lab.js", "/static/vendor/three-r128.min.js", "/static/bgc.js"} {
 		b = bytes.ReplaceAll(b, []byte(`src="`+f+`"`), []byte(`src="`+f+`?v=`+assetVersion+`"`))
 	}
 	b = bytes.ReplaceAll(b, []byte(`href="/static/lab.css"`), []byte(`href="/static/lab.css?v=`+assetVersion+`"`))

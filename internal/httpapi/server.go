@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -70,6 +71,8 @@ type Config struct {
 	BackupKeep          int // сүүлийн хэдийг үлдээх (анхдагч 7; 0 бол бүгдийг)
 	// BackupUploadMax — хянагчийн хуулах нөөц ZIP-ийн дээд хэмжээ (байт; 0 бол files.BackupUploadMax = 2 GB).
 	BackupUploadMax int64
+	// BotGuard — хуулагч/хусуурдагч ботоос хамгаалалт (botguard.go). Тэг утга = унтраалттай; main.go BOTGUARD-оос асаана.
+	BotGuard BotGuardConfig
 }
 
 type Server struct {
@@ -152,6 +155,7 @@ type Server struct {
 	smap         sitemapCache                    // /sitemap.xml (seo.go)
 	notif        *notifier
 	search       *searchIndex
+	bg           *botGuard // хуулагч/хусуурдагч ботоос хамгаалалт (botguard.go)
 
 	// OAuth нь Google/Microsoft/Facebook/Instagram нэвтрэлт (nil бол идэвхгүй).
 	OAuth *oauth.Registry
@@ -231,6 +235,20 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 	s.started = time.Now()
 	s.load = newLoadMon(cfg.LoadFile)
 	s.search = &searchIndex{}
+	mac := tokens.MAC
+	hpMAC.Store(&mac) // урхины өдрийн токен (botguard.go)
+	var bgHosts []string
+	if u, err := url.Parse(cfg.PublicURL); err == nil && u.Host != "" {
+		bgHosts = append(bgHosts, u.Host)
+	}
+	s.bg = newBotGuard(cfg.BotGuard, log, bgDeps{
+		// /api-д хоригоос чөлөөлөх: хүчинтэй, зочин биш, устгагдаагүй хэрэглэгч (liveUser — кэштэй; зөвхөн хоригтой үед дуудна).
+		userTok: func(r *http.Request, tok string) bool {
+			c, err := s.tokens.Verify(tok)
+			return err == nil && !c.IsGuest() && s.liveUser(r.Context(), c.UID, c.Iat)
+		},
+		mac: tokens.MAC, adminOK: s.adminCookieOK, adminPath: s.adminPath(), https: s.isHTTPS, hosts: bgHosts,
+	})
 	s.Publish, s.PublishNotif = hub.Deliver, hub.Notify
 	s.maint.cur.Store(newMaintGen())
 	s.maint.drainGrace, s.maint.drainHard, s.bgPauseWait = defDrainGrace, defDrainHard, defBgPauseWait
@@ -281,6 +299,9 @@ func (s *Server) Background(ctx context.Context) {
 	go s.aiLim.Janitor(ctx)
 	go s.doneLim.Janitor(ctx)
 	go s.pushLim.Janitor(ctx)
+	go s.bg.janitor(ctx)
+	go s.bg.friendly.Janitor(ctx)
+	go s.bg.issueLim.Janitor(ctx)
 	go s.peers.Janitor(ctx, time.Minute)
 	go s.reviewDue.Janitor(ctx, time.Minute)
 	go s.boardLoop(ctx)
@@ -567,6 +588,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/finance", s.handleAdminFinance)
 	mux.HandleFunc("GET /api/admin/system", s.handleAdminSystem)
 	mux.HandleFunc("GET /api/admin/load", s.handleAdminLoad)
+	// Хуулагч/хусуурдагч ботын хоригууд (botguard.go)
+	mux.HandleFunc("GET /api/admin/botguard", s.handleAdminBotGuard)
+	mux.HandleFunc("DELETE /api/admin/botguard/bans/{ip}", s.handleAdminBotGuardUnban)
 	mux.HandleFunc("POST /api/admin/load/reset", s.handleAdminLoadReset)
 	// Өгөгдлийн сангийн нөөц хувилбар (backup.go)
 	mux.HandleFunc("GET /api/admin/backups", s.handleAdminBackups)
@@ -615,7 +639,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /embed-frame", s.pageEmbedFrame)
 	mux.HandleFunc("POST /api/csp-report", s.handleCSPReport)
 
-	return s.learnMW(s.loadMW(mux, s.recoverMW(s.logMW(s.limitMW(s.maintMW(s.cspMW(compressMW(s.notFoundMW(mux)))))))))
+	return s.learnMW(s.loadMW(mux, s.recoverMW(s.logMW(s.botMW(s.limitMW(s.maintMW(s.cspMW(compressMW(s.notFoundMW(mux))))))))))
 }
 
 // ---- middleware ----
