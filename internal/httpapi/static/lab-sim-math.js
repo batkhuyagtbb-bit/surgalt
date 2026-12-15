@@ -86,6 +86,7 @@ const P = {};
 P.net = (X, K) => {
   const T = X.T, CM = 10, CS = 1.5; // 1 нэгж = 10 см; огтлолын загвар 1.5 дахин том
   const NM = { cube: "Куб", box: "Тэгш өнцөгт параллелепипед", tri: "Гурвалжин призм", pyr: "Дөрвөн өнцөгт зөв пирамид", cyl: "Цилиндр", cone: "Конус", sph: "Бөмбөрцөг" };
+  const NMG = { cube: "Кубын", box: "Тэгш өнцөгт параллелепипедийн", tri: "Гурвалжин призмийн", pyr: "Дөрвөн өнцөгт зөв пирамидын", cyl: "Цилиндрийн", cone: "Конусын", sph: "Бөмбөрцгийн" };
   const FD = { cube: { a: 2 }, box: { a: 2.4, b: 1.6, c: 1.2 }, tri: { s: 1.8, L: 2.6 }, pyr: { a: 2, h: 1.6 }, cyl: { r: 0.8, h: 2 }, cone: { r: 0.9, h: 2 }, sph: { r: 1 } };
   const NETS = [[[0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [0, 2]], [[0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [1, 2]], [[0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [2, 2]],
     [[0, 1], [1, 1], [2, 1], [3, 1], [0, 0], [3, 2]], [[0, 1], [1, 1], [2, 1], [3, 1], [1, 0], [1, 2]], [[0, 1], [1, 1], [2, 1], [3, 1], [1, 0], [2, 2]],
@@ -96,7 +97,7 @@ P.net = (X, K) => {
   const SCOL = { cube: "#60a5fa", box: "#34d399", tri: "#fbbf24", pyr: "#a78bfa", cyl: "#22d3ee", cone: "#fb923c", sph: "#f472b6" };
   const PRE = { "c-tri": ["cube", 54.7356, 45, 17], "c-sq": ["cube", 0, 0, 0], "c-rect": ["cube", 45, 0, 0], "c-pent": ["cube", 35, 45, 7], "c-hex": ["cube", 54.7356, 45, 0],
     "k-circ": ["cone", 0, 0, 0], "k-ell": ["cone", 30, 0, 0], "k-par": ["cone", 65.77, 0, 0], "k-hyp": ["cone", 90, 0, 3.5], "k-tri": ["cone", 90, 0, 0] };
-  const ALLP = ["solid", "show", "net", "fold", "pre", "al", "ph", "d", "clip"];
+  const ALLP = ["solid", "show", "net", "fold", "pre", "al", "ph", "d", "clip"], PARTOL = 0.12; // α ≈ γ гэж үзэх хязгаар (°)
   K.decor();
   const board = K.board({ w: 8.6, h: 4.7 }); X.add(board.g, 3.6, 1.15, -6.84);
   const faceMats = FCOL.map((c) => K.own(c, { side: 2, r: 0.65 })), redMat = K.own("#dc2626", { side: 2, e: "#7f1d1d", ei: 0.3 });
@@ -289,19 +290,26 @@ P.net = (X, K) => {
   /* ---- огтлол ---- */
   function cutDims() { const D = FD[X.p.solid], o = {}; for (const k in D) o[k] = D[k] * CS; return o; }
   function makeCutSolid() {
-    if (cs) disposeTree(cs.g);
+    if (cs) { disposeTree(cs.g); cs.mat.dispose(); cs.em.dispose(); }
     const k = X.p.solid, D = cutDims(), g = new T.Group(); cutG.add(g);
     const mat = K.own(SCOL[k], { op: 0.32, side: 2, r: 0.4 }), em = K.lmat("#1e293b"); mat.depthWrite = false;
-    let V = null, F = null, H, geo, inside = null, apex = null;
+    let V = null, F = null, H, geo, apex = null;
     if (k === "cube" || k === "box") { const a = D.a, b = k === "cube" ? D.a : D.b, c = k === "cube" ? D.a : D.c; H = c;
       V = []; for (let i = 0; i < 8; i++) V.push([(i & 1 ? 0.5 : -0.5) * a, i & 2 ? c : 0, (i & 4 ? 0.5 : -0.5) * b]);
       F = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]]; }
     else if (k === "tri") { const s = D.s, Z = D.L / 2; H = s * Math.sqrt(3) / 2;
       V = [[-s / 2, 0, -Z], [s / 2, 0, -Z], [0, H, -Z], [-s / 2, 0, Z], [s / 2, 0, Z], [0, H, Z]]; F = [[0, 1, 2], [3, 5, 4], [0, 3, 4, 1], [1, 4, 5, 2], [2, 5, 3, 0]]; }
     else if (k === "pyr") { const A = D.a / 2; H = D.h; V = [[-A, 0, -A], [A, 0, -A], [A, 0, A], [-A, 0, A], [0, H, 0]]; F = [[0, 1, 2, 3], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]; apex = V[4]; }
-    else if (k === "cyl") { H = D.h; geo = new T.CylinderGeometry(D.r, D.r, H, 56, 1).translate(0, H / 2, 0); inside = (x, y, z) => y >= 0 && y <= H && x * x + z * z <= D.r * D.r; }
-    else if (k === "cone") { H = D.h; geo = new T.ConeGeometry(D.r, H, 56, 1).translate(0, H / 2, 0); apex = [0, H, 0]; inside = (x, y, z) => y >= 0 && y <= H && Math.hypot(x, z) <= D.r * (1 - y / H); }
-    else { H = 2 * D.r; geo = new T.SphereGeometry(D.r, 44, 30).translate(0, D.r, 0); inside = (x, y, z) => x * x + (y - D.r) ** 2 + z * z <= D.r * D.r; }
+    else if (k === "cyl") { H = D.h; geo = new T.CylinderGeometry(D.r, D.r, H, 56, 1).translate(0, H / 2, 0); }
+    else if (k === "cone") { H = D.h; geo = new T.ConeGeometry(D.r, H, 56, 1).translate(0, H / 2, 0); apex = [0, H, 0]; }
+    else { H = 2 * D.r; geo = new T.SphereGeometry(D.r, 44, 30).translate(0, D.r, 0); }
+    // Цилиндр, конусын огтлолыг 360 талт призм/пирамидаар орлуулж ЯГ бодно (орой, шулуун тал хурц гарна). Олон өнцөгтийн талбай тойргийнхтой
+    // тэнцүү байхаар радиусыг засдаг тул тойрог, эллипс огтлолын талбай πr², πab-тай яг таарна. Бөмбөрцгийн огтлолыг томьёогоор (section дотор).
+    let PV = null, PE = null;
+    if (k === "cyl" || k === "cone") { const NS = 360, rr = D.r * Math.sqrt((TAU / NS) / Math.sin(TAU / NS)); PV = []; PE = [];
+      for (let i = 0; i < NS; i++) PV.push([Math.cos(i / NS * TAU) * rr, 0, Math.sin(i / NS * TAU) * rr]);
+      if (k === "cyl") { for (let i = 0; i < NS; i++) PV.push([PV[i][0], H, PV[i][2]]); for (let i = 0; i < NS; i++) PE.push([i, (i + 1) % NS], [NS + i, NS + (i + 1) % NS], [i, NS + i]); }
+      else { PV.push([0, H, 0]); for (let i = 0; i < NS; i++) PE.push([i, (i + 1) % NS], [i, NS]); } }
     let E = null;
     if (V) { const ix = []; F.forEach((f) => { for (let q = 1; q < f.length - 1; q++) ix.push(f[0], f[q], f[q + 1]); });
       geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(new Float32Array(V.flat()), 3)); geo.setIndex(ix); geo.computeVertexNormals();
@@ -310,13 +318,13 @@ P.net = (X, K) => {
     else { const circ = (y, r) => { const p = []; for (let i = 0; i < 64; i++) p.push(new T.Vector3(Math.cos(i / 64 * TAU) * r, y, Math.sin(i / 64 * TAU) * r)); g.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(p), em)); };
       if (k === "cyl") { circ(0, D.r); circ(H, D.r); } else if (k === "cone") circ(0, D.r); else circ(D.r, D.r); }
     const mesh = new T.Mesh(geo, mat); mesh.renderOrder = 1; g.add(mesh);
-    cs = { g, k, D, V, F, E, H, C: [0, H / 2, 0], apex, inside, mat, em, Rb: k === "sph" ? D.r : Math.hypot(...(V ? V.reduce((m, v) => [Math.max(m[0], Math.abs(v[0])), Math.max(m[1], Math.abs(v[1] - H / 2)), Math.max(m[2], Math.abs(v[2]))], [0, 0, 0]) : [D.r, H / 2, D.r])) };
+    cs = { g, k, D, V, F, E, PV, PE, H, C: [0, H / 2, 0], apex, mat, em, Rb: k === "sph" ? D.r : Math.hypot(...(V ? V.reduce((m, v) => [Math.max(m[0], Math.abs(v[0])), Math.max(m[1], Math.abs(v[1] - H / 2)), Math.max(m[2], Math.abs(v[2]))], [0, 0, 0]) : [D.r, H / 2, D.r])) };
     applyClip();
   }
   const planeM = new T.Mesh(new T.PlaneGeometry(1, 1), (() => { const m = K.own("#7c3aed", { op: 0.16, side: 2 }); return m; })());
   planeM.renderOrder = 3; cutG.add(planeM);
   const pbord = new T.LineLoop(new T.BufferGeometry().setFromPoints([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([x, y]) => new T.Vector3(x, y, 0))), K.lmat("#7c3aed")); planeM.add(pbord);
-  const CAP = 160, sPos = new Float32Array((CAP + 1) * 3), sIdx = new Uint16Array(CAP * 3), sGeo = new T.BufferGeometry(), sPa = new T.BufferAttribute(sPos, 3), sIa = new T.BufferAttribute(sIdx, 1);
+  const CAP = 400, sPos = new Float32Array((CAP + 1) * 3), sIdx = new Uint16Array(CAP * 3), sGeo = new T.BufferGeometry(), sPa = new T.BufferAttribute(sPos, 3), sIa = new T.BufferAttribute(sIdx, 1);
   sGeo.setAttribute("position", sPa); sGeo.setIndex(sIa); const sNor = new Float32Array((CAP + 1) * 3), sNa = new T.BufferAttribute(sNor, 3); sGeo.setAttribute("normal", sNa);
   const secM = new T.Mesh(sGeo, K.own("#f43f5e", { side: 2, e: "#be123c", ei: 0.55, r: 0.5, po: -2 })); secM.renderOrder = 4; secM.frustumCulled = false; cutG.add(secM);
   const oPos = new Float32Array(CAP * 3), oGeo = new T.BufferGeometry(), oPa = new T.BufferAttribute(oPos, 3); oGeo.setAttribute("position", oPa);
@@ -329,28 +337,29 @@ P.net = (X, K) => {
   // section(n, dU) → {P: [[x,y,z]], uv, area, name, ok} — огтлолын олон өнцөгт (локал координат)
   function section(n, dU) {
     if (!cs) return null; const C = cs.C, c = v3.dot(n, C) + dU, [e1, e2] = basis(n), O = [C[0] + n[0] * dU, C[1] + n[1] * dU, C[2] + n[2] * dU];
-    let P = [];
-    if (cs.V) {
-      for (const [i, j] of cs.E) { const A = cs.V[i], B = cs.V[j], sa = v3.dot(n, A) - c, sb = v3.dot(n, B) - c;
-        if (Math.abs(sa) < 1e-9) P.push(A); if (Math.abs(sb) < 1e-9) P.push(B);
-        if (sa * sb < 0) { const t = sa / (sa - sb); P.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]); } }
-      const U = []; for (const p of P) if (!U.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6)) U.push(p); P = U;
+    let P = [], exact = null; const VV = cs.V || cs.PV, EE = cs.E || cs.PE;
+    if (VV) {
+      const NVv = VV.length, sd = new Float64Array(NVv), on = new Uint8Array(NVv); // орой бүрийн хавтгай хүртэлх тэмдэгт зай; хавтгай дээрх оройг нэг л удаа авна
+      for (let i = 0; i < NVv; i++) { const q = VV[i]; sd[i] = n[0] * q[0] + n[1] * q[1] + n[2] * q[2] - c; if (Math.abs(sd[i]) < 1e-9) { on[i] = 1; P.push(q); } }
+      // ирмэг хавтгайг огтлох цэг (үзүүр нь хавтгай дээр байвал завсрын хуурамч цэг үүсгэхгүй)
+      for (const [i, j] of EE) { if (on[i] || on[j] || sd[i] * sd[j] >= 0) continue; const A = VV[i], B = VV[j], t = sd[i] / (sd[i] - sd[j]); P.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]); }
       if (P.length < 3) return null;
-      const m = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length, s[2] + p[2] / P.length], [0, 0, 0]);
-      P.sort((p, q) => Math.atan2(v3.dot([p[0] - m[0], p[1] - m[1], p[2] - m[2]], e2), v3.dot([p[0] - m[0], p[1] - m[1], p[2] - m[2]], e1)) - Math.atan2(v3.dot([q[0] - m[0], q[1] - m[1], q[2] - m[2]], e2), v3.dot([q[0] - m[0], q[1] - m[1], q[2] - m[2]], e1)));
-    } else {
-      const R = cs.Rb * 1.05, at = (u, v) => [O[0] + e1[0] * u + e2[0] * v, O[1] + e1[1] * u + e2[1] * v, O[2] + e1[2] * u + e2[2] * v];
-      let su = 0, sv = 0, cnt = 0; const NG = 28;
-      for (let i = 0; i < NG; i++) for (let j = 0; j < NG; j++) { const u = -R + 2 * R * (i + 0.5) / NG, v = -R + 2 * R * (j + 0.5) / NG, p = at(u, v); if (cs.inside(p[0], p[1], p[2])) { su += u; sv += v; cnt++; } }
-      if (cnt < 2) return null; su /= cnt; sv /= cnt;
-      const NR = 128;
-      for (let k = 0; k < NR; k++) { const a = k / NR * TAU, du = Math.cos(a), dv = Math.sin(a); let lo = 0, hi = 2.2 * R;
-        for (let it = 0; it < 22; it++) { const md = (lo + hi) / 2, p = at(su + du * md, sv + dv * md); if (cs.inside(p[0], p[1], p[2])) lo = md; else hi = md; }
-        P.push(at(su + du * lo, sv + dv * lo)); }
+      const m = [0, 0, 0]; for (const p of P) { m[0] += p[0] / P.length; m[1] += p[1] / P.length; m[2] += p[2] / P.length; }
+      const srt = P.map((p) => { const x = p[0] - m[0], y = p[1] - m[1], z = p[2] - m[2]; return [Math.atan2(x * e2[0] + y * e2[1] + z * e2[2], x * e1[0] + y * e1[1] + z * e1[2]), p]; }).sort((p, q) => p[0] - q[0]);
+      P = []; for (const [, p] of srt) { const q = P[P.length - 1]; if (!q || (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 > 1e-12) P.push(p); } // давхардсан (оройн дэргэдэх) цэгийг нэгтгэнэ
+      if (P.length > 1) { const p = P[0], q = P[P.length - 1]; if ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 <= 1e-12) P.pop(); }
+      if (P.length > 3) { // нэг шулуун дээр орших илүү оройг хасна
+        const K = [], N0 = P.length; for (let i = 0; i < N0; i++) { const a = P[(i + N0 - 1) % N0], b = P[i], d2 = P[(i + 1) % N0], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d2[0] - b[0], d2[1] - b[1], d2[2] - b[2]], cr = v3.cross(u, w);
+          if (Math.hypot(cr[0], cr[1], cr[2]) > 1e-7 * Math.hypot(u[0], u[1], u[2]) * Math.hypot(w[0], w[1], w[2])) K.push(b); }
+        if (K.length >= 3) P = K; }
+      if (P.length < 3) return null;
+    } else { // бөмбөрцөг: төвөөс d зайд огтлол — r = √(R² − d²) радиустай дугуй
+      const R = cs.D.r, r2 = R * R - dU * dU; if (r2 <= 1e-9) return null; const rho = Math.sqrt(r2); exact = Math.PI * r2;
+      for (let k = 0; k < 128; k++) { const a = k / 128 * TAU, cu = Math.cos(a) * rho, cv = Math.sin(a) * rho; P.push([O[0] + e1[0] * cu + e2[0] * cv, O[1] + e1[1] * cu + e2[1] * cv, O[2] + e1[2] * cu + e2[2] * cv]); }
     }
     const uv = P.map((p) => { const d = [p[0] - O[0], p[1] - O[1], p[2] - O[2]]; return [v3.dot(d, e1), v3.dot(d, e2)]; });
     let area = 0; for (let i = 0; i < uv.length; i++) { const [x1, y1] = uv[i], [x2, y2] = uv[(i + 1) % uv.length]; area += x1 * y2 - x2 * y1; }
-    area = Math.abs(area) / 2; if (area < 1e-5) return null;
+    area = exact ?? Math.abs(area) / 2; if (area < 1e-5) return null;
     return { P, uv, area, n, c, name: classify(P, uv, n, c) };
   }
   function classify(P, uv, n, c) {
@@ -364,10 +373,10 @@ P.net = (X, K) => {
       if (m === 5) return "Таван өнцөгт"; if (m === 6) return allEq ? "Зөв зургаан өнцөгт" : "Зургаан өнцөгт"; return m + " өнцөгт"; }
     const onBase = P.some((p) => p[1] < 0.004 || p[1] > cs.H - 0.004);
     if (k === "sph") return "Дугуй (тойрог)";
-    if (k === "cyl") { if (al < 0.3) return "Дугуй (тойрог)"; if (al > 89.7) return "Тэгш өнцөгт"; return onBase ? "Эллипсийн хэсэг" : "Эллипс"; }
+    if (k === "cyl") { if (al < 0.05) return "Дугуй (тойрог)"; if (al > 89.95) return "Тэгш өнцөгт"; return onBase ? "Эллипсийн хэсэг" : "Эллипс"; }
     const gam = Math.atan2(cs.H, cs.D.r) / D2R, thruApex = Math.abs(v3.dot(n, cs.apex) - c) < 0.012;
-    if (thruApex && al > gam) return "Адил хажуут гурвалжин"; if (al < 0.3) return "Дугуй (тойрог)";
-    if (Math.abs(al - gam) < 0.6) return "Параболын сегмент"; if (al < gam) return onBase ? "Эллипсийн хэсэг" : "Эллипс"; return "Гиперболын сегмент";
+    if (thruApex && al > gam) return "Адил хажуут гурвалжин"; if (al < 0.05) return "Дугуй (тойрог)";
+    if (Math.abs(al - gam) < PARTOL) return "Параболын сегмент"; if (al < gam) return onBase ? "Эллипсийн хэсэг" : "Эллипс"; return "Гиперболын сегмент";
   }
   function updCut() {
     if (!cs) return; const n = nrm(), dU = X.p.d / CM, C = cs.C, O = [C[0] + n[0] * dU, C[1] + n[1] * dU, C[2] + n[2] * dU], show = X.p.show === "cut";
@@ -407,19 +416,19 @@ P.net = (X, K) => {
       c.fillStyle = "#fbfdff"; c.fillRect(0, 0, W, H); c.fillStyle = "#7c3aed"; c.fillRect(0, 0, W, 96);
       const line = (s, y, px = 46, col = "#0f172a", w = 700) => txt(c, s, 36, y, px, col, "left", w), head = (s) => txt(c, s, 36, 50, 54, "#ffffff", "left", 800);
       if (X.p.show === "fold") {
-        head(quiz ? `Сорил №${qn}: кубын дэлгээс мөн үү?` : k === "cube" ? `Кубын дэлгээс №${+X.p.net + 1} (11-ээс)` : NM[k] + "ийн дэлгээс");
+        head(quiz ? `Сорил №${qn}: кубын дэлгээс мөн үү?` : k === "cube" ? `Кубын дэлгээс №${+X.p.net + 1} (11-ээс)` : NMG[k] + " дэлгээс");
         let y = 162;
         if (quiz) {
           line("Энэ 6 дөрвөлжинг эвхэхэд куб болох уу?", y); y += 76;
           if (quiz.ans == null) { line("«Тийм» эсвэл «Үгүй» товчоор хариул.", y, 44, "#475569"); y += 70; }
           else { const ok = quiz.ans === quiz.valid; line(ok ? "✓ Зөв хариулт!" : "✗ Буруу хариулт.", y, 58, ok ? "#16a34a" : "#dc2626", 800); y += 76;
-            (quiz.valid ? ["6 тал бүгд өөр байрлалд —", "кубын 11 дэлгээсийн нэг."] : ["Эвхэхэд зарим тал давхцаж", "(улаан), нэг тал дутна."]).forEach((s) => { line(s, y, 42, "#334155"); y += 58; }); }
+            (quiz.valid ? ["6 тал бүгд өөр байрлалд —", "кубын 11 дэлгээсийн нэг."] : ["Эвхэхэд зарим тал давхцаж", "(улаан), куб битүү болохгүй."]).forEach((s) => { line(s, y, 42, "#334155"); y += 58; }); }
           line(`Оноо: ${qok} / ${qn}`, H - 50, 50, "#7c3aed", 800);
         } else {
           const [fm, s] = surf(k, D);
           if (VEF[k]) { const [v, e, f] = VEF[k]; line(`F = ${f} тал,  V = ${v} орой,  E = ${e} ирмэг`, y, 44); y += 72; line(`V − E + F = ${v} − ${e} + ${f} = ${v - e + f}`, y, 52, "#7c3aed", 800); y += 76; }
           else { (k === "cyl" ? ["Хажуу: тэгш өнцөгт 2πr × h", "Суурь: 2 тойрог"] : k === "cone" ? ["Хажуу гадаргуу — сектор", `θ = 360°·r/l = ${fx(360 * D.r / Math.hypot(D.r, D.h), 1)}°`] : ["Яг дэлгээс байхгүй: 8 дэлбээ", "(тэнцүү талбайт ойролцоолол)"]).forEach((q, i) => { line(q, y, 44, i ? "#7c3aed" : "#0f172a", i ? 800 : 700); y += 70; }); }
-          fm.split(",  ").forEach((q) => { line(q, y, 42, "#334155"); y += 60; });
+          fm.split(",  ").forEach((q, i) => { txt(c, i ? q : `${q};  ${dims(k, D)}`, 36, y, 42, "#334155", "left", 700, k === "cube" ? 800 : W - 72); y += 60; });
           line(`S = ${fx(s * CM * CM, 1)} см²`, y + 6, 54, "#0f172a", 800);
           line(`Эвхэлт: ${Math.round(foldT * 100)} %`, H - 46, 40, "#64748b");
         }
@@ -432,7 +441,7 @@ P.net = (X, K) => {
         line(`α = ${fx(X.p.al, 1)}°,  φ = ${fx(X.p.ph, 0)}°`, y, 44); y += 64; line(`d = ${fx(X.p.d, 1)} см`, y, 44); y += 82;
         if (sec) { line(`S = ${fx(sec.area * CM * CM, 1)} см²`, y, 58, "#be123c", 800); y += 76;
           if (cs.V) line(`${sec.P.length} орой — ${sec.P.length} талыг огтолсон`, y, 38, "#475569");
-          else if (cs.k === "cone") line(`γ = ${fx(gam, 1)}°  ⇒  α ${X.p.al < gam - 0.6 ? "<" : X.p.al > gam + 0.6 ? ">" : "≈"} γ`, y, 40, "#475569");
+          else if (cs.k === "cone") line(`γ = ${fx(gam, 1)}°  ⇒  α ${X.p.al < gam - PARTOL ? "<" : X.p.al > gam + PARTOL ? ">" : "≈"} γ`, y, 40, "#475569");
           else if (cs.k === "sph") line(`r = √(R² − d²) = ${fx(Math.sqrt(Math.max(0, cs.D.r ** 2 - (X.p.d / CM) ** 2)) * CM, 1)} см`, y, 38, "#475569");
           const bx = W - 500, by = 120, bw = 466, bh = H - 150; c.fillStyle = "#f1f5f9"; rrect(c, bx, by, bw, bh, 18); c.fill();
           txt(c, "Жинхэнэ хэлбэр", bx + bw / 2, by + 34, 34, "#64748b", "center", 700);
@@ -578,7 +587,7 @@ P.solid = (X, K) => {
   // нэгж шоо (1 см³): InstancedMesh 1000
   const cubeM = K.own("#ffffff", { r: 0.5 }), unit = new T.InstancedMesh(new T.BoxGeometry(S * 0.9, S * 0.9, S * 0.9), cubeM, 1000);
   unit.castShadow = true; model.add(unit);
-  const ccol = [X.col("#f59e0b"), X.col("#ef4444"), X.col("#3b82f6"), X.col("#22c55e")], m4 = new T.Matrix4();
+  const ccol = [X.col("#f59e0b"), X.col("#ef4444"), X.col("#3b82f6"), X.col("#22c55e")], cutCol = X.col("#cbd5e1"), m4 = new T.Matrix4();
   let unitN = 0;
   for (let i = 0; i < 1000; i++) unit.setColorAt(i, ccol[0]); unit.count = 0; // instanceColor-ийг эхний зурахаас өмнө үүсгэнэ
 
@@ -601,7 +610,7 @@ P.solid = (X, K) => {
     const s = [], v = [];
     if (sh === "cube") { s.push("S = 6a²", `= 6·${f(a)}² = ${f(R.S)} см²`); v.push(`V = a³ = ${f(a)}³ = ${f(R.V)} см³`); }
     else if (sh === "box") { s.push("S = 2(ab + bc + ac)", `= 2(${f(a)}·${f(b)} + ${f(b)}·${f(c)} + ${f(a)}·${f(c)})`, `= 2·${f(a * b + b * c + a * c)} = ${f(R.S)} см²`); v.push(`V = abc = ${f(a)}·${f(b)}·${f(c)} = ${f(R.V)} см³`); }
-    else if (sh === "tri") { s.push(`S = 2·½ab + (a + b + c)·h,  c = √(a² + b²) = ${f(R.hy)}`, `= ${f(a * b)} + ${f(a + b + R.hy)}·${f(h)} = ${f(R.S)} см²`); v.push(`V = S_суурь·h = ½ab·h`, `= ½·${f(a)}·${f(b)}·${f(h)} = ${f(R.V)} см³`); }
+    else if (sh === "tri") { s.push(`S = 2·½ab + (a + b + c)·h,  c = √(a² + b²) = ${f(R.hy)}`, `= ${f(a * b)} + ${f(a + b + R.hy)}·${f(h)} = ${f(R.S)} см²`); v.push(`V = (суурийн талбай)·h = ½ab·h`, `= ½·${f(a)}·${f(b)}·${f(h)} = ${f(R.V)} см³`); }
     else if (sh === "pyr") { s.push(`S = a² + 4·½·a·m,  m = √(h² + (a/2)²) = ${f(R.l)}`, `= ${f(a * a)} + 2·${f(a)}·${f(R.l)} = ${f(R.S)} см²`); v.push(`V = ⅓·a²·h = ⅓·${f(a)}²·${f(h)} = ${f(R.V)} см³`); }
     else if (sh === "cyl") { s.push("S = 2πr² + 2πrh = 2πr(r + h)", `= 2·${P}·${f(r)}·(${f(r)} + ${f(h)}) = ${f(R.S)} см²`); v.push(`V = πr²h = ${P}·${f(r)}²·${f(h)} = ${f(R.V)} см³`); }
     else if (sh === "cone") { s.push(`S = πr² + πrl,  l = √(r² + h²) = ${f(R.l)}`, `= ${P}·${f(r)}·(${f(r)} + ${f(R.l)}) = ${f(R.S)} см²`); v.push(`V = ⅓πr²h = ⅓·${P}·${f(r)}²·${f(h)} = ${f(R.V)} см³`); }
@@ -617,10 +626,11 @@ P.solid = (X, K) => {
       c.fillStyle = "#fbfdff"; c.fillRect(0, 0, W, H); c.fillStyle = "#7c3aed"; c.fillRect(0, 0, W, 96);
       txt(c, `${NM[sh]}: ${dimTxt()}`, 36, 50, 54, "#ffffff", "left", 800, W - 72);
       let y = 140; const L = (t, px, col, w) => { txt(c, t, 36, y, px, col, "left", w, W - 72); y += px * 1.3; };
+      if (sh === "tri") L("Суурь — a, b катеттай тэгш өнцөгт гурвалжин (гипотенуз c)", 34, "#475569", 700);
       L("Бүтэн гадаргуугийн талбай", 42, "#7c3aed", 800); s.forEach((t) => L(t, 48, "#0f172a", 700)); y += 8;
       L("Эзлэхүүн", 42, "#16a34a", 800); v.forEach((t) => L(t, 48, "#0f172a", 700));
       if (X.p.pi && (sh === "cyl" || sh === "cone" || sh === "sph")) txt(c, "π ≈ 3.14", W - 36, H - 46, 40, "#64748b", "right", 700);
-      if (fill) txt(c, `Нэгж шоо (1 см³): ${Math.min(fill.n, Math.floor(fill.k))} / ${fill.n}${fill.approx ? " ≈ V" : ""}`, W - 36, H - 46, 46, "#b45309", "right", 800);
+      if (fill) txt(c, fill.approx ? `Давхаргад: бүтэн ${fill.full} шоо + зүсэгдэх ${fill.cut} (саарал)` : `Нэгж шоо (1 см³): ${Math.min(fill.n, Math.floor(fill.k))} / ${fill.n}`, W - 36, H - 46, fill.approx ? 38 : 46, "#b45309", "right", 800, W - 72);
       else if (pour) txt(c, `${pour.name}: ${pour.i} / ${pour.n} удаа`, W - 36, 150, 42, "#0369a1", "right", 800);
     });
   }
@@ -638,21 +648,21 @@ P.solid = (X, K) => {
     const circ = (y, rr) => { const p = []; for (let i = 0; i < 64; i++) p.push(new T.Vector3(Math.cos(i / 64 * TAU) * rr, y, Math.sin(i / 64 * TAU) * rr)); g.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(p), edgeM)); };
     if (sh === "cube" || sh === "box") { const A = sh === "cube" ? a : a, B = sh === "cube" ? a : b, C = sh === "cube" ? a : c;
       geo = new T.BoxGeometry(A, C, B).translate(0, C / 2, 0); ext = true;
-      setLab("a", `a = ${fx(d.a, 1)} см`, [0, 0.05, B / 2 + 0.15]);
-      if (sh === "box") { setLab("b", `b = ${fx(d.b, 1)} см`, [A / 2 + 0.25, 0.05, 0]); setLab("c", `c = ${fx(d.c, 1)} см`, [-A / 2 - 0.2, C / 2, B / 2]); } }
+      setLab("a", `a = ${fx(d.a, 1)} см`, [0, 0, B / 2 + 0.4]);
+      if (sh === "box") { setLab("b", `b = ${fx(d.b, 1)} см`, [A / 2 + 0.75, 0, -B / 4]); setLab("c", `c = ${fx(d.c, 1)} см`, [-A / 2 - 0.75, Math.max(C / 2, 0.45), B / 2]); } }
     else if (sh === "tri") { const V = [[-a / 2, 0, b / 2], [a / 2, 0, b / 2], [-a / 2, 0, -b / 2]], pos = [];
       const tri = (p, q, s2) => pos.push(...p, ...q, ...s2), up = (p) => [p[0], h, p[2]];
       tri(V[0], V[2], V[1]); tri(up(V[0]), up(V[1]), up(V[2]));
       [[0, 1], [1, 2], [2, 0]].forEach(([i, j]) => { tri(V[i], V[j], up(V[j])); tri(V[i], up(V[j]), up(V[i])); });
       geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3)); geo.computeVertexNormals(); ext = true;
-      setLab("a", `a = ${fx(d.a, 1)} см`, [0, 0.05, b / 2 + 0.15]); setLab("b", `b = ${fx(d.b, 1)} см`, [-a / 2 - 0.25, 0.05, 0]); setLab("h", `h = ${fx(d.h, 1)} см`, [-a / 2 - 0.1, h / 2, b / 2 + 0.1]); }
+      setLab("a", `a = ${fx(d.a, 1)} см`, [0, 0, b / 2 + 0.4]); setLab("b", `b = ${fx(d.b, 1)} см`, [-a / 2 - 0.75, 0, -b / 4 - 0.3]); setLab("h", `h = ${fx(d.h, 1)} см`, [a / 2 + 0.75, Math.max(h / 2, 0.45), b / 2]); }
     else if (sh === "pyr") { geo = new T.ConeGeometry(a / Math.SQRT2, h, 4, 1).rotateY(Math.PI / 4).translate(0, h / 2, 0); ext = true;
       seg([[0, h, 0], [0, 0, 0]], true); seg([[0, h, 0], [0, 0, a / 2]], true);
-      setLab("a", `a = ${fx(d.a, 1)} см`, [a / 4, 0.05, a / 2 + 0.15]); setLab("h", `h = ${fx(d.h, 1)} см`, [0.05, h * 0.45, 0]); setLab("l", `m = ${fx(lOf(), 2)} см`, [0, h * 0.55, a / 4 + 0.1]); }
+      setLab("a", `a = ${fx(d.a, 1)} см`, [0, 0, a / 2 + 0.4]); setLab("h", `h = ${fx(d.h, 1)} см`, [-0.8, Math.max(h * 0.3, 0.3), 0]); setLab("l", `m = ${fx(lOf(), 2)} см`, [0.85, Math.max(h * 0.5, 0.3) + 0.45, a / 4]); }
     else if (sh === "cyl") { geo = new T.CylinderGeometry(r, r, h, 56, 1).translate(0, h / 2, 0); circ(0, r); circ(h, r); seg([[0, h, 0], [r, h, 0]], true); seg([[r, 0, 0], [r, h, 0]], false);
-      setLab("r", `r = ${fx(d.r, 1)} см`, [r / 2, h + 0.12, 0]); setLab("h", `h = ${fx(d.h, 1)} см`, [r + 0.12, h / 2, 0]); }
+      setLab("r", `r = ${fx(d.r, 1)} см`, [r / 2, h + 0.35, 0]); setLab("h", `h = ${fx(d.h, 1)} см`, [r + 0.75, h / 2, 0]); }
     else if (sh === "cone") { geo = new T.ConeGeometry(r, h, 56, 1).translate(0, h / 2, 0); circ(0, r); seg([[0, 0, 0], [0, h, 0], [0, 0, 0], [r, 0, 0]], true); seg([[r, 0, 0], [0, h, 0]], false);
-      setLab("r", `r = ${fx(d.r, 1)} см`, [r / 2, 0.02, 0.15]); setLab("h", `h = ${fx(d.h, 1)} см`, [-0.05, h * 0.4, 0]); setLab("l", `l = ${fx(lOf(), 2)} см`, [r / 2 + 0.15, h / 2, 0]); }
+      setLab("r", `r = ${fx(d.r, 1)} см`, [r / 2, 0, 0.55]); setLab("h", `h = ${fx(d.h, 1)} см`, [-0.8, Math.max(h * 0.4, 0.3), 0]); setLab("l", `l = ${fx(lOf(), 2)} см`, [r / 2 + 0.8, h / 2 + 0.45, 0]); }
     else { geo = new T.SphereGeometry(r, 44, 30).translate(0, r, 0); circ(r, r); seg([[0, r, 0], [r, r, 0]], true); setLab("r", `r = ${fx(d.r, 1)} см`, [r / 2, r + 0.12, 0]); }
     if (ext) { const eg = new T.EdgesGeometry(geo, 20); g.add(new T.LineSegments(eg, edgeM)); }
     const mesh = new T.Mesh(geo, solidMat); mesh.renderOrder = 1; g.add(mesh);
@@ -662,13 +672,18 @@ P.solid = (X, K) => {
   // нэгж шоогоор дүүргэх (куб, параллелепипед, призм)
   function startFill() {
     const sh = X.p.shape, d = D(); let n = 0, approx = false;
-    const put = (i, j, k, w, dd) => { if (n >= 1000) return; m4.makeTranslation((i + 0.5) * S - w / 2, (k + 0.5) * S, (j + 0.5) * S - dd / 2); unit.setMatrixAt(n, m4); unit.setColorAt(n, ccol[k % 4]); n++; };
+    let full = 0, cut = 0;
+    const put = (i, j, k, w, dd, fy = 1, col = ccol[k % 4]) => { if (n >= 1000) return; m4.makeScale(1, fy, 1).setPosition((i + 0.5) * S - w / 2, (k + fy / 2) * S, (j + 0.5) * S - dd / 2); unit.setMatrixAt(n, m4); unit.setColorAt(n, col); n++; };
     if (sh === "cube" || sh === "box") { const A = d.a, B = sh === "cube" ? d.a : d.b, C = sh === "cube" ? d.a : d.c;
       for (let k = 0; k < C; k++) for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) put(i, j, k, A * S, B * S); }
-    else { const A = Math.round(d.a), B = Math.round(d.b), Hh = Math.floor(d.h); approx = true;
-      for (let k = 0; k < Hh; k++) for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) if ((i + 0.5) / A + (B - 1 - j + 0.5) / B <= 1) put(i, j, k, A * S, B * S); }
+    else { // тэгш өнцөгт гурвалжин суурьтай призм: бүтэн багтах шоо (өнгөт) ба налуу талаар зүсэгдэх шоо (саарал); дээд давхарга хагас байж болно
+      const A = Math.round(d.a), B = Math.round(d.b), nl = Math.ceil(d.h - 1e-9); approx = true;
+      for (let k = 0; k < nl; k++) { const fy = Math.min(1, d.h - k);
+        for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const jj = B - 1 - j;
+          if ((i + 1) / A + (jj + 1) / B <= 1 + 1e-9) { put(i, j, k, A * S, B * S, fy); if (!k) full++; }
+          else if (i / A + jj / B < 1 - 1e-9) { put(i, j, k, A * S, B * S, fy, cutCol); if (!k) cut++; } } } }
     unit.instanceMatrix.needsUpdate = true; if (unit.instanceColor) unit.instanceColor.needsUpdate = true;
-    fill = { n, k: 0, approx, rate: n / (X.p.quick ? 3 : 7) }; unit.count = 0; solidMat.opacity = 0.14;
+    fill = { n, k: 0, approx, full, cut, rate: n / (X.p.quick ? 3 : 7) }; unit.count = 0; unitN = 0; solidMat.opacity = 0.14;
   }
 
   /* ---- усаар харьцуулах төхөөрөмж ---- */
@@ -730,10 +745,10 @@ P.solid = (X, K) => {
       if (p.ph > 3) { p.ph = 0; if (p.i >= p.n) { finishPour(); return; } } }
   }
   function finishPour() {
-    const sh = X.p.shape, d = D(), R = calc(sh, d), pp = pour; pour = null; rig.stream.visible = false; drawBoard();
-    const msg = sh === "sph" ? `2 хагас бөмбөрцөг (нэг бүтэн бөмбөрцөг) усаар цилиндрийн <b>⅔</b>-ыг дүүргэлээ. V<sub>цил</sub> = πr²·2r = 2πr³ ⇒ V<sub>бөм</sub> = ⅔·2πr³ = <b>⁴⁄₃πr³</b> = ${fx(R.V, 1)} см³ (Архимед).`
-      : sh === "pyr" ? `Пирамидын усыг ${pp.n} удаа юулэхэд ижил суурь, өндөртэй призм дүүрлээ ⇒ V<sub>пир</sub> = <b>⅓</b>·S<sub>суурь</sub>·h = ${fx(d.a * d.a * d.h / 3, 1)} см³.`
-        : `Конусын усыг ${pp.n} удаа юулэхэд ижил r, h-тай цилиндр дүүрлээ ⇒ V<sub>конус</sub> = <b>⅓</b>πr²h = ${fx(Math.PI * d.r * d.r * d.h / 3, 1)} см³.`;
+    const sh = X.p.shape, d = D(), R = calc(sh === "cyl" ? "cone" : sh, d, pv()), pp = pour; pour = null; // цилиндр сонгосон үед ч конусыг юүлнэ; π-ийн сонголт самбар, заалттай ижил rig.stream.visible = false; drawBoard();
+    const msg = sh === "sph" ? `2 хагас бөмбөрцөг (нэг бүтэн бөмбөрцөг) усаар цилиндрийн <b>⅔</b>-ыг дүүргэлээ. V<sub>цил</sub> = πr²·2r = 2πr³ ⇒ V<sub>бөм</sub> = ⅔·2πr³ = <b>⁴⁄₃πr³</b> = ${fx(R.V, 2)} см³ (Архимед).`
+      : sh === "pyr" ? `Пирамидын усыг ${pp.n} удаа юүлэхэд ижил суурь, өндөртэй призм дүүрлээ ⇒ V<sub>пир</sub> = <b>⅓</b>·S<sub>суурь</sub>·h = ${fx(R.V, 2)} см³.`
+        : `Конусын усыг ${pp.n} удаа юүлэхэд ижил r, h-тай цилиндр дүүрлээ ⇒ V<sub>конус</sub> = <b>⅓</b>πr²h = ${fx(R.V, 2)} см³.`;
     X.result(msg); X.step(3);
   }
 
@@ -751,14 +766,17 @@ P.solid = (X, K) => {
     else if (sh === "cone") { const [x, y, z] = pick([[3, 4, 5], [6, 8, 10], [5, 12, 13], [9, 12, 15], [8, 6, 10]]); d.r = x; d.h = y;
       t = ask === "S" ? `Конусын суурийн радиус r = ${x} см, үүсгэгч (налуу өндөр) l = ${z} см. Түүний ${what} ол${pin}.` : `Конусын суурийн радиус r = ${x} см, өндөр h = ${y} см. Түүний ${what} ол${pin}.`; }
     else { d.r = ri(2, 10); t = `Бөмбөрцгийн радиус r = ${d.r} см. Түүний ${what} ол${pin}.`; }
-    const R = calc(sh, d); prN++; wrong = 0; fb = ""; pr = { sh, ask, d, text: t, ans: ask === "S" ? R.S : R.V, unit: unit2 };
+    const piS = sh === "cyl" || sh === "cone" || sh === "sph", R = calc(sh, d, piS ? 3.14 : Math.PI), R2 = calc(sh, d); prN++; wrong = 0; fb = "";
+    pr = { sh, ask, d, text: t, ans: ask === "S" ? R.S : R.V, alt: ask === "S" ? R2.S : R2.V, piS, unit: unit2 }; // ans — бодлогын нөхцөлөөр (π ≈ 3.14), alt — яг π-ээр
     renderUI();
   }
   const HINT = { cube: ["S = 6a²", "V = a³"], box: ["S = 2(ab + bc + ac)", "V = abc"], tri: ["S = ab + (a + b + c)h, c = √(a² + b²)", "V = ½ab·h"], pyr: ["S = a² + 2am", "V = ⅓a²h"],
     cyl: ["S = 2πr(r + h)", "V = πr²h"], cone: ["S = πr(r + l)", "V = ⅓πr²h"], sph: ["S = 4πr²", "V = ⁴⁄₃πr³"] };
   function check(val) {
-    if (!pr) return; const x = parseFloat(String(val).replace(",", ".")); if (!Number.isFinite(x)) { fb = "Тоо оруулна уу."; fbOk = false; renderUI(); return; }
-    tried++; const ok = Math.abs(x - pr.ans) <= Math.max(0.006 * Math.abs(pr.ans), 0.06);
+    if (!pr || pr.done) return; const str = String(val).replace(/\s+/g, "").replace(",", ".").replace(/^\+/, ""), x = /^\d+(\.\d*)?/.test(str) ? parseFloat(str) : NaN;
+    if (!Number.isFinite(x)) { fb = "Тоо оруулна уу (жишээ нь 150 эсвэл 37.7)."; fbOk = false; renderUI(); return; }
+    const alt = pr.alt ?? pr.ans, tol = 0.06; // 0.1-ийн нарийвчлал (±0.05); π орсон бол 3.14-өөр болон яг π-ээр бодсон хариуны аль аль нь (тэдгээрийн хоорондох утга) зөв
+    tried++; const ok = x >= Math.min(pr.ans, alt) - tol && x <= Math.max(pr.ans, alt) + tol;
     if (ok) { score++; fb = `✓ Зөв! ${pr.ask} = ${fx(pr.ans, 2)} ${pr.unit}`; fbOk = true; X.row([`Бодлого №${prN}: ${NM[pr.sh]}`, pr.ask === "S" ? "гадаргуу" : "эзлэхүүн", fx(x, 2), "✓ зөв"]); X.step(5); pr.done = true; }
     else { wrong++; fbOk = false; fb = wrong >= 2 ? `✗ Буруу. Зөв хариу: ${fx(pr.ans, 2)} ${pr.unit} (${HINT[pr.sh][pr.ask === "S" ? 0 : 1]})` : `✗ Буруу. Зөвлөмж: ${HINT[pr.sh][pr.ask === "S" ? 0 : 1]}`;
       if (wrong >= 2) { X.row([`Бодлого №${prN}: ${NM[pr.sh]}`, pr.ask === "S" ? "гадаргуу" : "эзлэхүүн", fx(x, 2), "✗ (" + fx(pr.ans, 2) + ")"]); pr.done = true; } }
@@ -777,15 +795,17 @@ P.solid = (X, K) => {
   /* ---- хүснэгт, график ---- */
   function varKey() { const sh = X.p.shape, hv = X.p.xv === "h"; return sh === "cube" ? "a" : sh === "sph" ? "r" : sh === "box" ? (hv ? "c" : "a") : (sh === "cyl" || sh === "cone") ? (hv ? "h" : "r") : (hv ? "h" : "a"); }
   const VN = { a: "Ирмэг a", b: "b", c: "Өндөр c", r: "Радиус r", h: "Өндөр h" };
-  function chartSetup() { const k = varKey(); X.chartCfg({ x: `${VN[k]}, см`, y: "Эзлэхүүн V, см³", fit: k === "h" || k === "c" }); }
+  const linVar = (sh, k) => k === "h" || k === "c" || (k === "a" && (sh === "box" || sh === "tri")); // V нь энэ хувьсагчаас шугаман хамаарах уу
+  function chartSetup() { const k = varKey(); X.chartCfg({ x: `${VN[k]}, см`, y: "Эзлэхүүн V, см³", fit: linVar(X.p.shape, k) }); }
   function doSweep() {
     const k = varKey(), sh = X.p.shape, rng2 = k === "r" ? [1, 6, 0.5] : k === "h" ? [1, 12, 1] : [1, 10, 1], pts = [];
     chartSetup(); X.plotSet(1, recPts.filter((p) => p[2] === sh + k).map((p) => [p[0], p[1]]));
     for (let x = rng2[0]; x <= rng2[1] + 1e-9; x += rng2[2]) { const d = D(); d[k] = x; if (sh === "cube") d.a = x; const R = calc(sh, d, pv()); pts.push([x, +R.V.toFixed(2)]);
       X.row([NM[sh], dimTxt(sh, d), fx(R.S, 1), fx(R.V, 1)]); }
     sweepPts = pts; X.plotSet(0, pts);
-    const lin = k === "h" || k === "c";
-    X.result(lin ? `V(${k}) — <b>шугаман</b> хамаарал: өндөр 2 дахин ихэсвэл эзлэхүүн 2 дахин ихэснэ (V = S<sub>суурь</sub>·${k}${sh === "cone" || sh === "pyr" ? "/3" : ""}).`
+    const lin = linVar(sh, k);
+    X.result(lin ? (k === "a" ? `V(a) — <b>шугаман</b> хамаарал: бусад хэмжээс тогтмол үед a 2 дахин ихэсвэл эзлэхүүн 2 дахин ихэснэ (${sh === "box" ? "V = a·b·c" : "V = ½·a·b·h"}).`
+      : `V(${k}) — <b>шугаман</b> хамаарал: өндөр 2 дахин ихэсвэл эзлэхүүн 2 дахин ихэснэ (V = S<sub>суурь</sub>·${k}${sh === "cone" || sh === "pyr" ? "/3" : ""}).`)
       : `V(${k}) — <b>шугаман бус</b>: ${sh === "cube" || sh === "sph" ? `V ~ ${k}³ — ${k} 2 дахин ихсэхэд V 8 дахин` : `V ~ ${k}² — ${k} 2 дахин ихсэхэд V 4 дахин`} ихэснэ.`);
     X.step(4);
   }
@@ -799,18 +819,18 @@ P.solid = (X, K) => {
   }
   return {
     title: "Биетийн гадаргуу ба эзлэхүүн",
-    goal: "Куб, параллелепипед, призм, пирамид, цилиндр, конус, бөмбөрцгийн хэмжээсийг өөрчилж <b>гадаргуу, эзлэхүүнийг</b> томьёогоор алхам алхмаар бодох; нэгж шоо, усаар юулэх туршилтаар <b>⅓</b> (конус, пирамид) ба <b>⅔</b> (Архимед) харьцааг нүдээр батлах.",
+    goal: "Куб, параллелепипед, призм, пирамид, цилиндр, конус, бөмбөрцгийн хэмжээсийг өөрчилж <b>гадаргуу, эзлэхүүнийг</b> томьёогоор алхам алхмаар бодох; нэгж шоо, усаар юүлэх туршилтаар <b>⅓</b> (конус, пирамид) ба <b>⅔</b> (Архимед) харьцааг нүдээр батлах.",
     kit: ["Геометр биетийн тунгалаг загварууд (конус ба цилиндр, пирамид ба призм — ижил суурь, өндөртэй)", "Хагас бөмбөрцөг ба r, 2r хэмжээтэй цилиндр", "1 см³ нэгж шоо", "Ус, юүлүүр", "Шугам, хэмжих тууз", "Тооны машин"],
     theory: "<b>Гадаргуу</b> — биетийн бүх талын талбайн нийлбэр (см²). <b>Эзлэхүүн</b> — биетийн эзлэх огторгуйн хэмжээ, 1 см³ нэгж шооны тоо (см³; 1 л = 1000 см³).<br>"
       + "Куб: S = 6a², V = a³ · Параллелепипед: S = 2(ab + bc + ac), V = abc<br>Призм: V = S<sub>суурь</sub>·h; тэгш өнцөгт гурвалжин суурьтай бол V = ½ab·h<br>"
       + "Пирамид: V = ⅓S<sub>суурь</sub>·h; дөрвөн өнцөгт зөв пирамид S = a² + 2am, апофем m = √(h² + (a/2)²)<br>"
       + "Цилиндр: S = 2πr(r + h), V = πr²h · Конус: S = πr(r + l), l = √(r² + h²), V = ⅓πr²h<br>Бөмбөрцөг: S = 4πr², V = ⁴⁄₃πr³<br>"
-      + "<b>⅓ дүрэм:</b> ижил суурь, өндөртэй конус (пирамид) цилиндрийн (призмийн) эзлэхүүний ⅓ байна — усыг 3 удаа юулж батална.<br>"
+      + "<b>⅓ дүрэм:</b> ижил суурь, өндөртэй конус (пирамид) цилиндрийн (призмийн) эзлэхүүний ⅓ байна — усыг 3 удаа юүлж батална.<br>"
       + "<b>Архимедийн нээлт:</b> бөмбөрцөг багтсан цилиндрийн (r, h = 2r) эзлэхүүний ⅔ нь бөмбөрцөг: ⅔·2πr³ = ⁴⁄₃πr³.<br>"
-      + "Өндрийг k дахин ихэсгэвэл эзлэхүүн k дахин (шугаман), радиус/ирмэгийг k дахин ихэсгэвэл гадаргуу k², эзлэхүүн k² эсвэл k³ дахин ихэснэ.",
-    safety: "Усаар юулэх туршилтын үед ширээгээ хуурай байлга, асгарсан усыг даруй арчина. Шилэн савыг болгоомжтой барина.",
+      + "Зөвхөн өндрийг k дахин ихэсгэвэл эзлэхүүн k дахин (шугаман); зөвхөн радиусыг (эсвэл квадрат суурийн талыг) k дахин ихэсгэвэл эзлэхүүн k² дахин; <b>бүх</b> хэмжээсийг k дахин ихэсгэвэл (төсөөтэй биет) гадаргуу k², эзлэхүүн k³ дахин ихэснэ.",
+    safety: "Усаар юүлэх туршилтын үед ширээгээ хуурай байлга, асгарсан усыг даруй арчина. Шилэн савыг болгоомжтой барина.",
     steps: ["Биетээ сонгож хэмжээсийг гулсуураар өөрчил — гадаргуу ба эзлэхүүн самбар дээр шууд бодогдоно.", "Томьёоны алхам бүрийг дэвтэртээ бичиж, «Бүртгэх» товчоор хүснэгтэд тэмдэглэ.",
-      "Куб, параллелепипедийг «Эзлэхүүнийг үзүүлэх» товчоор нэгж шоогоор дүүргэж, шооны тоо = abc болохыг тоол.", "Конус → цилиндр, пирамид → призм (3 удаа), хагас бөмбөрцөг → цилиндр (2 удаа) юулж ⅓, ⅔ харьцааг ажигла.",
+      "Куб, параллелепипедийг «Эзлэхүүнийг үзүүлэх» товчоор нэгж шоогоор дүүргэж, шооны тоо = abc болохыг тоол.", "Конус → цилиндр, пирамид → призм (3 удаа), хагас бөмбөрцөг → цилиндр (2 удаа) юүлж ⅓, ⅔ харьцааг ажигла.",
       "«V(h) график» — өндөр эсвэл радиусаас эзлэхүүн хэрхэн хамаарахыг хүснэгт, графикаар судал.", "«Бодлого» — бодлогын хариуг оруулж шалгуул."],
     params: [
       { k: "shape", n: "Биет", opts: Object.entries(NM), v: "box" },
@@ -818,8 +838,8 @@ P.solid = (X, K) => {
       { k: "b", n: "Өргөн b", u: "см", min: 1, max: 10, step: 1, v: 3 },
       { k: "c", n: "Өндөр c", u: "см", min: 1, max: 10, step: 1, v: 4 },
       { k: "r", n: "Радиус r", u: "см", min: 1, max: 6, step: 0.5, v: 3 },
-      { k: "h", n: "Өндөр h", u: "см", min: 1, max: 12, step: 0.5, v: 7 },
-      { k: "l", n: "Налуу өндөр l (апофем m)", u: "см", min: 1, max: 13, step: 0.01, v: 7.62 },
+      { k: "h", n: "Өндөр h", u: "см", min: 1, max: 12, step: 0.5, v: 7, fmt: (v) => fx(Number.isFinite(X.p.h) && Math.abs(X.p.h - v) < 0.26 ? X.p.h : v, 2) }, // l-ээр тохируулсан үед h нь 0.5-ын үржвэр биш байж болно
+      { k: "l", n: "Налуу өндөр l (апофем m)", u: "см", min: 1, max: 13.5, step: 0.01, v: 7.62 },
       { k: "xv", n: "Графикийн хувьсагч", opts: [["h", "Өндөр (V–h)"], ["r", "Радиус / ирмэг (V–r)"]], v: "h" },
       { k: "pi", n: "π ≈ 3.14 гэж бодох", bool: true, v: true },
       { k: "quick", n: "Хурдан хөдөлгөөн", bool: true, v: true },
@@ -828,9 +848,9 @@ P.solid = (X, K) => {
     chart: { x: "Өндөр h, см", y: "Эзлэхүүн V, см³", type: "both", series: [{ n: "V (бодсон)", c: "#7c3aed" }, { n: "бүртгэсэн", c: "#e11d48" }] },
     cols: ["Биет", "Хэмжээс", "S, см²", "V, см³"],
     view: { pos: [-0.5, 7.4, 12.6], target: [-0.3, 2.4, -1.8] },
-    reset() { pr = null; prN = 0; score = 0; tried = 0; fb = ""; sweepPts = []; recPts = []; fill = null; X.plotClear(); X.result(null); apply(true); renderUI(); X.step(0); },
+    reset() { pr = null; prN = 0; score = 0; tried = 0; fb = ""; sweepPts = []; recPts = []; fill = null; X.plotClear(); X.result(null); apply(true); renderUI(); },
     onParam(k, v) {
-      if (k === "l") { const sh = X.p.shape, q = sh === "pyr" ? X.p.a / 2 : X.p.r, lmin = Math.hypot(q, 0.5), lmax = Math.hypot(q, 12), l = clamp(v, lmin, lmax);
+      if (k === "l") { const sh = X.p.shape, q = sh === "pyr" ? X.p.a / 2 : X.p.r, lmin = Math.hypot(q, 1), lmax = Math.hypot(q, 12), l = clamp(v, lmin, lmax);
         if (sh !== "cone" && sh !== "pyr") return; X.setParam("h", +Math.sqrt(l * l - q * q).toFixed(3)); if (l !== v) X.setParam("l", +l.toFixed(2)); clearRig(); pour = null; buildModel(); drawBoard(); X.step(0); return; }
       if (k === "pi") { drawBoard(); return; }
       if (k === "quick") return;
@@ -847,12 +867,12 @@ P.solid = (X, K) => {
     },
     tick(dt) {
       if (fill && fill.k < fill.n) { fill.k = Math.min(fill.n, fill.k + fill.rate * dt); const c = Math.floor(fill.k); if (c !== unitN) { unitN = c; unit.count = c; drawBoard(); }
-        if (fill.k >= fill.n) { const sh = X.p.shape, d = D(), V = calc(sh, d).V; X.result(fill.approx ? `Суурийг дүүргэсэн бүтэн шоо: ${fill.n} ширхэг — ирмэгийн хагас шоонуудыг тооцвол V = ½ab·h = <b>${fx(V, 1)} см³</b>. Призмийн эзлэхүүн = суурийн талбай × өндөр.`
+        if (fill.k >= fill.n) { const sh = X.p.shape, d = D(), V = calc(sh, d).V; X.result(fill.approx ? `Нэг давхаргад <b>${fill.full}</b> шоо бүтнээрээ багтаж, <b>${fill.cut}</b> шоо (саарал) налуу талаар зүсэгдэнэ. Зүсэгдсэн шоонуудын призм доторх хэсгүүд нийлээд ${fx(d.a * d.b / 2 - fill.full, 2)} шоо болох тул давхаргад S<sub>суурь</sub> = ½ab = ${fx(d.a * d.b / 2, 2)} шоо, өндөр h = ${fx(d.h, 1)} давхарга ⇒ V = ½ab·h = <b>${fx(V, 2)} см³</b> — ижил a, b, h хэмжээстэй параллелепипедийн (${fx(d.a * d.b * d.h, 1)} см³) яг тал.`
           : `${fill.n} нэгж шоо = ${fx(sh === "cube" ? d.a : d.a, 0)} × ${fx(sh === "cube" ? d.a : d.b, 0)} × ${fx(sh === "cube" ? d.a : d.c, 0)} ⇒ <b>V = ${fill.n} см³</b>. Нэг давхаргад ${sh === "cube" ? d.a * d.a : d.a * d.b} шоо, ${sh === "cube" ? d.a : d.c} давхарга.`); } }
       if (pour) tickPour(dt);
     },
     read() { const sh = X.p.shape, R = calc(sh, D(), pv()), o = [["Биет", NM[sh]], ["Гадаргуу S", fx(R.S, 2), "см²"], ["Эзлэхүүн V", fx(R.V, 2), "см³"]];
-      if (R.l) o.push([sh === "pyr" ? "Апофем m" : "Налуу өндөр l", fx(R.l, 2), "см"]); if (fill) o.push(["Нэгж шоо", `${Math.floor(fill.k)} / ${fill.n}`]); if (pour) o.push(["Юулэлт", `${pour.i} / ${pour.n}`]); return o; },
+      if (R.l) o.push([sh === "pyr" ? "Апофем m" : "Налуу өндөр l", fx(R.l, 2), "см"]); if (fill) o.push(["Нэгж шоо", `${Math.floor(fill.k)} / ${fill.n}`]); if (pour) o.push(["Юүлэлт", `${pour.i} / ${pour.n}`]); return o; },
     busy: () => !!pour || !!(fill && fill.k < fill.n),
     snap: () => ({ pr, prN, score, tried, fb, fbOk, sw: sweepPts, rc: recPts.slice(-40) }),
     load(s) { if (!s) return; pr = s.pr || null; prN = s.prN || 0; score = s.score || 0; tried = s.tried || 0; fb = s.fb || ""; fbOk = s.fbOk !== false; sweepPts = s.sw || []; recPts = s.rc || [];
@@ -869,7 +889,9 @@ P.func = (X, K) => {
   const PN = { lk: "k", lb: "b", qa: "a", qh: "h", qk: "k", sa: "a", sb: "b", sc: "c", tA: "A", tw: "ω", tp: "φ", td: "d" };
   const SW = { lk: [-3, 3], lb: [-5, 5], qa: [-2, 2], qh: [-4, 4], qk: [-4, 4], sa: [-2, 2], sb: [-4, 4], sc: [-4, 4], tA: [-3, 3], tw: [0.5, 3], tp: [-180, 180], td: [-3, 3] };
   const ALLP = ["type", "lk", "lb", "qa", "qh", "qk", "sa", "sb", "sc", "tA", "tw", "tp", "td", "tx", "g", "zoom"];
-  const GF = { none: null, x: ["y = x", (x) => x], l2: ["y = 2x − 3", (x) => 2 * x - 3], l3: ["y = −0.5x + 2", (x) => -0.5 * x + 2], c1: ["y = 1", () => 1], q: ["y = x² − 2", (x) => x * x - 2], s: ["y = sin x", Math.sin] };
+  // g(x): [нэр, функц, олон гишүүнтийн коэффициент [x², x, 1] | null]
+  const GF = { none: null, x: ["y = x", (x) => x, [0, 1, 0]], l2: ["y = 2x − 3", (x) => 2 * x - 3, [0, 2, -3]], l3: ["y = −0.5x + 2", (x) => -0.5 * x + 2, [0, -0.5, 2]], c1: ["y = 1", () => 1, [0, 0, 1]],
+    q: ["y = x² − 2", (x) => x * x - 2, [1, 0, -2]], s: ["y = sin x", Math.sin, null] };
   const F = (p, x) => { switch (p.type) { case "lin": return p.lk * x + p.lb; case "qv": return p.qa * (x - p.qh) ** 2 + p.qk; case "qs": return p.sa * x * x + p.sb * x + p.sc;
     case "sin": return p.tA * Math.sin(p.tw * x + p.tp * D2R) + p.td; default: return p.tA * Math.cos(p.tw * x + p.tp * D2R) + p.td; } };
   const G = (x) => (GF[X.p.g] ? GF[X.p.g][1](x) : NaN);
@@ -885,15 +907,33 @@ P.func = (X, K) => {
       return "y = " + a + xx + (Math.abs(p.qk) < 1e-12 ? "" : sg(p.qk)); }
     if (p.type === "qs") return "y = " + poly([[p.sa, "x²"], [p.sb, "x"], [p.sc, ""]]);
     const fn = p.type === "sin" ? "sin" : "cos", A = Math.abs(p.tA) === 1 ? (p.tA < 0 ? "−" : "") : num(p.tA) + "·", w = Math.abs(p.tw - 1) < 1e-12 ? "x" : num(p.tw) + "x", ph = Math.abs(p.tp) < 1e-9 ? "" : (p.tp < 0 ? " − " : " + ") + piFrac(Math.abs(p.tp));
-    return `y = ${Math.abs(p.tA) < 1e-12 ? "0" : A + fn + "(" + w + ph + ")"}` + (Math.abs(p.td) < 1e-12 ? "" : sg(p.td));
+    if (Math.abs(p.tA) < 1e-12) return "y = " + num(p.td); // A = 0 — тогтмол функц
+    return `y = ${A + fn + "(" + w + ph + ")"}` + (Math.abs(p.td) < 1e-12 ? "" : sg(p.td));
   }
   const cur = () => { const o = { type: X.p.type }; for (const k of PK[X.p.type]) o[k] = X.p[k]; return o; };
-  function abc(p) { return p.type === "qv" ? [p.qa, -2 * p.qa * p.qh, p.qa * p.qh * p.qh + p.qk] : [p.sa, p.sb, p.sc]; }
-  // язгуур / огтлолцол — тэмдэг солигдох цэгээр + хагаслах арга
-  function zeros(fn, a, b, n = 800) { const out = []; let x0 = a, y0 = fn(a);
-    for (let i = 1; i <= n; i++) { const x1 = a + (b - a) * i / n, y1 = fn(x1);
-      if (Number.isFinite(y0) && Number.isFinite(y1)) { if (y0 === 0) out.push(x0); else if (y0 * y1 < 0) { let lo = x0, hi = x1, fl = y0; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2, fm = fn(m); if (fl * fm <= 0) hi = m; else { lo = m; fl = fm; } } out.push((lo + hi) / 2); } }
-      x0 = x1; y0 = y1; if (out.length > 12) break; }
+  function abc(p) { return p.type === "lin" ? [0, p.lk, p.lb] : p.type === "qv" ? [p.qa, -2 * p.qa * p.qh, p.qa * p.qh * p.qh + p.qk] : p.type === "qs" ? [p.sa, p.sb, p.sc] : null; }
+  // ax² + bx + c = 0-ийн бодит шийд (өсөх эрэмбээр); a = b = c = 0 бол {all: true} (бүх x шийд)
+  function quadRoots(a, b, c) {
+    const out = [], E = 1e-12;
+    if (Math.abs(a) < E) { if (Math.abs(b) < E) { if (Math.abs(c) < E) out.all = true; return out; } out.push(-c / b); return out; }
+    const Dd = b * b - 4 * a * c, tol = 1e-10 * Math.max(1, b * b, Math.abs(4 * a * c));
+    if (Math.abs(Dd) <= tol) out.push(-b / (2 * a)); else if (Dd > 0) { const q = Math.sqrt(Dd); out.push((-b - q) / (2 * a), (-b + q) / (2 * a)); out.sort((u, v) => u - v); }
+    return out;
+  }
+  // тоон аргаар язгуур / огтлолцол: тэмдэг солигдох завсар (хагаслах арга) + шүргэх цэг (|f|-ийн локал минимум нь 0); бүх цэгт 0 бол {all: true}
+  function zeros(fn, a, b, n = 800) {
+    const out = [], xs = new Float64Array(n + 1), ys = new Float64Array(n + 1); let nz = 0, sc = 1;
+    for (let i = 0; i <= n; i++) { xs[i] = a + (b - a) * i / n; ys[i] = fn(xs[i]); if (Math.abs(ys[i]) < 1e-9) nz++; if (Number.isFinite(ys[i])) sc = Math.max(sc, Math.abs(ys[i])); }
+    if (nz === n + 1) { out.all = true; return out; }
+    const add = (x) => { if (!out.length || Math.abs(x - out[out.length - 1]) > 1e-6) out.push(x); };
+    for (let i = 0; i < n; i++) { const y0 = ys[i], y1 = ys[i + 1]; if (!Number.isFinite(y0) || !Number.isFinite(y1)) continue;
+      if (y0 === 0) { add(xs[i]); continue; }
+      if (y0 * y1 < 0) { let lo = xs[i], hi = xs[i + 1], fl = y0; for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2, fm = fn(m); if (fl * fm <= 0) hi = m; else { lo = m; fl = fm; } } add((lo + hi) / 2); continue; }
+      if (i > 0 && y1 !== 0 && y0 * ys[i - 1] > 0 && Math.abs(y0) <= Math.abs(ys[i - 1]) && Math.abs(y0) <= Math.abs(y1)) { // шүргэлт байж болзошгүй — алтан огтлолын хайлт
+        let lo = xs[i - 1], hi = xs[i + 1]; const g = 0.6180339887498949, af = (x) => Math.abs(fn(x)); let c1 = hi - g * (hi - lo), c2 = lo + g * (hi - lo), f1 = af(c1), f2 = af(c2);
+        for (let k = 0; k < 70; k++) { if (f1 < f2) { hi = c2; c2 = c1; f2 = f1; c1 = hi - g * (hi - lo); f1 = af(c1); } else { lo = c1; c1 = c2; f1 = f2; c2 = lo + g * (hi - lo); f2 = af(c2); } }
+        if (Math.min(f1, f2) < 1e-9 * sc) add(f1 < f2 ? c1 : c2); } }
+    if (ys[n] === 0) add(xs[n]);
     return out; }
 
   K.decor();
@@ -913,24 +953,30 @@ P.func = (X, K) => {
   const rt = mulberry(424242);
   function analyse() { // самбар, уншилтын мэдээлэл
     const p = cur(), xr = XR(), o = { f: formula(p), lines: [] }, L = o.lines;
-    const fz = zeros((x) => F(p, x), -xr, xr);
-    if (p.type === "lin") { L.push([`k = ${num(p.lk)} ${p.lk > 0 ? "> 0 — өсөх функц" : p.lk < 0 ? "< 0 — буурах функц" : "— тогтмол функц"}`, "#0f172a"]);
-      L.push([`tg α = k ⇒ α = ${fx(Math.atan(p.lk) / D2R, 1)}°`, "#334155"]); L.push([`Oy-тэй огтлолцох цэг: (0; ${num(p.lb)})`, "#334155"]);
-      L.push([Math.abs(p.lk) > 1e-12 ? `Тэг (Ox-тэй): x = −b/k = ${num(-p.lb / p.lk)}` : "Тэг: " + (Math.abs(p.lb) < 1e-12 ? "бүх x" : "байхгүй"), "#16a34a"]); o.roots = Math.abs(p.lk) > 1e-12 ? [-p.lb / p.lk] : []; }
+    if (p.type === "lin") { const kz = Math.abs(p.lk) < 1e-12;
+      L.push([`k = ${num(p.lk)} ${p.lk > 0 ? "> 0 — өсөх функц" : p.lk < 0 ? "< 0 — буурах функц" : "— тогтмол функц"}`, "#0f172a"]);
+      L.push([`tg α = k ⇒ α = ${fx(kz ? 0 : (Math.atan(p.lk) / D2R + (p.lk < 0 ? 180 : 0)), 1)}°${p.lk < 0 ? " (мохоо өнцөг)" : ""}`, "#334155"]); L.push([`Oy-тэй огтлолцох цэг: (0; ${num(p.lb)})`, "#334155"]);
+      L.push([!kz ? `Тэг (Ox-тэй): x = −b/k = ${num(-p.lb / p.lk)}` : "Тэг: " + (Math.abs(p.lb) < 1e-12 ? "бүх x" : "байхгүй"), "#16a34a"]); o.roots = quadRoots(0, p.lk, p.lb); }
     else if (p.type === "qv" || p.type === "qs") { const [a, b, c] = abc(p);
-      if (Math.abs(a) < 1e-12) { L.push(["a = 0 ⇒ квадрат биш, шугаман функц!", "#dc2626"]); o.roots = fz; }
-      else { const x0 = -b / (2 * a), y0 = F(p, x0), Dd = b * b - 4 * a * c; o.vertex = [x0, y0];
-        if (p.type === "qv") L.push([`= ${poly([[a, "x²"], [b, "x"], [c, ""]])}`, "#334155"]);
+      if (Math.abs(a) < 1e-12) { L.push([Math.abs(b) < 1e-12 ? "a = 0, b = 0 ⇒ тогтмол функц (квадрат биш)!" : "a = 0 ⇒ квадрат биш, шугаман функц!", "#dc2626"]); o.roots = quadRoots(0, b, c);
+        L.push([o.roots.all ? "Тэг: бүх x" : o.roots.length ? `Тэг (Ox-тэй): x = ${num(o.roots[0])}` : "Тэг: байхгүй", "#16a34a"]); }
+      else { const qv = p.type === "qv", x0 = qv ? p.qh : -b / (2 * a), y0 = qv ? p.qk : c - b * b / (4 * a), Dd = qv ? -4 * a * p.qk : b * b - 4 * a * c; o.vertex = [x0, y0];
+        const dz = Math.abs(Dd) <= 1e-10 * Math.max(1, b * b, Math.abs(4 * a * c)), sq = Math.sqrt(Math.max(0, Dd));
+        if (qv) L.push([`= ${poly([[a, "x²"], [b, "x"], [c, ""]])}`, "#334155"]);
         L.push([`Орой (${num(x0)}; ${num(y0)}), тэнхлэг x = ${num(x0)}`, "#7c3aed"]);
-        L.push([`a ${a > 0 ? "> 0: мөчир дээш, y ≥" : "< 0: мөчир доош, y ≤"} ${num(y0)}`, "#334155"]);
-        L.push([`D = b² − 4ac = ${num(Dd)}`, "#0f172a"]);
-        o.roots = Dd > 1e-12 ? [(-b - Math.sqrt(Dd)) / (2 * a), (-b + Math.sqrt(Dd)) / (2 * a)].sort((u, v) => u - v) : Math.abs(Dd) <= 1e-12 ? [x0] : [];
-        L.push([Dd > 1e-12 ? `D > 0 ⇒ x₁ = ${num(o.roots[0])}, x₂ = ${num(o.roots[1])}` : Math.abs(Dd) <= 1e-12 ? `D = 0 ⇒ нэг язгуур x = ${num(x0)}` : "D < 0 ⇒ бодит язгуургүй", "#16a34a"]); } }
-    else { const A = Math.abs(p.tA), Tp = TAU / p.tw; L.push([`Далайц |A| = ${num(A)}, үе T = 2π/ω = ${num(Tp)}`, "#0f172a"]);
-      L.push([`Шилжилт: ${Math.abs(p.tp) < 1e-9 ? "байхгүй" : `${piFrac(Math.abs(p.tp))}${Math.abs(p.tw - 1) > 1e-9 ? "/ω" : ""} = ${num(Math.abs(p.tp) * D2R / p.tw)} ${p.tp > 0 ? "зүүн" : "баруун"} тийш`}`, "#334155"]);
-      L.push([`Утгын муж: [${num(p.td - A)}; ${num(p.td + A)}]`, "#7c3aed"]); L.push([`Тэгийн тоо (харагдах хэсэгт): ${fz.length}`, "#16a34a"]); o.roots = fz; }
-    if (GF[X.p.g]) { const xs = zeros((x) => F(p, x) - G(x), -xr, xr); o.inter = xs.map((x) => [x, F(p, x)]);
-      o.gl = [`g(x): ${GF[X.p.g][0]}`, xs.length ? "f = g: " + o.inter.slice(0, 3).map(([x, y]) => `(${num(x)}; ${num(y)})`).join(", ") + (xs.length > 3 ? " …" : "") : "f ба g огтлолцохгүй"]; }
+        L.push([`a ${a > 0 ? "> 0: салаа дээш, y ≥" : "< 0: салаа доош, y ≤"} ${num(y0)}`, "#334155"]);
+        L.push([`D = b² − 4ac = ${dz ? "0" : num(Dd)}`, "#0f172a"]);
+        o.roots = dz ? [x0] : Dd > 0 ? [x0 - sq / (2 * Math.abs(a)), x0 + sq / (2 * Math.abs(a))] : [];
+        L.push([dz ? `D = 0 ⇒ нэг (давхар) язгуур x = ${num(x0)}` : Dd > 0 ? `D > 0 ⇒ x₁ = ${num(o.roots[0])}, x₂ = ${num(o.roots[1])}` : "D < 0 ⇒ бодит язгуургүй", "#16a34a"]); } }
+    else { const A = Math.abs(p.tA), Tp = TAU / p.tw, fz = zeros((x) => F(p, x), -xr, xr);
+      L.push([`Далайц |A| = ${num(A)}, үе T = 2π/ω = ${num(Tp)}`, "#0f172a"]);
+      if (A < 1e-12) L.push(["A = 0 ⇒ тогтмол функц y = d", "#dc2626"]);
+      if (p.tA < 0) L.push(["A < 0: y = d шулуунд тусгагдана", "#334155"]);
+      L.push([`Шилжилт: ${Math.abs(p.tp) < 1e-9 ? "байхгүй" : `|φ|/ω = ${num(Math.abs(p.tp) * D2R / p.tw)} (${p.tp > 0 ? "зүүн" : "баруун"} тийш)`}`, "#334155"]);
+      L.push([`Утгын муж: [${num(p.td - A)}; ${num(p.td + A)}]`, "#7c3aed"]); L.push([fz.all ? "Тэг: бүх x (y = 0)" : `Тэгийн тоо (харагдах хэсэгт): ${fz.length}`, "#16a34a"]); o.roots = fz; }
+    if (GF[X.p.g]) { const fc = abc(p), gc = GF[X.p.g][2];
+      const xs = fc && gc ? quadRoots(fc[0] - gc[0], fc[1] - gc[1], fc[2] - gc[2]) : zeros((x) => F(p, x) - G(x), -xr, xr); o.inter = xs.map((x) => [x, G(x)]); o.inter.all = !!xs.all;
+      o.gl = [`g(x): ${GF[X.p.g][0]}`, xs.all ? "f ≡ g: графикууд давхцана" : xs.length ? "f = g: " + o.inter.slice(0, 3).map(([x, y]) => `(${num(x)}; ${num(y)})`).join(", ") + (xs.length > 3 ? " …" : "") : fc && gc ? "f ба g огтлолцохгүй" : "f ба g огтлолцохгүй (харагдах хэсэгт)"]; }
     const tx = X.p.tx; o.P = [tx, F(p, tx)];
     return o;
   }
@@ -979,7 +1025,7 @@ P.func = (X, K) => {
       I.lines.forEach(([s, col]) => { txt(c, s, LX, y, 26, col, "left", 700, MW); y += 40; });
       if (I.gl) { y += 6; I.gl.forEach((s, i) => { txt(c, s, LX, y, 26, "#be123c", "left", i ? 700 : 800, MW); y += 38; }); }
       y += 6; txt(c, `P: x = ${num(I.P[0])} ⇒ f(x) = ${num(I.P[1])}`, LX, y, 26, "#be123c", "left", 800, MW); y += 44;
-      if (task) { txt(c, task.ok ? "✓ Таалаа! Графикууд давхацлаа" : "Даалгавар: улбар шар тасархай", LX, H - 82, 28, task.ok ? "#15803d" : "#b45309", "left", 800, MW);
+      if (task) { txt(c, task.ok ? "✓ Таалаа! Графикууд давхцлаа" : "Даалгавар: улбар шар тасархай", LX, H - 82, 28, task.ok ? "#15803d" : "#b45309", "left", 800, MW);
         txt(c, task.ok || task.show ? formula(task.p) : "муруйтай давхцуул (параметр тааруул)", LX, H - 40, 26, task.ok ? "#15803d" : "#b45309", "left", 700, MW); }
       if (anim) txt(c, `${PN[anim.keys[anim.i]]} өөрчлөгдөж байна: ${num(X.p[anim.keys[anim.i]])}`, PW / 2, H - 30, 30, "#1d4ed8", "center", 800);
     });
@@ -995,7 +1041,7 @@ P.func = (X, K) => {
   function checkTask() {
     if (!task || task.ok) return; const xr = XR(), p = cur(); let m = 0;
     for (let i = 0; i <= 120; i++) { const x = -xr + 2 * xr * i / 120; m = Math.max(m, Math.abs(F(p, x) - F(task.p, x))); }
-    if (m < 0.03) { task.ok = true; solvedN++; X.row([`Таах №${task.n}`, formula(task.p), `${task.tries} өөрчлөлт`]); X.result(`<b>Таалаа!</b> Графикийн томьёо: ${formula(task.p)}. Оролдлого: ${task.tries} удаа параметр өөрчилсөн.`); X.step(5); X.note("Зөв! Графикууд давхацлаа"); }
+    if (m < 0.03) { task.ok = true; solvedN++; X.row([`Таах №${task.n}`, formula(task.p), `${task.tries} өөрчлөлт`]); X.result(`<b>Таалаа!</b> Графикийн томьёо: ${formula(task.p)}. Оролдлого: ${task.tries} удаа параметр өөрчилсөн.`); X.step(5); X.note("Зөв! Графикууд давхцлаа"); }
   }
   function newTask() {
     const ty2 = X.p.type, pick = (a) => a[Math.floor(rt() * a.length)];
@@ -1026,7 +1072,7 @@ P.func = (X, K) => {
   }
   function table() {
     const p = cur(), xs = trig() ? [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((k) => [k * Math.PI / 4, piFrac(k * 45)]) : (p.type === "qv" ? [-3, -2, -1, 0, 1, 2, 3].map((d) => p.qh + d) : [-3, -2, -1, 0, 1, 2, 3]).map((x) => [x, fx(x, 2)]);
-    for (const [x, lab] of xs) X.row([trig() ? `${lab} ≈ ${fx(x, 2)}` : lab, fx(F(p, x), 3), GF[X.p.g] ? fx(G(x), 3) : "—"]);
+    for (const [x, lab] of xs) X.row([trig() && Math.abs(x) > 1e-12 ? `${lab} ≈ ${fx(x, 2)}` : lab, fx(F(p, x), 3), GF[X.p.g] ? fx(G(x), 3) : "—"]);
     X.result(`<b>Утгын хүснэгт:</b> ${formula(p)} — x-ийн ${xs.length} утгад y-г бодлоо. Цэгүүдийг координатын хавтгайд тэмдэглэж холбоход график гарна.`); X.step(3);
   }
   function setType() { K.vis(ALLP, ["type", ...PK[X.p.type], "tx", "g", "zoom"]); X.act("show", { disabled: !task || task.ok }); }
@@ -1035,7 +1081,7 @@ P.func = (X, K) => {
     goal: "Шугаман, квадрат, тригонометрийн функцийн графикийг параметрээр нь судлах: <b>k, b</b> — налалт ба шилжилт; <b>a, h, k</b> — парабол сунах, шилжих; <b>A, ω, φ, d</b> — далайц, үе, фазын шилжилт; язгуур, оройн цэг, хоёр функцийн огтлолцлыг олох.",
     kit: ["Ухаалаг самбар (координатын хавтгай)", "График зурдаг тооны машин", "Шугам, гурвалжин", "Торон (миллиметрийн) цаас", "Харандаа, баллуур"],
     theory: "<b>Шугаман функц</b> y = kx + b: k — өнцгийн коэффициент (tg α = k), k > 0 бол өснө; b — Oy тэнхлэгийг (0; b) цэгт огтолно; тэг x = −b/k.<br>"
-      + "<b>Квадрат функц</b> y = ax² + bx + c = a(x − h)² + k: орой (h; k), h = −b/2a; a > 0 бол мөчир дээш (хамгийн бага утга k), |a| их байх тусам парабол нарийн.<br>"
+      + "<b>Квадрат функц</b> y = ax² + bx + c = a(x − h)² + k: орой (h; k), h = −b/2a; a > 0 бол параболын салаа дээш (хамгийн бага утга k), a < 0 бол доош (хамгийн их утга k), |a| их байх тусам парабол нарийн.<br>"
       + "Дискриминант D = b² − 4ac: D > 0 — хоёр язгуур x₁,₂ = (−b ± √D)/2a; D = 0 — нэг; D < 0 — бодит язгуургүй.<br>"
       + "<b>Тригонометр</b> y = A·sin(ωx + φ) + d: далайц |A|, үе T = 2π/ω, фазын шилжилт φ/ω (φ > 0 — зүүн тийш), дунд шугам y = d, утгын муж [d − |A|; d + |A|]. cos x = sin(x + π/2).<br>"
       + "Хоёр функцийн огтлолцол: f(x) = g(x) тэгшитгэлийн шийд. Энд тэмдэг солигдох завсрыг олж, хагаслах (бисекц) аргаар нарийвчилж бодно.",
@@ -1054,7 +1100,7 @@ P.func = (X, K) => {
       { k: "sb", n: "b", min: -8, max: 8, step: 0.5, v: -2 },
       { k: "sc", n: "c", min: -8, max: 8, step: 0.5, v: -3 },
       { k: "tA", n: "A (далайц)", min: -4, max: 4, step: 0.1, v: 2 },
-      { k: "tw", n: "ω (давтамж)", min: 0.2, max: 4, step: 0.1, v: 1 },
+      { k: "tw", n: "ω (тойрог давтамж)", min: 0.2, max: 4, step: 0.1, v: 1 },
       { k: "tp", n: "φ (фаз)", min: -180, max: 180, step: 15, v: 0, fmt: (v) => `${v}° = ${piFrac(v)}` },
       { k: "td", n: "d (босоо шилжилт)", min: -4, max: 4, step: 0.5, v: 0 },
       { k: "tx", n: "P цэгийн x", min: -10, max: 10, step: 0.1, v: 2 },
@@ -1066,7 +1112,7 @@ P.func = (X, K) => {
     chart: { x: "x", y: "y", type: "line", series: [{ n: "f(x)", c: "#2563eb" }, { n: "g(x)", c: "#e11d48" }, { n: "даалгавар", c: "#f59e0b" }] },
     cols: ["x", "f(x)", "g(x)"],
     view: { pos: [0, 4.7, 13.8], target: [0, 4.0, -2.8] },
-    reset() { task = null; anim = null; solvedN = 0; X.result(null); setType(); dirty = true; draw(); X.step(0); },
+    reset() { task = null; anim = null; solvedN = 0; X.result(null); setType(); dirty = true; draw(); },
     onParam(k) {
       if (k === "type") { if (task && task.p.type !== X.p.type) task = null; setType(); X.step(0); }
       if (anim && k !== "tx" && k !== "g" && k !== "zoom") { /* хэрэглэгч гараар өөрчилбөл хөдөлгөөнийг зогсооно */ if (!PK[X.p.type].includes(k) || Math.abs(X.p[k] - (anim.v0[k] ?? X.p[k])) > 1e-9) { const a = anim; anim = null; for (const kk of a.keys) if (kk !== k) X.setParam(kk, a.v0[kk]); } }
@@ -1087,8 +1133,8 @@ P.func = (X, K) => {
     read() { const I = info || analyse(), o = [["f(x)", I.f]];
       o.push(["P(x; y)", `(${num(I.P[0])}; ${num(I.P[1])})`]);
       if (I.vertex) o.push(["Орой", `(${num(I.vertex[0])}; ${num(I.vertex[1])})`]);
-      o.push(["Тэг (язгуур)", I.roots && I.roots.length ? I.roots.slice(0, 4).map(num).join("; ") : "байхгүй"]);
-      if (I.inter) o.push(["f = g", I.inter.length ? I.inter.slice(0, 3).map(([x, y]) => `(${num(x)}; ${num(y)})`).join(" ") : "огтлолцохгүй"]);
+      o.push(["Тэг (язгуур)", I.roots && I.roots.all ? "бүх x" : I.roots && I.roots.length ? I.roots.slice(0, 4).map(num).join("; ") + (I.roots.length > 4 ? " …" : "") : "байхгүй"]);
+      if (I.inter) o.push(["f = g", I.inter.all ? "давхцана (бүх x)" : I.inter.length ? I.inter.slice(0, 3).map(([x, y]) => `(${num(x)}; ${num(y)})`).join(" ") + (I.inter.length > 3 ? " …" : "") : "огтлолцохгүй"]);
       if (task) o.push(["Таах", task.ok ? "✓" : `${task.tries} өөрчлөлт`]); return o; },
     busy: () => !!anim,
     snap: () => ({ task, solvedN }),
@@ -1152,7 +1198,8 @@ P.prob = (X, K) => {
     else { const n = nc(); b = 2 ** n; for (let k = 0; k <= n; k++) if (evOf(k)) a += C(n, k); }
     return [a, b, a / b];
   }
-  const frac = () => { const [a, b, p] = theo(); return `${a}/${b} ≈ ${fx(p, 3)}`; };
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const frac = () => { const [a, b, p] = theo(), g = gcd(a, b) || 1; return `${a}/${b}${a && g > 1 && a !== b ? ` = ${a / g}/${b / g}` : ""} ${a === 0 || a === b ? "=" : "≈"} ${fx(p, 3)}`; };
   function sample() { // нэг шидэлт → код
     const e = ex(); if (e === "d1") { const v = 1 + Math.floor(rng() * 6); return { code: v - 1, vals: [v] }; }
     if (e === "d2") { const a = 1 + Math.floor(rng() * 6), b = 1 + Math.floor(rng() * 6); return { code: (a - 1) * 6 + b - 1, vals: [a, b] }; }
@@ -1160,9 +1207,9 @@ P.prob = (X, K) => {
   }
   const every = (n) => (n <= 100 ? 1 : n <= 1000 ? 10 : n <= 10000 ? 100 : 1000);
   function apply(o) { if (N >= seq.length) return false; seq[seqN++] = o.code; N++; cnt[o.code]++; if (evOf(o.code)) m++; if (N % every(N) === 0) { lln.push([N, +(m / N).toFixed(5)]); if (lln.length > 2000) lln.shift(); } last = o; return true; }
-  function resetStats() { N = 0; m = 0; cnt = new Array(ncat()).fill(0); lln = []; last = null; seqN = 0; runs = 0; queue = []; cur = null; runInfo = null; X.clearRows(); X.plotClear(); X.result(null); idlePose(); }
+  function resetStats() { reseed(); N = 0; m = 0; cnt = new Array(ncat()).fill(0); lln = []; last = null; seqN = 0; runs = 0; queue = []; cur = null; runInfo = null; X.clearRows(); X.plotClear(); X.result(null); idlePose(); }
   function recomputeEvent() { m = 0; lln = []; if (seqN === N) { for (let i = 0; i < seqN; i++) { if (evOf(seq[i])) m++; const n = i + 1; if (n % every(n) === 0) lln.push([n, +(m / n).toFixed(5)]); } }
-    else for (let c = 0; c < cnt.length; c++) if (evOf(c)) m += cnt[c]; }
+    else { for (let c = 0; c < cnt.length; c++) if (evOf(c)) m += cnt[c]; if (N) lln.push([N, +(m / N).toFixed(5)]); } }
   // тархалт: [нэр, туршилт, онол]
   function dist() {
     const e = ex(), out = [];
@@ -1260,13 +1307,13 @@ P.prob = (X, K) => {
     for (let i = 0; i < nAnim; i++) queue.push(sample());
     animate(queue.shift()); drawBoard(); updChart();
     X.step(n === 1 ? 1 : 2);
-    if (!X.p.quick && n > 10) X.note(`Эхний ${n - 9}-ийг шууд, сүүлийн 10 шидэлтийг хөдөлгөөнтэй харуулна`);
+    if (!X.p.quick && n > 10) X.note(`Эхний ${n - 10} шидэлтийг шууд, сүүлийн 10-ыг хөдөлгөөнтэй харуулна`);
   }
   function finishRun() {
     const r = runInfo; if (!r) return; runInfo = null; runs++; const P0 = theo()[2];
     X.row([`№${runs} (+${r.n})`, String(N), String(m), fx(m / N, 4), fx(P0, 4), fx(Math.abs(m / N - P0), 4)]);
     const se = 1.96 * Math.sqrt(P0 * (1 - P0) / N);
-    X.result(`<b>Монте-Карлогийн үнэлгээ:</b> «${evName()}» — P̂ = m/N = ${m}/${N} = <b>${fx(m / N, 4)}</b>; онолын P = ${frac()}. Зөрүү ${fx(Math.abs(m / N - P0), 4)} (95%-ийн хязгаар ±${fx(se, 4)}).`
+    X.result(`<b>Монте-Карлогийн үнэлгээ:</b> «${evName()}» — P̂ = m/N = ${m}/${N} = <b>${fx(m / N, 4)}</b>; онолын P = ${frac()}. Зөрүү ${fx(Math.abs(m / N - P0), 4)}${N * P0 * (1 - P0) >= 5 ? ` (95%-ийн хязгаар ±${fx(se, 4)})` : ""}.`
       + (N >= 1000 ? " N их байх тусам давтамж магадлал руу тогтворжино — <b>их тооны хууль</b>." : " N-ийг ихэсгэж үзээрэй."));
     if (N >= 1000) X.step(3); if (N >= 1000 && ex() === "d2" && evKey() === "ge9") X.step(5); if (X.p.view === "hist" && N >= 100) X.step(4);
   }
@@ -1278,7 +1325,7 @@ P.prob = (X, K) => {
     goal: "Шоо, зоос шидэж <b>харьцангуй давтамж</b> m/N-ийг тоолох, туршилтын тоо N ихсэхэд давтамж онолын <b>магадлал</b> руу тогтворжихыг (их тооны хууль) харах; 2 шооны нийлбэр, сүлдний тооны тархалтыг онолынхтой харьцуулах; Монте-Карлогийн аргаар үзэгдлийн магадлалыг үнэлэх.",
     kit: ["Шоо (2 ширхэг, жигд)", "Зоос (8 хүртэл)", "Шоо шидэх эсгийтэй тавиур", "Тооллын хүснэгт, харандаа", "Компьютер (олон удаагийн шидэлтийг загварчлах)"],
     theory: "<b>Сонгодог магадлал:</b> P(A) = m/n — A үзэгдэлд таатай үр дүнгийн тоо m, бүх тэнцүү боломжит үр дүнгийн тоо n. 0 ≤ P(A) ≤ 1.<br>"
-      + "<b>Харьцангуй давтамж:</b> N туршилтад A нь m удаа гарвал W(A) = m/N. <b>Их тооны хууль:</b> N → ∞ үед m/N → P(A); хэлбэлзлийн хэмжээ ойролцоогоор ±1.96·√(P(1 − P)/N) (95%).<br>"
+      + "<b>Харьцангуй давтамж:</b> N туршилтад A нь m удаа гарвал W(A) = m/N. <b>Их тооны хууль:</b> N → ∞ үед m/N → P(A); N хангалттай их үед (N·P·(1 − P) ≥ 5) хэлбэлзлийн хэмжээ ойролцоогоор ±1.96·√(P(1 − P)/N) (95%).<br>"
       + "Хоёр шоо: 6·6 = 36 тэнцүү боломжит хос. Нийлбэр s-ийн магадлал P(s) = (6 − |s − 7|)/36: P(7) = 6/36 хамгийн их; P(нийлбэр ≥ 9) = (4 + 3 + 2 + 1)/36 = 10/36.<br>"
       + "n зоос: сүлдний тоо k-ийн магадлал P(k) = C(n, k)/2ⁿ (биномын тархалт), C(n, k) = n!/(k!(n − k)!). Дор хаяж нэг сүлд: 1 − 1/2ⁿ.<br>"
       + "<b>Монте-Карлогийн арга:</b> санамсаргүй туршилтыг олон дахин загварчилж, давтамжаар магадлалыг ойролцоолон үнэлнэ. Санамсаргүй тоог «үр» (seed)-ээр тогтоовол үр дүн давтагдана.",
@@ -1301,10 +1348,10 @@ P.prob = (X, K) => {
     chart: { x: "Шидэлтийн тоо N", y: "Давтамж m/N", type: "line", yr: [0, undefined], series: [{ n: "m/N", c: "#2563eb" }] },
     cols: ["Цуврал", "Нийт N", "m", "m/N", "P (онол)", "|m/N − P|"],
     view: { pos: [0.2, 8.6, 13.2], target: [0.6, 1.5, -1.6] },
-    reset() { reseed(); setExp(); resetStats(); updChart(); drawBoard(); },
+    reset() { setExp(); resetStats(); updChart(); drawBoard(); },
     onParam(k) {
       if (k === "exp" || k === "nc") { setExp(); resetStats(); }
-      else if (k === "seed") { reseed(); resetStats(); X.note(+X.p.seed ? `Үр = ${X.p.seed}: үр дүн давтагдана` : "Үр тогтоогоогүй — шидэлт бүр шинэ"); }
+      else if (k === "seed") { resetStats(); X.note(+X.p.seed ? `Үр = ${X.p.seed}: үр дүн давтагдана` : "Үр тогтоогоогүй — шидэлт бүр шинэ"); }
       else if (k === EK[ex()]) { recomputeEvent(); X.step(0); }
       else if (k === "view") { if (X.p.view === "hist" && N >= 100) X.step(4); }
       updChart(); drawBoard();
@@ -1317,10 +1364,13 @@ P.prob = (X, K) => {
       if (done) landed();
     },
     read() { const P0 = theo()[2], o = [["Туршилт", EXN[ex()]], ["Нийт N", String(N)], ["m (A гарсан)", String(m)], ["m/N", N ? fx(m / N, 4) : "—"], ["P(A) онол", frac()]];
-      if (N) o.push(["95%-ийн хязгаар", "±" + fx(1.96 * Math.sqrt(P0 * (1 - P0) / N), 4)]); return o; },
+      if (N * P0 * (1 - P0) >= 5) o.push(["95%-ийн хязгаар", "±" + fx(1.96 * Math.sqrt(P0 * (1 - P0) / N), 4)]); return o; },
     busy: () => !!cur,
     snap: () => ({ N, m, cnt, lln: lln.slice(-300), last, runs }),
     load(s) { if (!s) return; queue = []; cur = null; runInfo = null; idlePose(); N = s.N || 0; m = s.m || 0; cnt = s.cnt && s.cnt.length === ncat() ? s.cnt.slice() : new Array(ncat()).fill(0); lln = s.lln || []; last = s.last || null; runs = s.runs || 0; seqN = 0;
+      if (last && Array.isArray(last.vals)) last.vals.forEach((v, i) => { // сүүлийн шидэлтийн үр дүнг 3D дээр сэргээнэ
+        if (ex() === "coin") { if (!v && coins[i]) coins[i].m.quaternion.setFromAxisAngle(vA.set(1, 0, 0), Math.PI); }
+        else if (dice[i] && FN[v]) dice[i].m.quaternion.setFromUnitVectors(vA.set(...FN[v]), UP); });
       updChart(); drawBoard(); },
   };
 };
