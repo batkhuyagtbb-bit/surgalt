@@ -531,7 +531,7 @@ const SF = {
 // Бэлэн болоогүй хөдөлгүүр («sim») эсвэл туршилт («sim.mode»): каталогт бичигдсэн ч жагсаалтад гарахгүй.
 // Лабораторийн id нь каталогийн мөрийн дугаараар тогтдог тул нуусан мөр бусдын id-г хөдөлгөхгүй.
 const PENDING = new Set([
-  "sphys", "schem", "sbio", "earth", "astro", "math", "mcu",
+  "sphys", "schem", "sbio", "math",
 ]);
 if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэлт: tools/labdev/shot.js (?labdev) бүгдийг нээнэ
 const LABS = [], LAB = {};

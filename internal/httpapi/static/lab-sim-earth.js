@@ -93,6 +93,10 @@ function gplot(c, x, y, w, h, S, o = {}) {
   return { sx, sy, X0, Y0, pw, ph };
 }
 
+// Утасны нарийн (босоо) дэлгэц: загвар хажуугаараа тайрагдахгүйн тулд камерыг холдуулна; том мэдээллийн цонхыг анхнаасаа нээхгүй
+const NARROW = () => window.innerWidth < 700;
+const fitV = (pos, target) => { const k = NARROW() ? 1.15 : 1; return { pos: pos.map((v, i) => target[i] + (v - target[i]) * k), target }; };
+
 const E = {}, A = {};
 
 /* ======================= earth.inner — Дэлхийн дотоод бүтэц, P ба S долгион ======================= */
@@ -115,22 +119,23 @@ E.inner = (X) => {
   const layerOf = (d) => LYR.find((l) => d <= l[0]) || LYR[LYR.length - 1];
 
   /* ---- цацрагийн мөр: dd/ds = (∇u − (∇u·d)d)/u, u = 1/v; давхаргын зааг дээр Снеллийн хууль ---- */
+  const hyp = (a, b) => Math.sqrt(a * a + b * b); // Math.hypot-оос хэд дахин хурдан
   function trace(h, sinI, S) {
     const ds = 24; let px = 0, py = RE - h, dx = sinI, dy = -Math.sqrt(Math.max(0, 1 - sinI * sinI)), Tt = 0, rmin = RE, refl = false, li = layAt(py), n = 0;
     const pts = [px, py], ts = [0];
-    const acc = (x, y, ddx, ddy) => { const rr0 = Math.hypot(x, y); if (rr0 < 1e-6) return [0, 0]; const vv = vAt(li, rr0, S), gu = -gAt(li, S) / (vv * vv), u = 1 / vv, nx = x / rr0, ny = y / rr0, gn = gu * (ddx * nx + ddy * ny); return [(gu * nx - gn * ddx) / u, (gu * ny - gn * ddy) / u]; };
+    const acc = (x, y, ddx, ddy) => { const rr0 = hyp(x, y); if (rr0 < 1e-6) return [0, 0]; const vv = vAt(li, rr0, S), gu = -gAt(li, S) / (vv * vv), u = 1 / vv, nx = x / rr0, ny = y / rr0, gn = gu * (ddx * nx + ddy * ny); return [(gu * nx - gn * ddx) / u, (gu * ny - gn * ddy) / u]; };
     for (let it = 0; it < 2400; it++) {
-      const r = Math.hypot(px, py), v = vAt(li, r, S); if (v <= 0) return { stop: true, pts, ts, T: Tt, rmin };
-      const [ax, ay] = acc(px, py, dx, dy), mx = px + dx * ds / 2, my = py + dy * ds / 2; let mdx = dx + ax * ds / 2, mdy = dy + ay * ds / 2, q = Math.hypot(mdx, mdy); mdx /= q; mdy /= q;
-      const [bx, by] = acc(mx, my, mdx, mdy); let nx = px + mdx * ds, ny = py + mdy * ds, ndx = dx + bx * ds, ndy = dy + by * ds; q = Math.hypot(ndx, ndy); ndx /= q; ndy /= q;
-      const nr = Math.hypot(nx, ny), top = li === 0 ? RE : VB[li - 1], bot = VB[li];
+      const r = hyp(px, py), v = vAt(li, r, S); if (v <= 0) return { stop: true, pts, ts, T: Tt, rmin };
+      const [ax, ay] = acc(px, py, dx, dy), mx = px + dx * ds / 2, my = py + dy * ds / 2; let mdx = dx + ax * ds / 2, mdy = dy + ay * ds / 2, q = hyp(mdx, mdy); mdx /= q; mdy /= q;
+      const [bx, by] = acc(mx, my, mdx, mdy); let nx = px + mdx * ds, ny = py + mdy * ds, ndx = dx + bx * ds, ndy = dy + by * ds; q = hyp(ndx, ndy); ndx /= q; ndy /= q;
+      const nr = hyp(nx, ny), top = li === 0 ? RE : VB[li - 1], bot = VB[li];
       if (nr >= top || nr < bot) {
         const up = nr >= top, R = up ? top : bot, ex = nx - px, ey = ny - py, a2 = ex * ex + ey * ey, b2 = 2 * (px * ex + py * ey), c2 = px * px + py * py - R * R, disc = Math.max(0, b2 * b2 - 4 * a2 * c2);
         const tt = clamp(up ? (-b2 + Math.sqrt(disc)) / (2 * a2) : (-b2 - Math.sqrt(disc)) / (2 * a2), 0, 1);
-        px += ex * tt; py += ey * tt; Tt += Math.sqrt(a2) * tt / v; dx = mdx; dy = mdy; pts.push(px, py); ts.push(Tt); rmin = Math.min(rmin, Math.hypot(px, py));
+        px += ex * tt; py += ey * tt; Tt += Math.sqrt(a2) * tt / v; dx = mdx; dy = mdy; pts.push(px, py); ts.push(Tt); rmin = Math.min(rmin, hyp(px, py));
         if (up && li === 0) return { pts, ts, T: Tt, D: Math.abs(Math.atan2(px, py)) * R2D, rmin, refl };
         const nl = up ? li - 1 : li + 1; if (nl >= VL.length) return null;
-        const v1 = vAt(li, R, S), v2 = vAt(nl, R, S), ux = px / R, uy = py / R, dn = dx * ux + dy * uy, tx = dx - dn * ux, ty = dy - dn * uy, si = Math.hypot(tx, ty);
+        const v1 = vAt(li, R, S), v2 = vAt(nl, R, S), ux = px / R, uy = py / R, dn = dx * ux + dy * uy, tx = dx - dn * ux, ty = dy - dn * uy, si = hyp(tx, ty);
         if (v2 <= 0) return { stop: true, pts, ts, T: Tt, rmin };
         const st = si * v2 / v1;
         if (st >= 1) { dx -= 2 * dn * ux; dy -= 2 * dn * uy; refl = true; px += dx * 0.02; py += dy * 0.02; continue; }
@@ -212,12 +217,12 @@ E.inner = (X) => {
   // сейсмограф
   const seis = X.device({ w: 4.6, h: 3.0, d: 1.0, color: "#e2e8f0", screen: { w: 4.25, h: 2.15, y: 1.78, px: 720, bg: "#07111f" }, label: "СЕЙСМОГРАФ", labelY: 0.34, knobs: [[-1.9, 0.34], [1.9, 0.34]] });
   X.add(seis.g, 5.35, 0, -0.7, -0.32); X.tag(seis.g, "Сейсмограф — сонгосон станцын бичлэг (босоо бүрэлдэхүүн)");
-  const ovZ = X.overlay({ title: "Литосфер (томруулсан, 0–300 км)", w: 250, h: 156, hidden: true });
+  const ovZ = X.overlay({ title: "Литосфер (томруулсан, 0–200 км)", w: 250, h: 190, hidden: true });
 
   /* ---- шошго ---- */
   const anc = (x, y, z = 0.05) => { const o = new T.Object3D(); o.position.set(x, y, z); G.add(o); return o; };
   X.label("Царцдас", anc(-RG * 0.69, RG * 0.75)); X.label("Манти", anc(-RG * 0.52, -RG * 0.6)); X.label("Гадаад цөм (шингэн)", anc(RG * 0.05, -RG * 0.4));
-  X.label("Дотоод цөм (хатуу)", anc(0, -0.02));
+  X.label("Дотоод цөм (хатуу)", anc(0, -0.2));
   const lFoc = X.label("Голомт", focus), lProbe = X.label("", anc(0, 0.12, 0.05), { cls: "hot" });
   const lP = X.label("", anc(RG * 1.02, RG * 1.04)), lS = X.label("", anc(-RG * 1.02, RG * 1.04));
   STD.forEach((D, i) => { if (D % 30) return; const a = D * D2R; X.label(D + "°", anc((RG + 0.42) * Math.sin(a), (RG + 0.42) * Math.cos(a) - 0.12)); });
@@ -256,7 +261,7 @@ E.inner = (X) => {
     const mkArc = (d1, d2, rad, m) => { const geo = new T.TorusGeometry(rad, 0.055, 6, 48, (d2 - d1) * D2R), r = new T.Mesh(geo, m), l = new T.Mesh(geo, m); r.rotation.z = l.rotation.z = (90 - d2) * D2R; r.position.z = l.position.z = 0.02; shR.add(r); shL.add(l); arcs.push({ r, l }); };
     mkArc(shadow.p1, shadow.p2, RG + 0.06, shPM); mkArc(shadow.s1, 180, RG + 0.2, shSM);
     const mid = (d, rr0) => [rr0 * Math.sin(d * D2R), rr0 * Math.cos(d * D2R)];
-    const [ax, ay] = mid((shadow.p1 + shadow.p2) / 2, RG + 0.5); lShP.obj.position.set(ax, ay, 0.05); const [bx, by] = mid(158, RG + 0.62); lShS.obj.position.set(bx, by, 0.05);
+    const [ax, ay] = mid((shadow.p1 + shadow.p2) / 2, RG + 0.45); lShP.obj.position.set(-ax, ay, 0.05); const [bx, by] = mid(162, RG + 0.75); lShS.obj.position.set(-bx, by - 0.25, 0.05);
     focus.position.set(0, (RE - h) * K, 0.04);
     trace0 = null; seisDirty = true; showAll();
   }
@@ -301,31 +306,31 @@ E.inner = (X) => {
       txt(c, "мин", x1, H - 16, { f: F(15, 600), c: "#8a9ab5", a: "right" });
       const N = a.length, upto = Math.min(N, Math.floor(t / TEND * N));
       c.strokeStyle = "#a7f3d0"; c.lineWidth = 1.6; c.beginPath(); for (let i = 0; i < upto; i++) { const x = sx(i * TEND / N), y = yc - clamp(a[i], -1.6, 1.6) * amp; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
-      const mark = (tt, lab, col, row) => { if (tt == null || t < tt) return; const x = sx(tt); c.strokeStyle = col; c.setLineDash([6, 5]); c.lineWidth = 2; c.beginPath(); c.moveTo(x, 48); c.lineTo(x, H - 34); c.stroke(); c.setLineDash([]); txt(c, lab, x + 4, 56 + row * 24, { f: F(19, 800), c: col, halo: "#07111f" }); };
+      const mark = (tt, lab, col, row) => { if (tt == null || t < tt) return; const x = sx(tt); c.strokeStyle = col; c.setLineDash([6, 5]); c.lineWidth = 2; c.beginPath(); c.moveTo(x, 48); c.lineTo(x, H - 34); c.stroke(); c.setLineDash([]); const rt = x > W * 0.78; txt(c, lab, x + (rt ? -5 : 4), 56 + row * 24, { f: F(19, 800), c: col, halo: "#07111f", a: rt ? "right" : "left" }); };
       mark(s.tP, `P ${mmss(s.tP)}${s.wP < 0.3 ? " (сул)" : ""}`, "#60a5fa", 0); mark(s.tS, `S ${mmss(s.tS)}`, "#c4b5fd", 1); mark(s.tL, "L (гадаргын)", "#86efac", 2);
       if (t >= TEND - 1 || (done && !run)) { if (s.tS == null) txt(c, "S долгион ирээгүй!", x1, H * 0.86, { f: F(21, 800), c: "#c4b5fd", a: "right" }); if (s.tP == null) txt(c, "P долгион ирээгүй!", x1, H * 0.86 - 26, { f: F(21, 800), c: "#fbbf24", a: "right" }); }
     });
   }
   function drawZoom() {
-    const c = ovZ.ctx, W = ovZ.W, H = ovZ.H, d = +X.p.probe, top = 14, sy = (km) => top + (H - top - 6) * km / 300;
+    const c = ovZ.ctx, W = ovZ.W, H = ovZ.H, d = +X.p.probe, top = 14, ZK = 200, sy = (km) => top + (H - top - 6) * km / ZK;
     c.clearRect(0, 0, W, H); c.fillStyle = "#f8fafc"; c.fillRect(0, 0, W, H);
     const half = W / 2;
     // эх газар (зүүн), далай (баруун)
     c.fillStyle = "#f2ab78"; c.fillRect(0, sy(100), W, H); c.fillStyle = "#e99a62"; c.fillRect(0, sy(0), W, sy(100) - sy(0));
-    c.fillStyle = "#f6bd8f"; c.fillRect(0, sy(100), W, sy(300) - sy(100));
-    for (let x = 6; x < W; x += 14) { c.strokeStyle = "rgba(150,70,20,.25)"; c.beginPath(); c.moveTo(x, sy(120)); c.quadraticCurveTo(x + 6, sy(200), x - 2, sy(290)); c.stroke(); }
+    c.fillStyle = "#f6bd8f"; c.fillRect(0, sy(100), W, sy(ZK) - sy(100));
+    for (let x = 6; x < W; x += 14) { c.strokeStyle = "rgba(150,70,20,.25)"; c.beginPath(); c.moveTo(x, sy(112)); c.quadraticCurveTo(x + 6, sy(150), x - 2, sy(196)); c.stroke(); }
     c.fillStyle = "#9b6b46"; c.beginPath(); c.moveTo(0, sy(-6)); c.lineTo(half - 18, sy(-6)); c.lineTo(half + 10, sy(4)); c.lineTo(W, sy(4)); c.lineTo(W, sy(11)); c.lineTo(half + 6, sy(11)); c.lineTo(half - 20, sy(35)); c.lineTo(36, sy(38)); c.lineTo(20, sy(60)); c.lineTo(4, sy(38)); c.lineTo(0, sy(38)); c.closePath(); c.fill();
     c.fillStyle = "#3b82f6"; c.fillRect(half + 10, sy(0), W - half - 10, sy(4) - sy(0) + 1);
     c.setLineDash([5, 4]); c.strokeStyle = "#7c2d12"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, sy(100)); c.lineTo(half, sy(100)); c.lineTo(W, sy(75)); c.stroke(); c.setLineDash([]);
-    txt(c, "Эх газрын царцдас (гранит) 35 км", 4, sy(18), { f: F(10.5, 700), c: "#fff" }); txt(c, "уулын үндэс", 24, sy(52), { f: F(9.5, 700), c: "#fff7ed" });
-    txt(c, "Далай · базальт 7 км", W - 4, sy(8.5), { f: F(10, 700), c: "#1e3a8a", a: "right" });
-    txt(c, "Литосфер (хатуу)", W - 4, sy(55), { f: F(11, 700), c: "#7c2d12", a: "right" }); txt(c, "Астеносфер (хагас хайлмал)", W - 4, sy(180), { f: F(11, 700), c: "#7c2d12", a: "right" });
-    [0, 100, 200, 300].forEach((km) => txt(c, km + "", 2, sy(km) + (km ? -6 : 6), { f: F(9, 700), c: "#475569" }));
-    if (d <= 300) { c.strokeStyle = "#0891b2"; c.lineWidth = 2; c.beginPath(); c.moveTo(0, sy(d)); c.lineTo(W, sy(d)); c.stroke(); txt(c, `датчик ${Math.round(d)} км`, half - 10, sy(d) - 7, { f: F(10.5, 800), c: "#0e7490", a: "center", halo: "#fff", hw: 3 }); }
+    txt(c, "Эх газрын царцдас 35 км", 14, sy(16), { f: F(10, 700), c: "#fff" }); txt(c, "уулын үндэс", 40, sy(50), { f: F(9.5, 700), c: "#7c2d12" });
+    txt(c, "Далайн царцдас (базальт) 7 км", W - 4, sy(40), { f: F(9.5, 700), c: "#1e3a8a", a: "right" });
+    txt(c, "Литосфер (хатуу)", W - 4, sy(62), { f: F(11, 700), c: "#7c2d12", a: "right" }); txt(c, "Астеносфер (хагас хайлмал)", W - 4, sy(150), { f: F(11, 700), c: "#7c2d12", a: "right" });
+    [50, 100, 150].forEach((km) => txt(c, km + " км", 2, sy(km) - 6, { f: F(9, 700), c: "#475569" }));
+    if (d <= ZK) { c.strokeStyle = "#0891b2"; c.lineWidth = 2; c.beginPath(); c.moveTo(0, sy(d)); c.lineTo(W, sy(d)); c.stroke(); txt(c, `датчик ${Math.round(d)} км`, half + 34, sy(d) + (d < 30 ? 9 : -7), { f: F(10.5, 800), c: "#0e7490", a: "center", halo: "#fff", hw: 3 }); }
   }
   function onProbe() {
     const d = clamp(+X.p.probe, 0, RE); probe.position.set(-(RE - d) * K, 0, 0);
-    lProbe.obj.position.set(-(RE - d) * K, 0.16, 0.05); lProbe.set(`${sp3(d)} км · ${Math.round(interp(TT, d))} °C`);
+    lProbe.obj.position.set(-(RE - d) * K, 0.42, 0.05); lProbe.set(`${sp3(d)} км · ${Math.round(interp(TT, d))} °C`);
     ovZ.show(d <= 400); if (d <= 400) drawZoom();
   }
   function onSt() {
@@ -367,7 +372,7 @@ E.inner = (X) => {
     if (!withS.length || !noS.length) { X.result("Ойрын (Δ < 100°) ба алсын (Δ > 105°) станцуудыг хоёуланг нь бүртгэж харьцуулаарай."); return; }
     X.step(3); X.step(4);
     X.result(`S долгион <b>${Math.max(...withS)}°</b> хүртэлх станцад ирсэн, харин <b>${Math.min(...noS.filter((d) => d > Math.max(...withS)).concat([180]))}°</b>-аас цааш ирээгүй (загварт S-ийн сүүдэр ≈ ${Math.round(shadow.s1)}°-аас эхэлнэ). S (хөндлөн) долгион зөвхөн хатуу биетээр дамждаг тул <b>гадаад цөм шингэн</b> гэж дүгнэнэ.`
-      + (noP.length ? ` P долгион ${noP.join("°, ")}°-д бүртгэгдээгүй${weakP.length ? `, ${weakP.join("°, ")}°-д маш сул` : ""} — цөмийн хил дээр хурд 13.7 → 8.1 км/с болж огцом хугардаг тул <b>P-ийн сүүдрийн бүс</b> (≈${Math.round(shadow.p1)}°–${Math.round(shadow.p2)}°) үүснэ. Сүүдэрт ирэх сул P нь хатуу дотоод цөмөөс хугарсан долгион (И. Леманн, 1936).` : " Δ = 105–135° станцуудыг бүртгэж P-ийн сүүдрийн бүсийг шалгаарай."));
+      + (noP.length ? ` P долгион ${noP.join("°, ")}°-д бүртгэгдээгүй${weakP.length ? `, ${weakP.join("°, ")}°-д маш сул` : ""} — цөмийн хил дээр хурд 13.7 → 8.1 км/с болж огцом хугардаг тул <b>P-ийн сүүдрийн бүс</b> (загварт ≈${Math.round(shadow.p1)}°–${Math.round(shadow.p2)}°; сурах бичигт 104°–140°) үүснэ. Сүүдрийн бүсэд ирэх сул P нь дотоод цөмөөр дамжиж хугарсан долгион — үүгээр И. Леманн 1936 онд дотоод цөмийг нээсэн.` : " Δ = 105–135° станцуудыг бүртгэж P-ийн сүүдрийн бүсийг шалгаарай."));
   }
   function quake() {
     if (run) { t = TEND; run = false; done = true; X.act("quake", { n: "Газар хөдлүүлэх", icon: "play", on: false }); seisDirty = true; upd(); return; }
@@ -378,12 +383,14 @@ E.inner = (X) => {
     title: "Дэлхийн дотоод бүтэц — газар хөдлөлтийн P ба S долгионоор судлах",
     goal: "Газар хөдлөлтийн P ба S долгион Дэлхийн гүнээр хэрхэн тархаж, хугарч, «сүүдрийн бүс» үүсгэдгийг загвараар ажиглах; станцуудын бичлэгээс гадаад цөм шингэн, дотоод цөм хатуу болохыг дүгнэх; гүний датчикаар давхарга бүрийн температур, даралт, нягтыг судлах.",
     kit: ["Дэлхийн зүсэлттэй загвар (давхаргууд бодит масштабаар, 1 дм ≈ 2 100 км)", "Дэлхий даяарх 12 сейсмийн станц (Δ = 15°…180°)", "Сейсмограф (босоо бүрэлдэхүүн, 0–30 мин)", "Гүний датчик (T, P, ρ, Vp, Vs)", "Литосферийн томруулсан зүсэлт"],
-    theory: "<p><b>P (тэнхлэгийн, шахалт–сунгалтын)</b> долгион хатуу, шингэн, хийгээр дамжина — хамгийн хурдан (царцдаст ≈6, мантид 8–13.7 км/с). <b>S (хөндлөн)</b> долгион <b>зөвхөн хатуу</b> биетээр дамжина (≈3.5–7.3 км/с) — шингэнд хөндлөн хэлбэлзэл үүсэхгүй.</p>"
+    theory: "<p><b>P (дагуу, шахалт–сунгалтын)</b> долгион хатуу, шингэн, хийгээр дамжина — хамгийн хурдан (царцдаст ≈6, мантид 8–13.7 км/с). <b>S (хөндлөн)</b> долгион <b>зөвхөн хатуу</b> биетээр дамжина (≈3.2–7.3 км/с) — шингэн хэлбэрээ хадгалдаггүй тул түүгээр хөндлөн долгион дамжихгүй.</p>"
       + "<p>Хурд өөрчлөгдөх хилд долгион хугарна: <b>sin α₁ / v₁ = sin α₂ / v₂</b> (Снеллийн хууль). Бөмбөрцөг давхаргат Дэлхийд цацраг бүрийн <b>p = r·sin α / v</b> тогтмол хадгалагдана; гүн рүү хурд нэмэгдэх тул цацраг гадаргуу руу муруйж буцна.</p>"
-      + "<p><b>Сүүдрийн бүс:</b> S долгион шингэн гадаад цөмд нэвтэрдэггүй тул голомтоос ≈104°-аас цааш ирдэггүй. P долгион цөмийн хил дээр 13.7 → 8.1 км/с болж огцом хугарах тул ≈104°–140°-д бараг ирдэггүй (загварт хил ≈100°; бодит ажиглалтад хилээр «мурийж» өнгөрдөг сул долгион нэмэгдэнэ). 1936 онд Инге Леманн сүүдэрт ирэх сул P долгионоор <b>хатуу дотоод цөм</b>ийг нээсэн.</p>"
+      + "<p><b>Сүүдрийн бүс:</b> S долгион шингэн гадаад цөмөөр дамждаггүй тул голомтоос ≈104°-аас цааш шууд S долгион ирдэггүй. P долгион цөмийн хил дээр 13.7 → 8.1 км/с болж огцом хугарч төв рүү тахийдаг тул ≈104°–140°-д шууд P долгион ирдэггүй — <b>P-ийн сүүдрийн бүс</b>.</p>"
+      + "<p><b>Загварын хязгаар:</b> энэ загвар хялбарчилсан хурдны хуваарилалтаар цацрагийн мөрийг тооцдог тул сүүдрийн хил P-д ≈95°–144°, S-д ≈100° гарна — сурах бичгийн 104°–140°-аас бага зэрэг зөрнө. Бодит Дэлхийд цөмийн хилийг тойрч «дифракцлагдсан» сул долгион 100°-аас цааш ч бүртгэгддэг тул ажиглалтын хил 104° орчим байдаг. Загварт зөвхөн шууд P, S ба цөмөөр нэвтэрсэн P долгионыг тооцсон; ойсон (PP, SS) болон цөмд P болж хувирсан (SKS) долгионыг оруулаагүй.</p>"
+      + "<p>1936 онд Инге Леманн сүүдрийн бүсэд ирдэг сул P долгионоор <b>дотоод цөм</b>ийг нээсэн; түүнийг хатуу болохыг хожим баталсан.</p>"
       + "<p><b>Давхаргууд:</b> царцдас 0–35 км (далайн доор 5–10 км; Мохоровичичийн хил) · литосфер 0–100 км · астеносфер 100–350 км · манти 35–2 891 км (Гутенбергийн хил) · гадаад цөм 2 891–5 150 км · дотоод цөм 5 150–6 371 км. Төвд T ≈ 5 400 °C, P ≈ 364 ГПа, ρ ≈ 13 г/см³. Дэлхийн дундаж нягт 5.5 г/см³ — гадаргын чулуулгаас (2.7) хоёр дахин их тул гүнд хүнд төмөр байх ёстой.</p>"
-      + "<p>Монголд 1905 онд Цэцэрлэг (M 8.0), Болнай (M 8.3), 1957 онд Говь-Алтайн (M 8.1) хүчтэй газар хөдлөлт болсон.</p>",
-    safety: "Газар хөдлөлтийн үед: «<b>Сөхөр — Нуугд — Барь</b>» (ширээн доор орж, хөлөөс нь барина). Цонх, шилэн эд зүйл, өндөр тавиураас холд. Шат, цахилгаан шат бүү ашигла. Чичирхийлэл зогссоны дараа багшийн зааврын дагуу задгай талбай руу гарна. Загварт нэгж, хэмжээ нь сургалтын зориулалттай ойролцоо утга.",
+      + "<p>Монголд 1905 онд Цэцэрлэгийн (M 8.0), Булнайн (M 8.3), 1957 онд Говь-Алтайн (M 8.1) хүчтэй газар хөдлөлт болсон.</p>",
+    safety: "Газар хөдлөлтийн үед: <b>бөхийж суугаад, бат бөх ширээн доор орж толгой, хүзүүгээ халхлан, чичирхийлэл зогстол ширээний хөлөөс барина</b>. Цонх, шилэн эд зүйл, өндөр тавиураас холд. Шат, цахилгаан шат бүү ашигла. Чичирхийлэл зогссоны дараа багшийн зааврын дагуу задгай талбай руу гарна. Загварт нэгж, хэмжээ нь сургалтын зориулалттай ойролцоо утга.",
     steps: ["Гүний датчикийг төв рүү шилжүүлж давхарга бүрийн температур, даралт, нягтыг уншина", "«Газар хөдлүүлэх» товчоор P ба S долгионы тархалтыг ажиглана", "Станцыг сонгож (эсвэл товшиж) сейсмограммаас P, S ирсэн хугацааг бүртгэнэ", "Δ ба ирэх хугацааны графикийг (хугацааны муруй) байгуулна", "S долгион ирээгүй станцуудаас гадаад цөм шингэн болохыг дүгнэнэ", "Голомтын гүнийг өөрчилж, сүүдрийн бүс хадгалагдаж байгааг шалгана"],
     params: [
       { k: "depth", n: "Голомтын гүн", u: "км", min: 0, max: 700, step: 10, v: 30 },
@@ -397,10 +404,12 @@ E.inner = (X) => {
     actions: [{ k: "quake", n: "Газар хөдлүүлэх", icon: "play", pri: true }, { k: "rec", n: "Станцыг бүртгэх", icon: "rec" }, { k: "all", n: "Бүх станцыг бүртгэх", icon: "zap" }],
     chart: GR.tt,
     cols: ["Станц Δ", "P ирсэн, мин:с", "S ирсэн, мин:с", "S − P, мин", "Тайлбар"],
-    view: { pos: [1.3, 5.3, 14.6], target: [1.3, 2.9, -0.4] },
+    view: fitV([1.3, 5.3, 14.6], [1.3, 2.9, -0.4]),
     reset() { t = 0; run = false; done = false; recs = new Map(); X.clearRows(); X.result(null); build(); onSt(); onProbe(); chart(); X.act("quake", { n: "Газар хөдлүүлэх", icon: "play", on: false }); seisDirty = true; },
     onParam(k) {
-      if (k === "depth") { dirtyFan = 0.35; X.step(5); }
+      if (k === "depth") { dirtyFan = 0.35; X.step(5);
+        // өмнөх гүнд бүртгэсэн ирэх хугацаа шинэ гүнд тохирохгүй — хүснэгтийг холихгүйн тулд бүртгэлийг шинээр эхлүүлнэ
+        if (recs.size) { recs = new Map(); X.clearRows(); X.result(null); if (X.p.graph === "tt") chart(); X.note("Голомтын гүн өөрчлөгдлөө — станцуудыг шинэ гүнд дахин бүртгэнэ үү"); } }
       else if (k === "st") { onSt(); X.step(2); }
       else if (k === "wave" || k === "shadow") showAll();
       else if (k === "probe") { onProbe(); X.step(0); }
@@ -435,7 +444,7 @@ E.inner = (X) => {
     },
     busy: () => run,
     snap: () => ({ t: Math.round(t), r: run, d: done, rc: [...recs].map(([D, r]) => [D, r.tP == null ? null : +r.tP.toFixed(1), r.tS == null ? null : +r.tS.toFixed(1), +r.wP.toFixed(2)]) }),
-    load(s) { if (!s) return; t = s.t || 0; run = !!s.r; done = !!s.d; recs = new Map((s.rc || []).map(([D, a, b, w]) => [D, { tP: a, tS: b, wP: w }]));
+    load(s) { if (!s) return; if (dirtyFan > 0) { dirtyFan = 0; build(); } t = s.t || 0; run = !!s.r; done = !!s.d; recs = new Map((s.rc || []).map(([D, a, b, w]) => [D, { tP: a, tS: b, wP: w }]));
       X.act("quake", run ? { n: "Дуусгах (шууд)", icon: "stop", on: true } : { n: "Газар хөдлүүлэх", icon: "play", on: false }); upd(); onSt(); onProbe(); chart(); seisDirty = true; },
     dispose() { for (const W of ["P", "S"]) for (const o of rays[W]) o.geo.dispose(); for (const a of arcs) a.r.geometry.dispose(); stGeo.dispose(); dotGeo.dispose(); },
   };
@@ -545,16 +554,18 @@ E.wcycle = (X) => {
   const es = (t) => 6.112 * Math.exp(17.62 * t / (243.12 + t));
   function budget() {
     const t = +X.p.T, rh = +X.p.rh / 100, veg = +X.p.veg / 100, m = relief(), oro = 1 + 0.6 * m;
-    const Dv = (tt, r) => es(tt) * (1 - 0.92 * r) + 1.2, Eo = 1150 * Dv(t, rh) / Dv(15, 0.7);
+    const Dv = (tt, r) => es(tt) * (1 - 0.92 * r) + 1.2, Eo = 1150 * Math.pow(Dv(t, rh) / Dv(15, 0.7), 0.6); // ≈450…3 500 мм/жил (бодит далай, нуурын хязгаарт)
     const P = 760 * Math.pow(es(t) / es(15), 0.6) * (0.25 + rh) / 0.95 * oro / 1.39;
     const PET = Math.max(40, 300 + 40 * t), phi = PET / Math.max(1, P), w = 1.4 + 1.8 * veg;
     const ET = P * clamp(1 + phi - Math.pow(1 + Math.pow(phi, w), 1 / w), 0, 1), Tr = ET * (0.1 + 0.65 * veg), Es = ET - Tr, Q = P - ET;
-    const c = clamp((0.12 + 0.38 * m) * (1 - 0.55 * veg) + (t < 0 ? 0.25 : 0), 0.05, 0.9), Rs = Q * c, I = Q - Rs;
+    const c = clamp((0.12 + 0.38 * m) * (1 - 0.55 * veg) + 0.45 * sstep(1, -8, t), 0.05, 0.9), Rs = Q * c, I = Q - Rs; // хөлдүү хөрсөнд ус бараг нэвчихгүй
     const tc = t - 6.5 * (0.25 + 0.9 * m), snow = sstep(2, -4, tc);
     return { t, rh, veg, m, Eo, P, PET, ET, Tr, Es, Q, Rs, I, snow, tc };
   }
   let B = budget(), dirtyGeo = true, dirtyCol = true, lampT = 0, Tj = 20, cond = 0, simT = 0;
   const pc = (v) => (B.P > 0 ? (100 * v / B.P) : 0);
+  // бүхэл хувь [ET, урсац, нэвчилт] — нийлбэр нь яг 100 байхаар (тус тусад нь дугуйлбал 99 эсвэл 101 гарч болно)
+  const pcs = () => { const e = Math.round(pc(B.ET)), r = Math.min(100 - e, Math.round(pc(B.Rs))); return [e, r, Math.max(0, 100 - e - r)]; };
   function rebuildGeo() {
     const m = relief();
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) HG[j * (NX + 1) + i] = hFn(X0 + W * i / NX, Z0 + D * j / NZ, m);
@@ -611,7 +622,7 @@ E.wcycle = (X) => {
   }
   function upd() { B = budget(); chart(); }
   const spawnVap = (p, fromLake) => { if (fromLake) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()); p.x = -1.6 + Math.cos(a) * r * 0.7; p.z = 0.4 + Math.sin(a) * r * 0.5; p.y = YL + 0.02; } else { p.x = lerp(X0 + 0.25, -4.2, Math.random()); p.z = lerp(Z0 + 0.25, Z1 - 0.25, Math.random()); p.y = YS + 0.02; } p.v = 0.7 + Math.random() * 0.5; p.ph = Math.random() * 6; };
-  const look = (k) => { if (k === "terr") X.view([TX - 1.0, 3.6, TZ + 6.2], [TX, 1.4, TZ]); else X.view([-0.6, 9.6, 16.6], [-0.4, 1.8, -0.2]); };
+  const look = (k) => { if (k === "terr") X.view([TX - 1.0, 3.6, TZ + 6.2], [TX, 1.4, TZ]); else { const v = fitV([-0.6, 9.6, 16.6], [-0.4, 1.8, -0.2]); X.view(v.pos, v.target); } };
 
   return {
     title: "Усны эргэлт — ууршилт, үүлшил, хур тунадас, урсац, нэвчилт",
@@ -620,7 +631,7 @@ E.wcycle = (X) => {
     theory: "<p><b>Усны эргэлт</b> — нарны энергиэр хөдөлдөг усны тасралтгүй шилжилт: <b>ууршилт</b> (далай, нуур, хөрснөөс) → ургамлын <b>транспираци</b> → уур дээшилж хөрөхөд <b>конденсаци</b> (үүл) → <b>хур тунадас</b> (бороо; 0 °C-ээс хүйтэн бол цас) → <b>гадаргын урсац</b> (гол) ба <b>нэвчилт</b> → <b>гүний ус</b> → далай, нуур.</p>"
       + "<p>Агаар 1 км өгсөхөд ≈6.5 °C хөрнө — тиймээс уулын оройд цас тогтоно. Ханасан уурын даралт E(t) = 6.11·e<sup>17.6·t/(243 + t)</sup> гПа — дулаан агаар их чийг агуулж, ууршилт хурдасна.</p>"
       + "<p><b>Усны тэнцэл</b> (хуурай газар, жилд): <b>P = ET + R + I</b> — хур тунадас = ууршилт ба транспираци + гадаргын урсац + нэвчилт. Ууршилтын хувийг Будыко–Фугийн тэгшитгэлээр: ET/P = 1 + φ − (1 + φ<sup>w</sup>)<sup>1/w</sup>, φ = PET/P (боломжит ууршилт / хур тунадас), w нь ургамал ихсэх тусам өснө.</p>"
-      + "<p>Дэлхийн дунджаар хуурай газарт унасан хур тунадасны ≈60–65% нь буцаж ууршдаг, ≈35–40% нь гол, гүний усаар далайд очдог. Монгол орны ихэнх нутагт жилийн хур тунадас 200–400 мм, ууршилт түүнээс их тул ус ховор.</p>",
+      + "<p>Дэлхийн дунджаар хуурай газарт унасан хур тунадасны ≈60–65% нь буцаж ууршдаг, ≈35–40% нь гол, гүний усаар далайд очдог. Монгол орны ихэнх нутагт жилийн хур тунадас 200–400 мм, харин боломжит ууршилт (PET) үүнээс хэд дахин их тул гадаргын ус ховор, хуурай уур амьсгалтай.</p>",
     safety: "Чийдэнгийн бүрхүүл халуун байдаг — гараар бүү барь. Шилэн савыг болгоомжтой зөөнө. Цахилгаан утас усанд бүү хүргэ.",
     steps: ["Агаарын температур (нарны илч)-ыг өсгөж, далайн ууршилт хэрхэн өөрчлөгдөхийг ажиглана", "Агаарын чийгшлийг өөрчилж, үүл ба хур тунадасыг ажиглана", "Температурыг 0 °C-ээс доош болгож цас орох, уулын оройд цас тогтохыг ажиглана", "Ургамлан бүрхэвчийг 0% ба 100% болгож транспираци, урсац, нэвчилтийг харьцуулна", "Гадаргын хэлбэрийг (тал, толгод, уул) сольж урсацыг харьцуулна", "Террариумын чийдэнг асааж, шилэн дээр конденсаци үүсэхийг ажиглана", "Усны тэнцлийг хүснэгтэд бүртгэж, дүгнэлт гаргана"],
     params: [
@@ -634,7 +645,7 @@ E.wcycle = (X) => {
     actions: [{ k: "rec", n: "Усны тэнцлийг бүртгэх", icon: "rec", pri: true }, { k: "terr", n: "Террариумыг ойроос харах", icon: "eye" }, { k: "land", n: "Ландшафт харах", icon: "eye" }],
     chart: { x: "Хуурай газрын усны тэнцэл (жилд)", y: "мм/жил", type: "line" },
     cols: ["T, °C", "RH, %", "Ургамал, %", "Гадаргуу", "P, мм/жил", "Ууршилт + транспир., %", "Урсац, %", "Нэвчилт, %"],
-    view: { pos: [-0.6, 9.6, 16.6], target: [-0.4, 1.8, -0.2] },
+    view: fitV([-0.6, 9.6, 16.6], [-0.4, 1.8, -0.2]),
     reset() { dirtyGeo = true; rebuildGeo(); recolor(); upd(); Tj = +X.p.T > 5 ? 20 : 18; cond = 0; lampT = 0; VP.forEach((p) => (p.y = -1)); TRP.forEach((p) => (p.y = -1)); RPt.forEach((p) => (p.y = -1)); X.result(null); this.onParam("labels"); },
     onParam(k) {
       if (k === "relief") { rebuildGeo(); recolor(); X.step(4); }
@@ -646,17 +657,17 @@ E.wcycle = (X) => {
       if (k !== "labels" && k !== "lamp") upd();
     },
     onAction(k) {
-      if (k === "rec") { B = budget(); X.row([String(B.t), String(Math.round(B.rh * 100)), String(Math.round(B.veg * 100)), RELIEF[X.p.relief][1], String(Math.round(B.P)), pc(B.ET).toFixed(0), pc(B.Rs).toFixed(0), pc(B.I).toFixed(0)]); X.step(6);
+      if (k === "rec") { B = budget(); const [pE, pR, pI] = pcs(); X.row([String(B.t), String(Math.round(B.rh * 100)), String(Math.round(B.veg * 100)), RELIEF[X.p.relief][1], String(Math.round(B.P)), String(pE), String(pR), String(pI)]); X.step(6);
         const rows = X.rows, rs = rows.map((r) => +r[6]), vg = rows.map((r) => +r[2]);
         let extra = "";
         if (rows.length >= 2) { const iMax = rs.indexOf(Math.max(...rs)), iMin = rs.indexOf(Math.min(...rs)); if (iMax !== iMin) extra = ` Бүртгэлээс: урсац хамгийн их нь <b>${rs[iMax]}%</b> (ургамал ${vg[iMax]}%, ${rows[iMax][3].toLowerCase()}), хамгийн бага нь <b>${rs[iMin]}%</b> (ургамал ${vg[iMin]}%, ${rows[iMin][3].toLowerCase()}) — ургамал багатай, налуу их газарт ус хөрсөнд шингэлгүй урсаж, үер, хөрсний элэгдэл нэмэгддэг.`; }
-        X.result(`Хур тунадас P = <b>${Math.round(B.P)} мм/жил</b>${B.snow > 0.05 ? ` (≈${Math.round(B.snow * 100)}% нь цас)` : ""}: ууршилт + транспираци <b>${pc(B.ET).toFixed(0)}%</b> (үүнээс транспираци ${pc(B.Tr).toFixed(0)}%), гадаргын урсац <b>${pc(B.Rs).toFixed(0)}%</b>, нэвчилт → гүний ус <b>${pc(B.I).toFixed(0)}%</b>. Нийлбэр = 100% (P = ET + R + I). Далайн ууршилт ${Math.round(B.Eo)} мм/жил.${extra}`); }
+        X.result(`Хур тунадас P = <b>${Math.round(B.P)} мм/жил</b>${B.snow > 0.05 ? ` (≈${Math.round(B.snow * 100)}% нь цас)` : ""}: ууршилт + транспираци <b>${pE}%</b> (үүнээс транспираци ${Math.min(pE, Math.round(pc(B.Tr)))}%), гадаргын урсац <b>${pR}%</b>, нэвчилт → гүний ус <b>${pI}%</b>. Нийлбэр = 100% (P = ET + R + I). Далайн ууршилт ${Math.round(B.Eo)} мм/жил.${extra}`); }
       else if (k === "terr") { look("terr"); X.step(5); }
       else if (k === "land") look("land");
     },
     tick(dt) {
       simT += dt;
-      const ev = clamp(B.Eo / 1500, 0.05, 1), tr = clamp(B.Tr / 450, 0, 1) * (+X.p.T > 0 ? 1 : 0.15), pr = clamp(B.P / 1100, 0.05, 1), cld = clamp((B.rh - 0.25) / 0.6, 0.15, 1);
+      const ev = clamp((B.Eo - 350) / 1500, 0.05, 1), tr = clamp(B.Tr / 450, 0, 1) * (+X.p.T > 0 ? 1 : 0.15), pr = clamp(B.P / 1100, 0.05, 1), cld = clamp((B.rh - 0.25) / 0.6, 0.15, 1);
       sunGlow.scale.setScalar(0.85 + 0.35 * clamp((B.t + 10) / 45, 0, 1) + 0.04 * Math.sin(simT * 3));
       // үүл
       CL.forEach((c, i) => { c.x += dt * 0.35; if (c.x > X1 + 0.6) c.x = X0 - 0.3; const over = c.x > -3.4, oro = over ? hAt(clamp(c.x, X0, X1), c.z) : YS;
@@ -696,7 +707,7 @@ E.wcycle = (X) => {
       drI.instanceMatrix.needsUpdate = true;
       if ((lampT += dt) > 0.4) { lampT = 0; const rhJ = clamp(78 + 20 * cond - (lamp ? 0 : 6) + Math.sin(simT) * 0.4, 60, 99.5); meter.scr.set([`${Tj.toFixed(1)} °C`, `${rhJ.toFixed(0)} %`]); }
     },
-    read() { return [["Хур тунадас P", Math.round(B.P), "мм/жил"], ["Ууршилт + транспир.", pc(B.ET).toFixed(0), "%"], ["Гадаргын урсац", pc(B.Rs).toFixed(0), "%"], ["Нэвчилт", pc(B.I).toFixed(0), "%"], ["Далайн ууршилт", Math.round(B.Eo), "мм/жил"], ["Цасны хувь", Math.round(B.snow * 100), "%"], ["Террариум", `${Tj.toFixed(1)} °C`]]; },
+    read() { const [pE, pR, pI] = pcs(); return [["Хур тунадас P", Math.round(B.P), "мм/жил"], ["Ууршилт + транспир.", pE, "%"], ["Гадаргын урсац", pR, "%"], ["Нэвчилт", pI, "%"], ["Далайн ууршилт", Math.round(B.Eo), "мм/жил"], ["Цасны хувь", Math.round(B.snow * 100), "%"], ["Террариум", `${Tj.toFixed(1)} °C`]]; },
     snap: () => ({ c: +cond.toFixed(3), j: +Tj.toFixed(2) }),
     load(s) { if (!s) return; cond = s.c ?? cond; Tj = s.j ?? Tj; rebuildGeo(); recolor(); upd(); },
     dispose() { trunkG.dispose(); crownG.dispose(); vapG.dispose(); dropG.dispose(); flakeG.dispose(); drG.dispose(); cloudG.dispose(); },
@@ -748,7 +759,7 @@ E.green = (X) => {
   // шошго
   const lJ = jars.map((j, i) => X.label("", [JX[i], 3.05, JZ + 0.9], { cls: i === 1 ? "hot" : "" }));
   const lLamp = X.label("", [5.6, 7.55, JZ]);
-  const ov = X.overlay({ title: "Загвар: дэлхийн цацрагийн тэнцэл", w: 260, h: 196 });
+  const ov = X.overlay({ title: "Загвар: дэлхийн цацрагийн тэнцэл", w: 260, h: 196, hidden: NARROW() }); // утсанд: CO₂ (ppm) гулсуурыг хөдөлгөхөд нээгдэнэ
 
   /* ---- дулааны загвар ---- */
   const g12 = gate(12), g4 = gate(4);
@@ -758,6 +769,7 @@ E.green = (X) => {
   const Kof = (i) => (i === 2 ? K_OPEN : K_LID * (i === 1 ? 1 - 0.13 * f : 1));
   const Pof = (i) => 0.85 * irr() * AREA * (i === 1 ? 1 + 0.06 * f : 1);
   const meas = (i) => Math.round((jars[i].T + gauss(R) * 0.04) * 10) / 10;
+  const dFm = () => 5.35 * Math.log(clamp(+X.p.ppm || 280, 100, 5000) / 280); // CO₂-ийн цацрагийн нөлөөлөл, Вт/м²
   function layout() {
     const d = dist() * 10, y = d; lamps.forEach((L) => { L.g.position.set(L.x, y, JZ); const h = y - 2.6; L.beam.scale.set(1, Math.max(0.2, h), 1); L.beam.position.y = -h / 2; L.beam.visible = on; });
     bar.position.y = y + 0.85; bulbM.emissiveIntensity = on ? 2.4 : 0; beamM.opacity = on ? 0.08 + 0.06 * pw() / 100 : 0;
@@ -792,7 +804,7 @@ E.green = (X) => {
     txt(c, "богино долгион", 6, gy - 10, { f: F(9.5, 700), c: "#fef9c3", halo: "#1e3a5f", hw: 3 });
     txt(c, "урт долгион (дулаан)", W - 6, gy - 10, { f: F(9.5, 700), c: "#ffe4e6", a: "right", halo: "#1e3a5f", hw: 3 });
     rr(c, 4, H - 26, W - 8, 22, 6); c.fillStyle = "rgba(15,23,42,.82)"; c.fill();
-    txt(c, `CO₂ ${ppm} ppm · ΔF ${dF >= 0 ? "+" : "−"}${Math.abs(dF).toFixed(1)} Вт/м² · T ≈ ${Tg.toFixed(1)} °C`, W / 2, H - 15, { f: F(11, 800), c: "#f8fafc", a: "center" });
+    txt(c, `CO₂ ${ppm} ppm · ΔF ${dF >= 0 ? "+" : "−"}${Math.abs(dF).toFixed(1)} Вт/м² · тэнцвэрт T ≈ ${Tg.toFixed(1)} °C`, W / 2, H - 15, { f: F(10, 800), c: "#f8fafc", a: "center" });
   }
 
   return {
@@ -801,8 +813,8 @@ E.green = (X) => {
     kit: ["Ижил хэмжээтэй 3 шилэн сав (2 нь шилэн тагтай)", "Хар хөрс (савны ёроолд)", "Улайсах чийдэн 60–150 Вт (тусгагчтай), 3 ширхэг", "Дижитал термометр 3 ширхэг (0.1 °C)", "Колбо, цуу 9%, хүнсний сод (эсвэл CO₂ баллон)", "Резин хоолой, секундомер"],
     theory: "<p>Нарны <b>богино долгионы</b> цацраг (гэрэл) агаараар бараг саадгүй нэвтэрч газрыг халаана. Халсан газар <b>урт долгионы (хэт улаан, дулааны)</b> цацраг ялгаруулна. CO₂, H₂O, CH₄ зэрэг <b>хүлэмжийн хий</b> энэ урт долгионыг шингээж, тал хэсгийг нь буцааж газар руу цацруулна — доод агаар дулаан хэвээр үлдэнэ.</p>"
       + "<p>Хүлэмжийн нөлөөгүй бол Дэлхийн дундаж температур ≈ −18 °C (255 K) байх байсан; бодитоор ≈ +15 °C — хүлэмжийн нөлөө ≈ +33 °C.</p>"
-      + "<p><b>Савны дулааны тэнцэл:</b> C·dT/dt = P<sub>шинг</sub> − K·(T − T<sub>агаар</sub>) → тэнцвэрт ΔT = P/K, хугацааны тогтмол τ = C/K. Таг нь халсан агаар дээшээ гарч алга болохыг (конвекц) зогсооно → K багасна (хүлэмжийн шил). CO₂ урт долгионыг шингээж K-г бага зэрэг бууруулна → B сав A-аас 1–2 °C илүү халдаг.</p>"
-      + "<p><b>Агаар мандал:</b> CO₂ 1750 онд 280 ppm, 1958 онд 315 ppm (Мауна-Лоа), 2024 онд ≈ 420 ppm. Нэмэлт хүч ΔF = 5.35·ln(C/280) Вт/м², тэнцвэрт дулаарал ΔT ≈ 0.8·ΔF (CO₂ хоёр дахин өсөхөд ≈ 3 °C). Дэлхий одоогоор ≈ 1.2 °C, Монгол орон 1940 оноос хойш ≈ 2 °C дулаарсан.</p>",
+      + "<p><b>Савны дулааны тэнцэл:</b> C·dT/dt = P<sub>шинг</sub> − K·(T − T<sub>агаар</sub>) → тэнцвэрт ΔT = P/K, хугацааны тогтмол τ = C/K. Таг нь халсан агаар дээшээ гарч алга болохыг (конвекц) зогсооно → K багасна (хүлэмжийн шил). CO₂ урт долгионыг шингээж K-г бага зэрэг бууруулна → B сав A-аас ≈1–2 °C илүү халдаг. <b>Анхаар:</b> жижиг саванд CO₂ агаараас 1.5 дахин хүнд, дулааныг муу дамжуулдаг нь мөн нөлөөлдөг тул савны туршилт нь хүлэмжийн нөлөөний <i>загвар</i> юм; агаар мандалд бол гол шалтгаан нь олон километр зузаан давхаргад урт долгионы цацраг шингэх явдал.</p>"
+      + "<p><b>Агаар мандал:</b> CO₂ 1750 онд 280 ppm, 1958 онд 315 ppm (Мауна-Лоа), 2024 онд ≈ 420 ppm. Цацрагийн нөлөөлөл (газрын гадаргад ирэх нэмэлт дулааны урсгал) ΔF = 5.35·ln(C/280) Вт/м²; <b>тэнцвэрт</b> дулаарал ΔT ≈ 0.8·ΔF (CO₂ хоёр дахин өсөхөд ≈ 3 °C) — далай удаан халдаг тул энэ утгад хүрэхэд олон арван жил шаардагдана. Иймээс 420 ppm-д загвар ≈ +1.7 °C гэж харуулах боловч Дэлхий одоогоор ≈ 1.3 °C дулаараад байна. Монгол орон 1940 оноос хойш ≈ 2.2 °C дулаарсан.</p>",
     safety: "Улайсах чийдэн маш халуун — бүрхүүлд нь бүү хүр, чийдэн доор цаас, даавуу бүү тавь. Цуу нүдэнд орвол их усаар угаана. CO₂ баллоны хавхлагыг багш нээнэ; битүү өрөөнд их хэмжээний CO₂ бүү гарга.",
     steps: ["B саванд CO₂ хийнэ (цуу + сод эсвэл баллоноос)", "Гурван савыг чийдэнгээс ижил зайд байрлуулж, эхний температурыг бүртгэнэ", "Чийдэнг асааж, 30 минутын турш 5 минут тутамд температурыг бүртгэнэ", "A ба B савыг харьцуулж CO₂-ийн нөлөөг үнэлнэ", "A ба C (таггүй) савыг харьцуулж тагны (шилний) үүргийг тайлбарлана", "Чийдэнг унтрааж хөрөх муруйг ажиглана", "Агаар мандлын CO₂-ийг өөрчилж дэлхийн дундаж температурын өөрчлөлтийг уншина"],
     params: [
@@ -817,13 +829,13 @@ E.green = (X) => {
     actions: [{ k: "co2", n: "B саванд CO₂ хийх", icon: "flask" }, { k: "lamp", n: "Чийдэн асаах", icon: "play", pri: true }, { k: "rec", n: "Бүртгэх", icon: "rec" }],
     chart: { x: "Хугацаа, мин", y: "Температур, °C", type: "line", xr: [0, TMAX], series: [{ n: "A агаар", c: "#2563eb" }, { n: "B CO₂", c: "#dc2626" }, { n: "C таггүй", c: "#16a34a" }] },
     cols: ["t, мин", "A агаар, °C", "B CO₂, °C", "C таггүй, °C", "B − A, °C"],
-    view: { pos: [0.6, 6.8, 15.2], target: [0.4, 2.7, 0] },
+    view: fitV([0.6, 6.8, 15.2], [0.4, 2.7, 0]),
     reset() { t = 0; on = false; started = false; f = 0; fT = 0; filling = 0; nextRow = 0; nextPlot = 0; R = rng(11); res30 = false; jars.forEach((j) => (j.T = T0())); lastRead = jars.map(() => T0());
       X.plotClear(); X.result(null); bub.set(0); co2fog.material.opacity = 0; X.act("lamp", { n: "Чийдэн асаах", icon: "play", on: false }); layout(); screens(); drawOv(); },
     onParam(k) {
       if (k === "T0" && !started) { jars.forEach((j) => (j.T = T0())); lastRead = jars.map(() => T0()); screens(); }
       if (k === "dist" || k === "power" || k === "src") { layout(); if (k !== "src") X.step(1); }
-      if (k === "ppm") { drawOv(); X.step(6); }
+      if (k === "ppm") { ov.show(true); drawOv(); X.step(6); }
     },
     onAction(k) {
       if (k === "co2") {
@@ -854,10 +866,11 @@ E.green = (X) => {
       }
       if (g12(dt) && !ov.el.hidden) drawOv();
     },
-    read() { return [["Хугацаа", t.toFixed(1), "мин"], ["A (агаар)", lastRead[0].toFixed(1), "°C"], ["B (CO₂)", lastRead[1].toFixed(1), "°C"], ["C (таггүй)", lastRead[2].toFixed(1), "°C"], ["B − A", (lastRead[1] - lastRead[0]).toFixed(1), "°C"], ["Гэрэлтүүлэг", Math.round(irr()), "Вт/м²"], ["CO₂ (B сав)", Math.round(f * 100), "%"]]; },
+    read() { return [["Хугацаа", t.toFixed(1), "мин"], ["A (агаар)", lastRead[0].toFixed(1), "°C"], ["B (CO₂)", lastRead[1].toFixed(1), "°C"], ["C (таггүй)", lastRead[2].toFixed(1), "°C"], ["B − A", (lastRead[1] - lastRead[0]).toFixed(1), "°C"], ["Гэрэлтүүлэг", Math.round(irr()), "Вт/м²"], ["CO₂ (B сав)", Math.round(f * 100), "%"],
+      ["Загвар: ΔF (CO₂)", (dFm() >= 0 ? "+" : "−") + Math.abs(dFm()).toFixed(2), "Вт/м²"], ["Загвар: тэнцвэрт ΔT (1750 оноос)", (dFm() >= 0 ? "+" : "−") + Math.abs(0.8 * dFm()).toFixed(1), "°C"]]; },
     busy: () => (started && on && t < TMAX) || filling > 0,
-    snap: () => ({ t: +t.toFixed(3), on, st: started, f: +f.toFixed(3), T: jars.map((j) => +j.T.toFixed(3)), np: nextPlot, nr: nextRow, r3: res30 }),
-    load(s) { if (!s) return; t = s.t || 0; on = !!s.on; started = !!s.st; f = s.f || 0; (s.T || []).forEach((v, i) => (jars[i].T = v)); nextPlot = s.np ?? nextPlot; nextRow = s.nr ?? nextRow; res30 = !!s.r3; lastRead = jars.map((j) => +j.T.toFixed(1));
+    snap: () => ({ t: +t.toFixed(3), on, st: started, f: +f.toFixed(3), fl: +filling.toFixed(2), ft: fT, T: jars.map((j) => +j.T.toFixed(3)), np: nextPlot, nr: nextRow, r3: res30 }),
+    load(s) { if (!s) return; t = s.t || 0; on = !!s.on; started = !!s.st; f = s.f || 0; (s.T || []).forEach((v, i) => (jars[i].T = v)); nextPlot = s.np ?? nextPlot; nextRow = s.nr ?? nextRow; res30 = !!s.r3; lastRead = jars.map((j) => +j.T.toFixed(1)); filling = +s.fl || 0; fT = s.ft ?? fT; bub.set(filling > 0 && X.p.src === "soda" ? 1 : 0);
       co2fog.material.opacity = 0.1 * f; X.act("lamp", { n: on ? "Чийдэн унтраах" : "Чийдэн асаах", icon: on ? "pause" : "play", on }); layout(); screens(); },
   };
 };
@@ -865,17 +878,18 @@ E.green = (X) => {
 /* ======================= astro.solar — нарны аймгийн орреры, Кеплерийн хуулиуд ======================= */
 const J2000 = Date.UTC(2000, 0, 1, 12);
 const dateStr = (d) => { const t = new Date(J2000 + d * 864e5); return `${t.getUTCFullYear()}.${String(t.getUTCMonth() + 1).padStart(2, "0")}.${String(t.getUTCDate()).padStart(2, "0")}`; };
-const daysNow = () => Math.round((Date.UTC(2026, 11, 13) - J2000) / 864e5);
+// өнөөдөр (хэрэглэгчийн орон нутгийн огноо, 12:00 UT) — J2000-аас хойших хоног
+const daysNow = () => { const n = new Date(); return Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - J2000) / 864e5); };
 // гаригийн элемент (J2000): a АН, e, T жил, L0°, ϖ°, D км, дагуул, T°C, тэнхлэг°, хоног, өнгө
 const PLAN = [
   { n: "Буд", a: 0.387098, e: 0.2056, T: 0.2408467, L0: 252.25, w: 77.46, D: 4879, moons: "0", temp: "167 (−173…+427)", tilt: 0.03, day: "58.6 хоног", c: "#a8a29e", r: 0.11 },
   { n: "Сугар", a: 0.723332, e: 0.0068, T: 0.61519726, L0: 181.98, w: 131.53, D: 12104, moons: "0", temp: "464", tilt: 177.4, day: "243 хоног (эсрэг эргэнэ)", c: "#e8c98a", r: 0.19 },
   { n: "Дэлхий", a: 1.000001, e: 0.0167, T: 1.0000174, L0: 100.46, w: 102.94, D: 12756, moons: "1", temp: "15", tilt: 23.44, day: "23 ц 56 мин", c: "#2a6fc0", r: 0.2 },
   { n: "Ангараг", a: 1.523679, e: 0.0934, T: 1.8808476, L0: 355.45, w: 336.04, D: 6792, moons: "2", temp: "−65", tilt: 25.2, day: "24 ц 37 мин", c: "#c1440e", r: 0.145 },
-  { n: "Бархасбадь", a: 5.2026, e: 0.0484, T: 11.862615, L0: 34.40, w: 14.75, D: 142984, moons: "95+", temp: "−110 (үүлний дээд)", tilt: 3.1, day: "9 ц 56 мин", c: "#d6a66f", r: 0.5 },
-  { n: "Санчир", a: 9.5549, e: 0.0539, T: 29.447498, L0: 49.94, w: 92.43, D: 120536, moons: "274", temp: "−140 (үүлний дээд)", tilt: 26.7, day: "10 ц 33 мин", c: "#e3c78f", r: 0.42 },
-  { n: "Тэнгэрийн ван", a: 19.2184, e: 0.0473, T: 84.016846, L0: 313.23, w: 170.95, D: 51118, moons: "28+", temp: "−195", tilt: 97.8, day: "17 ц 14 мин (эсрэг)", c: "#9fe3e8", r: 0.3 },
-  { n: "Далайн ван", a: 30.1104, e: 0.0086, T: 164.79132, L0: 304.88, w: 44.96, D: 49528, moons: "16", temp: "−200", tilt: 28.3, day: "16 ц 06 мин", c: "#3b6fd8", r: 0.29 },
+  { n: "Бархасбадь", a: 5.20289, e: 0.0484, T: 11.862615, L0: 34.40, w: 14.75, D: 142984, moons: "95+", temp: "−110 (үүлний дээд)", tilt: 3.1, day: "9 ц 56 мин", c: "#d6a66f", r: 0.5 },
+  { n: "Санчир", a: 9.53668, e: 0.0539, T: 29.447498, L0: 49.94, w: 92.43, D: 120536, moons: "274", temp: "−140 (үүлний дээд)", tilt: 26.7, day: "10 ц 33 мин", c: "#e3c78f", r: 0.42 },
+  { n: "Тэнгэрийн ван", a: 19.18916, e: 0.0473, T: 84.016846, L0: 313.23, w: 170.95, D: 51118, moons: "28+", temp: "−195", tilt: 97.8, day: "17 ц 14 мин (эсрэг)", c: "#9fe3e8", r: 0.3 },
+  { n: "Далайн ван", a: 30.06992, e: 0.0086, T: 164.79132, L0: 304.88, w: 44.96, D: 49528, moons: "16", temp: "−200", tilt: 28.3, day: "16 ц 06 мин", c: "#3b6fd8", r: 0.29 },
 ];
 function kepler(P, d) { // → {r АН, lam рад, v км/с}
   const M = ((P.L0 - P.w) * D2R + TAU * d / (365.25 * P.T)) % TAU, e = P.e; let E = M + e * Math.sin(M);
@@ -885,7 +899,7 @@ function kepler(P, d) { // → {r АН, lam рад, v км/с}
 }
 A.solar = (X) => {
   const T = X.T, SY = 3.4;
-  const fR = (r) => (X.p.dist === "true" ? 7.3 * r / 30.11 : 0.9 + 1.85 * Math.log(1 + r));
+  const fR = (r) => (X.p.dist === "true" ? 7.3 * r / 30.07 : 0.9 + 1.85 * Math.log(1 + r));
   const pR = (i) => { const P = PLAN[i], base = X.p.size === "true" ? 0.5 * P.D / 142984 : P.r; return Math.max(0.012, X.p.dist === "true" ? Math.min(base, 0.3 * fR(P.a)) : base); };
   /* ---- 3D: орреры ---- */
   X.add(X.cyl(1.35, 1.5, 0.22, "#3f2a1d", { r: 0.5 }), 0, 0, 0); X.add(X.cyl(0.9, 1.05, 0.12, "#b45309", { m: 0.7, r: 0.3 }), 0, 0.22, 0);
@@ -917,11 +931,12 @@ A.solar = (X) => {
   const area = new T.Mesh(areaGeo, basic(X, { c: "#f59e0b", op: 0.35, side: 1 })); area.frustumCulled = false; X.add(area, 0, 0, 0); area.renderOrder = 3;
   const rvec = new T.Line(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(new Float32Array(6), 3)), lineM(X, "#f59e0b")); rvec.frustumCulled = false; X.add(rvec, 0, 0, 0);
   const selRing = new T.Mesh(new T.TorusGeometry(1, 0.06, 8, 40), basic(X, { c: "#22c55e" })); selRing.rotation.x = Math.PI / 2; X.g.add(selRing);
-  const lSun = X.label("Нар", [0, SY + 1.0, 0]);
-  const card = X.overlay({ title: "Гарагийн мэдээлэл", w: 250, h: 236 });
+  const lSun = X.label("Нар", [0, SY + 1.0, 0]), lScale = X.label("", [0, 0.25, 3.3]);
+  const POLE = [0, 0, 90, 0, 0, 0, 0, 0]; // тэнхлэгийн хойд туйл хазайх чиглэл (эклиптикийн уртраг, °): Дэлхийд 90° — 6-р сарын туйлд хойд туйл Нар руу хазайна
+  const card = X.overlay({ title: "Гарагийн мэдээлэл", w: 250, h: 236, hidden: NARROW() }); // утсанд: гараг сонгоход нээгдэнэ
 
   /* ---- төлөв ---- */
-  let d = daysNow(), run = true, meas = null, recs = new Map(), cardDirty = true, g8 = gate(8), spinT = 0;
+  let d = daysNow(), run = true, meas = null, recs = new Map(), cardDirty = true, g8 = gate(8), spinT = 0, sweptA = 0;
   const spd = () => +X.p.speed;
   function orbits() {
     planets.forEach((p) => { const P = p.P, pos = p.orbit.geometry.attributes.position;
@@ -929,11 +944,12 @@ A.solar = (X) => {
         pos.setXYZ(k, R * Math.cos(lam), SY, -R * Math.sin(lam)); }
       pos.needsUpdate = true; p.orbit.geometry.computeBoundingSphere(); });
     const sr = X.p.dist === "true" ? 0.06 : 0.75; sun.scale.setScalar(sr / 0.75); sunGlow.scale.setScalar(sr * 1.35); lSun.pos = [0, SY + sr + 0.35, 0];
+    lScale.set(X.p.dist === "true" ? "Зай бодит харьцаатай (1 дм ≈ 4.1 АН) · Нар, гарагийг томруулсан" : "Зайг шахсан — бодит харьцаа биш" + (X.p.size === "true" ? " · гарагуудын хэмжээ хоорондоо бодит харьцаатай" : ""));
   }
   function place() {
     planets.forEach((p, i) => { const k = kepler(p.P, d), R = fR(k.r), rp = pR(i); p.k = k;
       p.pg.rotation.y = k.lam; p.arm.scale.set(1, Math.max(0.01, R), 1); p.post.position.x = R; p.post.scale.y = Math.max(0.01, SY - rp - p.ya);
-      p.tilt.position.set(R, SY, 0); p.tilt.rotation.set(0, -k.lam, 0); p.tilt.rotateZ(-p.P.tilt * D2R); p.mesh.scale.setScalar(rp);
+      p.tilt.position.set(R, SY, 0); p.tilt.rotation.set(0, POLE[i] * D2R - k.lam, 0); p.tilt.rotateZ(-p.P.tilt * D2R); p.mesh.scale.setScalar(rp);
       p.tilt.children.forEach((c) => { if (c !== p.spin) c.scale.setScalar(rp); });
       p.lb.show(!!X.p.names); });
     const e = planets[2], mr = X.p.dist === "true" ? 0 : 0.42, ma = TAU * d / 27.3217;
@@ -945,7 +961,9 @@ A.solar = (X) => {
     if (on) { const R = fR(s.k.r), rv = rvec.geometry.attributes.position; rv.setXYZ(0, 0, SY, 0); rv.setXYZ(1, R * Math.cos(s.k.lam), SY, -R * Math.sin(s.k.lam)); rv.needsUpdate = true;
       apos[0] = 0; apos[1] = SY - 0.005; apos[2] = 0; const span = 365.25 * P.T / 12;
       for (let k = 0; k <= NA; k++) { const q = kepler(P, d - span + span * k / NA), RR = fR(q.r); apos[(k + 1) * 3] = RR * Math.cos(q.lam); apos[(k + 1) * 3 + 1] = SY - 0.005; apos[(k + 1) * 3 + 2] = -RR * Math.sin(q.lam); }
-      areaGeo.attributes.position.needsUpdate = true; }
+      areaGeo.attributes.position.needsUpdate = true;
+      // шүүрдсэн талбайн бодит утга (АН²) — аль ч байрлалд ижил гарна (2-р хууль)
+      let A2 = 0, q0 = kepler(P, d - span); for (let k = 1; k <= NA; k++) { const q1 = kepler(P, d - span + span * k / NA); A2 += 0.5 * q0.r * q1.r * Math.sin(q1.lam - q0.lam); q0 = q1; } sweptA = A2; }
   }
   function drawCard() {
     const i = +X.p.pl, P = PLAN[i], k = planets[i].k || kepler(P, d), c = card.ctx, W = card.W, H = card.H;
@@ -958,17 +976,18 @@ A.solar = (X) => {
       ["Одоо: зай / хурд", `${k.r.toFixed(3)} АН · ${k.v.toFixed(1)} км/с`]];
     rows.forEach(([a, b], j) => { const y = 14 + j * 24.5; txt(c, a, 8, y, { f: F(10.5, 600), c: "#64748b" }); txt(c, b, 8, y + 11, { f: F(12, 800), c: j === 8 ? "#b45309" : "#0f172a" }); });
   }
-  function onPl() { cardDirty = true; X.step(1); place(); }
+  function onPl() { cardDirty = true; card.show(true); X.step(1); place(); }
   function periodQuick(i) { // радиус-векторын эргэлт 2π болох хугацаа (хуваалтаар)
     const P = PLAN[i], Td = 365.25 * P.T, l0 = kepler(P, d).lam; let acc = 0, prev = l0, tt = 0, st = Td / 400;
     const unwrap = (a, b) => { let x = b - a; while (x > Math.PI) x -= TAU; while (x < -Math.PI) x += TAU; return x; };
     while (acc < TAU && tt < Td * 1.5) { const l = kepler(P, d + tt + st).lam; const da = unwrap(prev, l); if (acc + da >= TAU) { let lo = tt, hi = tt + st, a0 = acc, pv = prev; for (let q = 0; q < 30; q++) { const m = (lo + hi) / 2, dm = unwrap(pv, kepler(P, d + m).lam); if (a0 + dm >= TAU) hi = m; else lo = m; } return hi; } acc += da; prev = l; tt += st; }
     return Td;
   }
+  const s4 = (v) => (v >= 1000 ? sp3(v) : String(+v.toPrecision(4)));
   function record(i, Tdays) {
     const P = PLAN[i], res = P.T < 2 ? 0.5 : P.T < 40 ? 2 : 10, Tm = Math.round(Tdays / res) * res, Ty = Tm / 365.25, a = P.a;
     recs.set(i, { T: Ty, a });
-    X.row([P.n, a.toFixed(3), Ty < 2 ? Ty.toFixed(4) : Ty.toFixed(2), (Ty * Ty).toPrecision(4), (a ** 3).toPrecision(4), (Ty * Ty / a ** 3).toFixed(3)]);
+    X.row([P.n, a.toFixed(3), Ty < 2 ? Ty.toFixed(4) : Ty.toFixed(2), s4(Ty * Ty), s4(a ** 3), (Ty * Ty / a ** 3).toFixed(3)]);
     chart(); X.step(3); if (recs.size >= 3) X.step(4);
     const pts = [...recs.values()].map((q) => [q.a ** 3, q.T ** 2]), fit = X.linfit(pts), lg = [...recs.values()].map((q) => [Math.log10(q.a), Math.log10(q.T)]), f2 = X.linfit(lg);
     X.result(`${P.n}: нэг эргэлт <b>${Tm.toFixed(res < 1 ? 1 : 0)} хоног = ${Ty.toFixed(Ty < 2 ? 3 : 2)} жил</b>, a = ${a.toFixed(3)} АН → T²/a³ = <b>${(Ty * Ty / a ** 3).toFixed(3)}</b>.`
@@ -982,7 +1001,8 @@ A.solar = (X) => {
   function startMeas() {
     const i = +X.p.pl;
     if (X.p.quick) { const Td = periodQuick(i); d += Td; record(i, Td); place(); cardDirty = true; return; }
-    meas = { i, l0: kepler(PLAN[i], d).lam, prev: kepler(PLAN[i], d).lam, acc: 0, d0: d }; run = true; X.act("play", { n: "Зогсоох", icon: "pause", on: true }); X.act("meas", { n: "Хэмжиж байна…", on: true });
+    // радиус-вектор 2π эргэх хугацааг урьдчилан олж, тэр агшинд бүртгэнэ — кадрын хурднаас үл хамаарна
+    meas = { i, d0: d, Td: periodQuick(i) }; run = true; X.act("play", { n: "Зогсоох", icon: "pause", on: true }); X.act("meas", { n: "Хэмжиж байна…", on: true });
     X.note(`${PLAN[i].n} нэг бүтэн эргэх хүртэл хүлээнэ — хурдыг ихэсгэж болно`);
   }
 
@@ -991,9 +1011,10 @@ A.solar = (X) => {
     goal: "Нарны аймгийн 8 гарагийн хөдөлгөөнийг орреры (хөдөлгөөнт загвар)-гаар ажиглаж, гараг бүрийн мэдээллийг судлах; эргэлтийн хугацааг хэмжиж <b>T² = a³</b> (Кеплерийн 3-р хууль)-ийг графикаар шалгах; бодит зай, хэмжээний харьцааг мэдрэх.",
     kit: ["Нарны аймгийн орреры (8 гараг, Сар)", "Хугацааны удирдлага (хоног/секунд)", "Гарагийн мэдээллийн карт", "Хугацаа хэмжигч (эргэлтийн үе)"],
     theory: "<p><b>Кеплерийн 1-р хууль:</b> гараг бүр Нарыг нэг фокустаа байрлуулсан <b>эллипсээр</b> эргэнэ: r = a(1 − e·cos E). Дэлхийн тойрог бараг тойрог (e = 0.017), Будынх сунасан (e = 0.21).</p>"
-      + "<p><b>2-р хууль:</b> Нараас гараг хүртэлх радиус-вектор ижил хугацаанд ижил талбай шүүрдэнэ — Нартай ойр (перигели) үедээ хурдан, хол (афели) үедээ удаан хөдөлнө. Дэлхий 1-р сард 30.3 км/с, 7-р сард 29.3 км/с.</p>"
-      + "<p><b>3-р хууль:</b> T² / a³ = const; T-г жилээр, a-г <b>одон орны нэгж</b> (1 АН = 149.6 сая км)-ээр авбал <b>T² = a³</b>. Байрлалыг Кеплерийн тэгшитгэлээр тооцно: M = 2π·t/T, E − e·sin E = M.</p>"
-      + "<p><b>Масштаб:</b> «Бодит» горимд зай шугаман: Далайн ван Нараас 30 АН, Буд 0.39 АН — дотоод гарагууд Нартай наалдана. Гарагийн бодит хэмжээгээр Нар энэ загварт 4.9 дм радиустай байх байсан. Дэлхийн тэнхлэг 23.4° хазайж, чиглэл нь огторгуйд тогтмол — тиймээс улирал солигдоно (тойрог замын хаана байгаагаас хамаарна).</p>",
+      + "<p><b>2-р хууль:</b> Нараас гараг хүртэлх радиус-вектор ижил хугацаанд ижил талбай шүүрдэнэ — Нартай ойр (перигели) үедээ хурдан, хол (афели) үедээ удаан хөдөлнө. Дэлхий 1-р сарын эхээр Нартай хамгийн ойр (0.983 АН, 30.3 км/с), 7-р сарын эхээр хамгийн хол (1.017 АН, 29.3 км/с) байдаг. «Шүүрдсэн талбай»-г асаавал сүүлийн T/12 хугацаанд шүүрдсэн талбайн утга (АН²) тойрог замын аль ч хэсэгт ижил болохыг уншиж болно.</p>"
+      + "<p><b>3-р хууль:</b> T² / a³ = const; T-г жилээр, a-г <b>одон орны (астрономийн) нэгж</b>-ээр (1 АН = 149.6 сая км — Дэлхийгээс Нар хүртэлх дундаж зай) авбал <b>T² = a³</b>. Байрлалыг Кеплерийн тэгшитгэлээр тооцно: M = 2π·t/T, E − e·sin E = M.</p>"
+      + "<p><b>Масштаб:</b> «Бодит» горимд зай шугаман: Далайн ван Нараас 30 АН, Буд 0.39 АН — дотоод гарагууд Нартай наалдана. Гарагуудын «бодит харьцаа»-ны хэмжээгээр Нар энэ загварт 4.9 дм радиустай байх байсан тул Нарыг жижигрүүлж үзүүлсэн. «Бодит» зайн масштабаар (1 дм ≈ 4.1 АН) бол Нар ердөө 0.2 мм, Дэлхий 0.002 мм байх байсан — нарны аймаг бараг хоосон орон зай.</p>"
+      + "<p><b>Улирал:</b> Дэлхийн тэнхлэг 23.4° хазайсан бөгөөд чиглэл нь огторгуйд тогтмол (загварт цагаан тэнхлэг). 6-р сард хойд хагас Нар руу хазайж зун, 12-р сард Нарнаас буруу харж өвөл болно. Улирал Нар хүртэлх зайнаас <b>болдоггүй</b>: Дэлхий 1-р сард Нартай хамгийн ойр байдаг ч хойд хагаст өвөл байдаг.</p>",
     safety: "Нар руу шууд, ялангуяа дуран, бинокльоор хэзээ ч бүү хар — нүдний торлог бүрхэвч түлэгдэнэ. Нарыг зөвхөн тусгай шүүлтүүртэй дурангаар эсвэл проекцоор ажиглана.",
     steps: ["▶ товчоор цагийг гүйлгэж гарагуудын хөдөлгөөнийг ажиглана", "Гарагийг сонгож (эсвэл товшиж) мэдээллийн картыг уншина", "Зай, хэмжээний масштабыг «Бодит» болгож харьцуулна", "Сонгосон гарагийн нэг эргэлтийн хугацааг хэмжинэ", "T² ба a³-ын графикаар Кеплерийн 3-р хуулийг шалгана", "Шүүрдсэн талбайг асааж, Нартай ойр үед гараг хурдан хөдөлдгийг (2-р хууль) ажиглана"],
     params: [
@@ -1006,10 +1027,10 @@ A.solar = (X) => {
       { k: "names", n: "Гарагийн нэр", bool: true, v: true },
       { k: "quick", n: "Эргэлтийг шууд хэмжих (хүлээхгүй)", bool: true, v: true },
     ],
-    actions: [{ k: "play", n: "Зогсоох", icon: "pause", pri: true }, { k: "meas", n: "Эргэлтийн хугацаа хэмжих", icon: "timer" }, { k: "all", n: "8 гарагийг бүгдийг хэмжих", icon: "zap" }, { k: "now", n: "Өнөөдөр (2026.12.13)", icon: "reset" }],
+    actions: [{ k: "play", n: "Зогсоох", icon: "pause", pri: true }, { k: "meas", n: "Эргэлтийн хугацаа хэмжих", icon: "timer" }, { k: "all", n: "8 гарагийг бүгдийг хэмжих", icon: "zap" }, { k: "now", n: `Өнөөдөр (${dateStr(daysNow())})`, icon: "reset" }],
     chart: { x: "a³, АН³", y: "T², жил²", type: "scatter", fit: true },
     cols: ["Гараг", "a, АН", "T, жил", "T²", "a³", "T²/a³"],
-    view: { pos: [0.6, 9.5, 14.0], target: [0.5, 2.5, -0.4] },
+    view: NARROW() ? fitV([0.6, 9.5, 14.0], [0.5, 2.5, -0.4]) : fitV([-0.6, 10.1, 15.2], [-0.7, 2.5, -0.4]), // зүүн дээд буланд мэдээллийн карт байх тул загварыг баруун тийш шилжүүлсэн
     reset() { d = daysNow(); run = true; meas = null; recs = new Map(); X.clearRows(); X.result(null); orbits(); place(); chart(); cardDirty = true; X.act("play", { n: "Зогсоох", icon: "pause", on: true }); X.act("meas", { n: "Эргэлтийн хугацаа хэмжих", on: false }); },
     onParam(k) {
       if (k === "pl") { onPl(); if (meas) { meas = null; X.act("meas", { n: "Эргэлтийн хугацаа хэмжих", on: false }); } }
@@ -1022,17 +1043,16 @@ A.solar = (X) => {
       if (k === "play") { run = !run; X.act("play", { n: run ? "Зогсоох" : "Цагийг гүйлгэх", icon: run ? "pause" : "play", on: run }); X.step(0); }
       else if (k === "meas") { if (meas) { X.note("Хэмжилт явагдаж байна…"); return; } startMeas(); }
       else if (k === "all") { meas = null; X.act("meas", { n: "Эргэлтийн хугацаа хэмжих", on: false }); const d0 = d; let n = 0; PLAN.forEach((P, i) => { if (recs.has(i)) return; const dd = d; d = d0; const Td = periodQuick(i); d = dd; record(i, Td); n++; }); if (!n) X.note("Бүх гарагийг хэмжсэн байна"); place(); cardDirty = true; }
-      else if (k === "now") { d = daysNow(); place(); cardDirty = true; }
+      else if (k === "now") { d = daysNow(); if (meas) { meas = null; X.act("meas", { n: "Эргэлтийн хугацаа хэмжих", on: false }); } place(); cardDirty = true; }
     },
     tick(dt) {
       if (run) { d += dt * spd(); place(); cardDirty = true; X.step(0); }
       spinT += dt; planets.forEach((p, i) => { p.spin.rotation.y = spinT * (i < 2 ? 0.2 : 1.2); });
       sunGlow.material.opacity = 0.2 + 0.04 * Math.sin(spinT * 2.5);
-      if (meas) { const P = PLAN[meas.i], l = kepler(P, d).lam; let da = l - meas.prev; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU; meas.acc += da; meas.prev = l;
-        if (meas.acc >= TAU) { const over = (meas.acc - TAU) / Math.max(1e-6, Math.abs(da)) * dt * spd(); const Td = d - over - meas.d0; const i = meas.i; meas = null; X.act("meas", { n: "Эргэлтийн хугацаа хэмжих", on: false }); record(i, Td); } }
+      if (meas && d >= meas.d0 + meas.Td) { const i = meas.i, Td = meas.Td; meas = null; X.act("meas", { n: "Эргэлтийн хугацаа хэмжих", on: false }); record(i, Td); }
       if (cardDirty && g8(dt)) { cardDirty = false; drawCard(); }
     },
-    read() { const s = planets[+X.p.pl], k = s.k || kepler(s.P, d); return [["Огноо", dateStr(d)], ["Гараг", s.P.n], ["Нараас зай r", k.r.toFixed(3), "АН"], ["Тойрог замын хурд", k.v.toFixed(2), "км/с"], ["Урт λ", (((k.lam * R2D) % 360 + 360) % 360).toFixed(1), "°"], ["Хэмжсэн гараг", recs.size + " / 8"]]; },
+    read() { const s = planets[+X.p.pl], k = s.k || kepler(s.P, d); return [["Огноо", dateStr(d)], ["Гараг", s.P.n], ["Нараас зай r", k.r.toFixed(3), "АН"], ["Тойрог замын хурд", k.v.toFixed(2), "км/с"], ["Эклиптикийн уртраг λ", (((k.lam * R2D) % 360 + 360) % 360).toFixed(1), "°"]].concat(X.p.area ? [["T/12 хугацаанд шүүрдсэн талбай", sweptA.toPrecision(4), "АН²"]] : [], [["Хэмжсэн гараг", recs.size + " / 8"]]); },
     busy: () => run,
     snap: () => ({ d: +d.toFixed(2), r: run, rc: [...recs].map(([i, q]) => [i, +q.T.toFixed(5)]) }),
     load(s) { if (!s) return; d = s.d ?? d; run = !!s.r; recs = new Map((s.rc || []).map(([i, Tq]) => [i, { T: Tq, a: PLAN[i].a }])); meas = null;
@@ -1064,7 +1084,7 @@ function eclType(g) {
   if (g.off + ERM < Ru) return { t: "Ltotal", Ru, Rp }; if (g.off - ERM < Ru) return { t: "Lpartial", Ru, Rp }; if (g.off - ERM < Rp) return { t: "Lpen", Ru, Rp }; return { t: "none", Ru, Rp };
 }
 const ECLN = { none: "Хиртэлтгүй", total: "Нар бүтэн хиртэлт", annular: "Нар цагираган хиртэлт", partial: "Нар хагас хиртэлт", Ltotal: "Сар бүтэн хиртэлт", Lpartial: "Сар хагас хиртэлт", Lpen: "Сар бүдэг (хагас сүүдрийн) хиртэлт" };
-const phaseName = (el) => { const a = el * R2D; return a < 6 || a >= 354 ? "Шинэ сар" : a < 84 ? "Өсөх хавирган сар" : a < 96 ? "Эхний дөрөвний нэг" : a < 174 ? "Өсөх товгор сар" : a < 186 ? "Тэргэл сар" : a < 264 ? "Хорогдох товгор сар" : a < 276 ? "Сүүлчийн дөрөвний нэг" : "Хорогдох хавирган сар"; };
+const phaseName = (el) => { const a = el * R2D; return a < 6 || a >= 354 ? "Шинэ сар" : a < 84 ? "Өсөх хавирган сар" : a < 96 ? "Эхний дөрөв (тал сар)" : a < 174 ? "Өсөх гүдгэр сар" : a < 186 ? "Тэргэл сар" : a < 264 ? "Хорогдох гүдгэр сар" : a < 276 ? "Сүүлийн дөрөв (тал сар)" : "Хорогдох хавирган сар"; };
 // хоёр тойргийн огтлолцлын талбай / жижиг тойргийн талбай
 const overlapFrac = (r, R, dd) => { if (dd >= r + R) return 0; if (dd <= Math.abs(R - r)) return r <= R ? 1 : (R * R) / (r * r);
   const a = r * r * Math.acos(clamp((dd * dd + r * r - R * R) / (2 * dd * r), -1, 1)), b = R * R * Math.acos(clamp((dd * dd + R * R - r * r) / (2 * dd * R), -1, 1)), c = 0.5 * Math.sqrt(Math.max(0, (-dd + r + R) * (dd + r - R) * (dd - r + R) * (dd + r + R)));
@@ -1079,7 +1099,7 @@ function syzygy(d, target) { // d-ээс хойшхи шинэ (0) / тэргэ�
 const dateUT = (d) => { const t = new Date(J2000 + d * 864e5); return `${t.getUTCFullYear()}.${String(t.getUTCMonth() + 1).padStart(2, "0")}.${String(t.getUTCDate()).padStart(2, "0")} ${String(t.getUTCHours()).padStart(2, "0")}:${String(t.getUTCMinutes()).padStart(2, "0")}`; };
 
 A.eclipse = (X) => {
-  const T = X.T, EX = 1.6, EY = 3.0, EZ = 0, RV = 0.55, MV = 0.149, OR = 3.3, SX = -6.7;
+  const T = X.T, EX = 1.6, EY = 3.0, EZ = 0, RV = 0.55, MV = 0.149, OR = 3.3, SX = -5.4;
   /* ---- 3D ---- */
   // Нар (чийдэн)
   X.add(X.cyl(0.8, 0.9, 0.14, "#334155", { m: 0.4 }), SX, 0, EZ); X.add(X.cyl(0.08, 0.08, EY - 0.9, "#94a3b8", { m: 0.8, r: 0.3 }), SX, 0.14, EZ);
@@ -1122,13 +1142,14 @@ A.eclipse = (X) => {
   const spotP = new T.Mesh(new T.CircleGeometry(1, 32), basic(X, { map: ctex(X, spcv), tr: true })), spotU = new T.Mesh(new T.CircleGeometry(1, 24), basic(X, { c: "#000000" }));
   spotP.renderOrder = spotU.renderOrder = 5; X.g.add(spotP, spotU);
   // шошго
-  X.label("Нар", [SX, EY + 1.35, EZ]); const lE = X.label("Дэлхий", [EX, EY + RV + 0.95, EZ]), lM = X.label("Сар", moon);
+  X.label("Нар (зай, хэмжээ масштабгүй)", [SX, EY - 1.3, EZ]); const lE = X.label("Дэлхий", [EX, EY + RV + 0.95, EZ]), lM = X.label("Сар", moon);
+  const lTilt = X.label("", [EX, 0.25, 3.3]); // масштабын тайлбар — тавцангийн урд ирмэгт, загварыг халхлахгүй
   const lA = X.label("☊ өгсөх зангилаа", nodeA), lD = X.label("☋ уруудах зангилаа", nodeD), lS = X.label("", [EX, EY + RV + 1.55, EZ], { cls: "hot" });
-  const ovP = X.overlay({ title: "Дэлхийгээс харахад", w: 210, h: 236 });
+  const ovP = X.overlay({ title: "Дэлхийгээс харахад", w: 210, h: 236 }); if (NARROW()) ovP.cv.style.width = "132px"; // утсанд жижгэрүүлнэ (нэр, төлөв нь заалтад давхар бий)
 
   /* ---- төлөв ---- */
   const v3 = new T.Vector3(), up = new T.Vector3(0, 1, 0), q = new T.Quaternion(), m4i = new T.Matrix4();
-  const D0 = () => Math.round((Date.UTC(2026, 11, 13) - J2000) / 864e5);
+  let d0 = daysNow(); const D0 = () => d0, axisX = () => `Хоног (эхлэл: ${dateStr(d0)})`; // эхлэх өдөр — өнөөдөр
   let lsTxt = null, d = D0(), run = false, G = lunar(d), C = eclType(G), prevEl = G.el, simT = 0, drawDirty = true, g12 = gate(12), lastSyz = null, hit = null;
   const k = () => (X.p.tilt === "1" ? 1 : 5), incV = () => Math.atan(k() * Math.tan(5.145 * D2R));
   function place() {
@@ -1136,6 +1157,7 @@ A.eclipse = (X) => {
     // Сарны байрлал (тойргийн хавтгай): зангилаа Нараас el − F өнцөгт
     const elN = G.el - G.F, thN = Math.PI + elN, iv = incV(), Rm = OR * G.r / 384400;
     Ng.rotation.y = thN; Tg.rotation.x = iv;
+    if (lTilt.k !== k()) { lTilt.k = k(); lTilt.set(k() === 1 ? "Сарны тойргийн хазайлт бодитоор: 5.1°" : "Сарны тойргийн хазайлтыг 5 дахин томруулсан (бодитоор 5.1°)"); }
     const u = G.F, lx = Math.cos(u) * Rm, ly = Math.sin(u) * Math.sin(iv) * Rm, lz = -Math.sin(u) * Math.cos(iv) * Rm;
     const wx = lx * Math.cos(thN) + lz * Math.sin(thN), wz = -lx * Math.sin(thN) + lz * Math.cos(thN);
     moon.position.set(EX + wx, EY + ly, EZ + wz);
@@ -1190,15 +1212,15 @@ A.eclipse = (X) => {
     if (Ts > 0) c.ellipse(cx, cy, ex, R, 0, Math.PI / 2, -Math.PI / 2, true); else c.ellipse(cx, cy, ex, R, 0, Math.PI / 2, Math.PI * 1.5, false);
     c.closePath(); c.fill();
     if (lun) { const Ru = C.Ru / ERM * R, Rp = C.Rp / ERM * R, dir = Math.atan2(G.z, -G.y), ox = cx - Math.cos(dir) * G.off / ERM * R, oy = cy + Math.sin(dir) * G.off / ERM * R;
-      c.fillStyle = "rgba(15,23,42,.35)"; c.beginPath(); c.arc(ox, oy, Rp, 0, TAU); c.fill(); c.fillStyle = "rgba(127,29,29,.85)"; c.beginPath(); c.arc(ox, oy, Ru, 0, TAU); c.fill(); }
+      const pg = c.createRadialGradient(ox, oy, Ru, ox, oy, Rp); pg.addColorStop(0, "rgba(15,23,42,.5)"); pg.addColorStop(1, "rgba(15,23,42,0)"); c.fillStyle = pg; c.beginPath(); c.arc(ox, oy, Rp, 0, TAU); c.fill(); c.fillStyle = "rgba(127,29,29,.85)"; c.beginPath(); c.arc(ox, oy, Ru, 0, TAU); c.fill(); }
     c.restore();
-    txt(c, lun ? ECLN[C.t] : phaseName(el), cx, 196, { f: F(13, 800), c: lun ? "#fca5a5" : "#f8fafc", a: "center" });
+    txt(c, lun ? ECLN[C.t] : phaseName(el), cx, 196, { f: F(lun && C.t === "Lpen" ? 10.5 : 13, 800), c: lun ? "#fca5a5" : "#f8fafc", a: "center" });
     txt(c, `Гэрэлтсэн ${(lit * 100).toFixed(0)}% · нас ${(el / TAU * 29.53).toFixed(1)} хоног`, cx, 216, { f: F(11, 700), c: "#cbd5e1", a: "center" });
   }
   const nodeDist = (F) => { const a = (F * R2D) % 180; return Math.min(a, 180 - a); };
   function addPoint(dd) { const g = lunar(dd), nm = Math.cos(g.el) > 0; X.plot(nm ? 0 : 1, +((dd - D0())).toFixed(1), +(g.beta * R2D).toFixed(2)); }
   function jump(target, at) {
-    const dd = at ?? syzygy(d, target); d = dd; place(); addPoint(d);
+    const dd = at ?? syzygy(d, target); d = dd; place(); addPoint(d); ovP.show(true);
     const guess = X.p.guess, real = C.t, kind = real === "none" ? "none" : real[0] === "L" ? "lunar" : "solar";
     const ok = guess ? (guess === kind ? "✓ зөв" : "✗ буруу") : "—";
     X.row([dateUT(d), target === 0 ? "Шинэ сар" : "Тэргэл сар", (G.beta * R2D).toFixed(2), nodeDist(G.F).toFixed(1), { "": "—", none: "Хиртэлтгүй", solar: "Нар хиртэнэ", lunar: "Сар хиртэнэ" }[guess || ""], ECLN[real], ok]);
@@ -1210,7 +1232,7 @@ A.eclipse = (X) => {
     const ecl = rows.filter((r) => r[5] !== ECLN.none), noE = rows.filter((r) => r[5] === ECLN.none), good = rows.filter((r) => r[6].startsWith("✓")).length, tried = rows.filter((r) => r[6] !== "—").length;
     let s = `${rows.length} шинэ/тэргэл сараас <b>${ecl.length}</b>-д нь хиртэлт болсон.`;
     if (ecl.length) s += ` Хиртэлтийн үед зангилаанаас зай ${ecl.slice(-6).map((r) => r[3] + "°").join(", ")}` + (noE.length ? `; хиртэлтгүй үед ${noE.slice(-4).map((r) => r[3] + "°").join(", ")}.` : ". Хиртэлтгүй сартай харьцуулахын тулд «Дараагийн шинэ/тэргэл сар» товчоор хэдэн сарыг бүртгээрэй.");
-    s += " Сарны тойрог эклиптикээс <b>5.1°</b> хазайсан тул ихэнх шинэ сарын үед Сар Нар–Дэлхийн шугамаас дээгүүр эсвэл доогуур өнгөрч, сүүдэр Дэлхийд (эсвэл Сар Дэлхийн сүүдэрт) тусдаггүй. Хиртэлт зөвхөн шинэ/тэргэл сар <b>зангилааны ойролцоо</b> (нар хиртэлтэд ≲ 18°, сар хиртэлтэд ≲ 12°, бүдэг сар хиртэлтэд ≲ 17°) таарсан үед — жилд хоёр «хиртэлтийн улирал»-д болно.";
+    s += " Сарны тойрог эклиптикээс <b>5.1°</b> хазайсан тул ихэнх шинэ сарын үед Сар Нар–Дэлхийн шугамаас дээгүүр эсвэл доогуур өнгөрч, сүүдэр Дэлхийд (эсвэл Сар Дэлхийн сүүдэрт) тусдаггүй. Хиртэлт зөвхөн шинэ/тэргэл сар <b>зангилааны ойролцоо</b> (нар хиртэлтэд ≲ 18°, сар хиртэлтэд ≲ 12°, бүдэг сар хиртэлтэд ≲ 18°) таарсан үед — жилд хоёр «хиртэлтийн улирал»-д болно.";
     if (tried) s += ` Таамаг: ${good}/${tried} зөв.`;
     X.result(s); if (rows.length >= 4 && ecl.length) X.step(6);
   }
@@ -1223,7 +1245,8 @@ A.eclipse = (X) => {
       + "<p><b>Нар хиртэлт</b> — шинэ сарын үед Сарны сүүдэр Дэлхийд тусна. Сарны бүтэн сүүдэр (умбра) газарт хүрвэл — <b>бүтэн</b>; Сар хол (апогей) байж умбра хүрэхгүй бол — <b>цагираган</b>; зөвхөн хагас сүүдэр (пенумбра) хүрвэл — <b>хагас</b> хиртэлт. Сар Нараас 400 дахин жижиг ч 400 дахин ойр тул хоёулаа ≈0.5° харагдана. Сарны зай 356 500–406 700 км.</p>"
       + "<p><b>Сар хиртэлт</b> — тэргэл сарын үед Сар Дэлхийн сүүдэрт орно. Дэлхийн агаар мандал улаан гэрлийг хугалж сүүдэр рүү оруулдаг тул бүтэн хиртэлтийн үед Сар <b>улаан</b> харагдана.</p>"
       + "<p><b>Яагаад сар бүр биш вэ?</b> Сарны тойрог эклиптикээс <b>5.1°</b> хазайсан. Тойрог эклиптиктэй огтлолцох хоёр цэг — <b>зангилаа</b>. Шинэ/тэргэл сар зангилааны ойролцоо таарсан үед л хиртэлт болно (жилд 2 «улирал», 4–7 хиртэлт). Зангилаа 18.6 жилд бүтэн эргэнэ; хиртэлтүүд <b>Сарос</b> (18 жил 11 хоног)-оор давтагдана.</p>"
-      + "<p>Монголд 1997 оны 3-р сарын 9-нд, 2008 оны 8-р сарын 1-нд (баруун аймгуудад) нар бүтэн хиртэлт ажиглагдсан.</p>",
+      + "<p>Монголд 1997 оны 3-р сарын 9-нд, 2008 оны 8-р сарын 1-нд (баруун аймгуудад) нар бүтэн хиртэлт ажиглагдсан.</p>"
+      + "<p><b>Загварын масштаб:</b> бодитоор Сар Дэлхийгээс 30 Дэлхийн диаметрийн зайд, Нар түүнээс 400 дахин хол оршдог; загварт зайг ойртуулж, Сарны тойргийн хазайлтыг (сонголтоор) 5 дахин томруулж харуулсан. Хиртэлтийн огноо, төрөл, сүүдрийн хэмжээг бодит хэмжээгээр (км) тооцдог тул загвар дээр Сар сүүдрийн конуст яг таарч харагдахгүй байж болно — «Дэлхийгээс харахад» цонх ба «Төлөв» заалтыг баримтална.</p>",
     safety: "Нар хиртэлтийг энгийн нүдээр, нарны шил, дуран, бинокль, утасны камераар шууд бүү хар — нүд эргэшгүй гэмтэнэ. Зөвхөн ISO 12312-2 стандартын хиртэлтийн шил, эсвэл цаасан дээр проекцоор (нүхэн камер) ажиглана. Сар хиртэлтийг энгийн нүдээр аюулгүй харж болно.",
     steps: ["Цагийг гүйлгэж Сарны хувирлыг «Дэлхийгээс харахад» цонхонд ажиглана", "Сарны тойргийн хазайлт, зангилааг (☊, ☋) ажиглана", "«Таамаг»-аа сонгоод дараагийн шинэ/тэргэл сар руу шилжиж шалгана", "Хиртэлт болсон үеийн зангилаанаас зайг тэмдэглэнэ", "Нар хиртэлтийн төрлийг Сарны зайтай харьцуулна", "Сар хиртэлтийн үед Сар улаан өнгөтэй болохыг ажиглана", "Хиртэлт яагаад сар бүр болдоггүйг дүгнэнэ"],
     params: [
@@ -1233,10 +1256,10 @@ A.eclipse = (X) => {
       { k: "shadow", n: "Сүүдрийн конус харуулах", bool: true, v: true },
     ],
     actions: [{ k: "play", n: "Цагийг гүйлгэх", icon: "play", pri: true }, { k: "newm", n: "Дараагийн шинэ сар", icon: "timer" }, { k: "fullm", n: "Дараагийн тэргэл сар", icon: "timer" }, { k: "next", n: "Дараагийн хиртэлт хайх", icon: "zap" }],
-    chart: { x: "Хоног (2026.12.13-аас)", y: "Сарны өргөрөг β, °", type: "both", yr: [-5.5, 5.5], series: [{ n: "Шинэ сар", c: "#1e293b" }, { n: "Тэргэл сар", c: "#d97706" }],
-      lines: [{ y: 1.5, n: "нар хиртэлтийн хязгаар", c: "#dc2626" }, { y: -1.5, c: "#dc2626" }, { y: 0.95, n: "сар хиртэлтийн", c: "#7c3aed" }, { y: -0.95, c: "#7c3aed" }] },
-    cols: ["Огноо (UT)", "Фаз", "β, °", "Зангилаанаас, °", "Таамаг", "Бодит үр дүн", "Таамаг зөв үү"],
-    view: { pos: [-0.2, 9.4, 13.6], target: [-0.9, 2.2, -0.3] },
+    chart: { x: axisX(), y: "Сарны өргөрөг β, °", type: "both", yr: [-5.5, 5.5], series: [{ n: "Шинэ сар", c: "#1e293b" }, { n: "Тэргэл сар", c: "#d97706" }],
+      lines: [{ y: 1.5, n: "нар хиртэх хязгаар ±1.5°", c: "#dc2626" }, { y: -1.5, c: "#dc2626" }, { y: 0.95, c: "#7c3aed" }, { y: -0.95, n: "сар (бүтэн сүүдэр) ±0.95°", c: "#7c3aed" }] },
+    cols: ["Огноо (UT)", "Сарны үе", "β, °", "Зангилаанаас, °", "Таамаг", "Бодит үр дүн", "Таамаг зөв үү"],
+    view: NARROW() ? fitV([-0.9, 9.4, 13.6], [-1.0, 2.6, -0.3]) : fitV([-1.2, 10.5, 14.3], [-1.9, 2.9, -0.3]), // зүүн дээд буланд «Дэлхийгээс харахад» цонх байх тул загварыг баруун доош шилжүүлсэн
     reset() { d = D0(); run = false; X.plotClear(); X.result(null); X.act("play", { n: "Цагийг гүйлгэх", icon: "play", on: false }); place(); prevEl = G.el; drawPhase(); },
     onParam(k2) { if (k2 === "tilt" || k2 === "shadow") { place(); X.step(1); } if (k2 === "guess") X.step(2); },
     onAction(k2) {
@@ -1255,10 +1278,10 @@ A.eclipse = (X) => {
       sun.rotation.y += dt * 0.2;
       if (drawDirty && g12(dt) && !ovP.el.hidden) { drawDirty = false; drawPhase(); }
     },
-    read() { return [["Огноо (UT)", dateUT(d)], ["Фаз", phaseName(G.el)], ["Гэрэлтсэн хэсэг", ((1 - Math.cos(G.el)) / 2 * 100).toFixed(0), "%"], ["Сарны өргөрөг β", (G.beta * R2D).toFixed(2), "°"], ["Зангилаанаас", nodeDist(G.F).toFixed(1), "°"], ["Сарны зай", sp3(G.r), "км"], ["Төлөв", ECLN[C.t]]]; },
+    read() { return [["Огноо (UT)", dateUT(d)], ["Сарны үе", phaseName(G.el)], ["Гэрэлтсэн хэсэг", ((1 - Math.cos(G.el)) / 2 * 100).toFixed(0), "%"], ["Сарны өргөрөг β", (G.beta * R2D).toFixed(2), "°"], ["Зангилаанаас", nodeDist(G.F).toFixed(1), "°"], ["Сарны зай", sp3(G.r), "км"], ["Төлөв", ECLN[C.t]]]; },
     busy: () => run,
-    snap: () => ({ d: +d.toFixed(4), r: run }),
-    load(s) { if (!s) return; d = s.d ?? d; run = !!s.r; X.act("play", { n: run ? "Зогсоох" : "Цагийг гүйлгэх", icon: run ? "pause" : "play", on: run }); place(); prevEl = G.el; drawPhase(); },
+    snap: () => ({ d: +d.toFixed(4), r: run, d0 }),
+    load(s) { if (!s) return; if (s.d0 != null && s.d0 !== d0) { d0 = s.d0; X.chartCfg({ x: axisX() }); } d = s.d ?? d; run = !!s.r; lastSyz = null; X.act("play", { n: run ? "Зогсоох" : "Цагийг гүйлгэх", icon: run ? "pause" : "play", on: run }); place(); prevEl = G.el; drawPhase(); },
   };
 };
 

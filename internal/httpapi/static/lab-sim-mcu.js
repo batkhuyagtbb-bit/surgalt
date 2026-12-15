@@ -19,6 +19,8 @@ const canvas = (w, h) => { const cv = document.createElement("canvas"); cv.width
 function rr(c, x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function tx(c, s, x, y, o = {}) { c.font = `${o.w || 600} ${o.s || 15}px ${o.m ? MONO : FN}`; c.fillStyle = o.c || "#0f172a"; c.textAlign = o.a || "left"; c.textBaseline = o.b || "middle"; c.fillText(String(s), x, y); }
 const f2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
+// анхны харагдац: утасны босоо (нарийн) дэлгэцэд камерыг холдуулж бүх тавцанг багтаана
+const viewOf = (pos, target, kn) => { const k = window.innerWidth < 700 ? kn : 1; return { pos: pos.map((p, i) => target[i] + (p - target[i]) * k), target }; };
 
 /* ======================= блок хэл: тодорхойлолт ======================= */
 const PWMP = new Set([3, 5, 6, 9, 10, 11]);
@@ -59,17 +61,24 @@ const BDEF = {
 function walk(list, fn, d = 0) { for (const b of list) { fn(b, d); if (b.body) walk(b.body, fn, d + 1); if (b.els) walk(b.els, fn, d + 1); } }
 const countB = (list) => { let n = 0; walk(list, () => n++); return n; };
 const clone = (x) => JSON.parse(JSON.stringify(x));
+const bare = (p) => JSON.stringify(p, (k, v) => (k === "id" ? undefined : v)); // id-гүй харьцуулалт
 const opOk = (s, cf) => { s = String(s ?? "").trim(); return NUMRE.test(s) || cf.vars.includes(s); };
 function sanitize(list, cf, depth = 0) { // хамтрагчаас ирсэн программыг шалгаж цэвэрлэнэ
   const out = [];
   for (const b of Array.isArray(list) ? list : []) {
-    if (!b || !BDEF[b.t] || out.length > 80 || depth > 8) continue;
+    if (!b || !BDEF[b.t] || !cf.pal.includes(b.t) || out.length > 80 || depth > 8) continue;
     const n = { id: +b.id > 0 ? +b.id : nid(), t: b.t };
     if ("pin" in b) n.pin = clamp(Math.round(+b.pin) || 0, 0, 13);
     for (const k of ["v", "e", "ms", "n", "s", "a", "b", "dev"]) if (b[k] != null) n[k] = typeof b[k] === "number" && b.t === "write" ? (b[k] ? 1 : 0) : String(b[k]).slice(0, 12);
     if (b.t === "write") n.v = +b.v ? 1 : 0;
     if (b.c) n.c = { k: ["btn", "nbtn", "cmp"].includes(b.c.k) ? b.c.k : "cmp", a: String(b.c.a || cf.vars[0]).slice(0, 8), op: OPS.includes(b.c.op) ? b.c.op : ">", b: String(b.c.b ?? "0").slice(0, 12) };
     if ((b.t === "if" || b.t === "wait") && !n.c) n.c = defC(cf);
+    const d0 = BDEF[b.t][3](cf), vk = (x) => (cf.vars.includes(x) ? x : cf.vars[0]); // дутуу талбар → анхны утга; хувьсагчийн нэр зөвхөн жагсаалтаас
+    for (const k in d0) if (!(k in n) && k !== "id" && k !== "body" && k !== "els" && k !== "c") n[k] = d0[k];
+    if (b.t !== "write" && "v" in n) n.v = vk(n.v);
+    if ("s" in n) n.s = vk(n.s);
+    if (b.t === "print") { n.e = vk(n.e); if (!["ser", "lcd1", "lcd2"].includes(n.dev)) n.dev = "ser"; }
+    if (n.c) { n.c.a = vk(n.c.a); if (!cf.conds.includes(n.c.k)) n.c = defC(cf); }
     if (BDEF[b.t][2]) n.body = sanitize(b.body, cf, depth + 1);
     if (b.t === "if") n.els = b.els ? sanitize(b.els, cf, depth + 1) : null;
     out.push(n);
@@ -369,7 +378,7 @@ function editor(X, cf, hooks) {
   const inp = (i, f, v, w = 52) => `<input data-r="${i}" data-f="${f}" value="${esc(v)}" style="${FS}width:${w}px;${opOk(v, cf) ? "" : "background:#fecaca;"}" spellcheck="false" autocomplete="off" maxlength="8">`;
   const pinOpts = () => { const o = []; for (let p = 13; p >= 2; p--) o.push([p, cf.pins[p] ? `${p} · ${cf.pins[p]}` : p === cf.btn ? `${p} · товч (оролт)` : `${p}`]); return o; };
   const varOpts = () => cf.vars.map((v) => [v, v]);
-  const condH = (i, c) => (cf.conds.length > 1 ? sel(i, "c.k", cf.conds.map((k) => [k, k === "btn" ? "товч дарагдсан" : k === "nbtn" ? "товч дараагүй" : "хувьсагч харьцуулах"]), c.k) : "") + (c.k === "cmp" ? sel(i, "c.a", varOpts(), c.a) + sel(i, "c.op", OPS.map((o) => [o, o]), c.op) + inp(i, "c.b", c.b, 44) : "");
+  const condH = (i, c) => (cf.conds.length > 1 ? sel(i, "c.k", cf.conds.map((k) => [k, k === "btn" ? "товч дарагдсан" : k === "nbtn" ? "товч дарагдаагүй" : "хувьсагч харьцуулах"]), c.k) : "") + (c.k === "cmp" ? sel(i, "c.a", varOpts(), c.a) + sel(i, "c.op", OPS.map((o) => [o, o]), c.op) + inp(i, "c.b", c.b, 44) : "");
   function rowHTML(r, i) {
     const b = r.b, col = BDEF[b.t][1], base = `margin:2px 0 2px ${r.d * 18}px;padding:4px 7px;border-radius:8px;background:${col};color:#fff;font:800 12.5px/1.65 Manrope,system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:4px;align-items:center;cursor:pointer;`;
     if (r.role === "end") return `<div data-row="${i}" style="${base}padding:0 9px;font-size:11px;opacity:.82">└ ${b.t === "if" ? "хэрэв — төгсгөл" : "давталт — төгсгөл"}</div>`;
@@ -394,7 +403,7 @@ function editor(X, cf, hooks) {
     if (!box) return;
     rev++; rows = flat(prog, 0, null, []);
     box.innerHTML = `<div style="font:600 12.5px/1.4 Manrope,system-ui,sans-serif;color:#0f172a">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin:2px 0 6px"><b style="font-size:13.5px">Блок программ</b><span data-m="cnt" style="color:#64748b;font-size:11.5px"></span></div>
+      ${hooks.top ? hooks.top() : ""}<div style="display:flex;justify-content:space-between;align-items:center;margin:2px 0 6px"><b style="font-size:13.5px">Блок программ</b><span data-m="cnt" style="color:#64748b;font-size:11.5px"></span></div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px"><select data-m="pal" aria-label="Блокийн төрөл" style="${FS}border:1px solid #cbd5e1;flex:1 1 180px;padding:5px">${cf.pal.map((k) => `<option value="${k}"${k === pal ? " selected" : ""}>${esc(BDEF[k][0])}</option>`).join("")}</select><button type="button" data-m="add" style="${BS}">＋ Нэмэх</button><button type="button" data-m="up" title="Дээш зөөх" aria-label="Дээш" style="${BS}">▲</button><button type="button" data-m="dn" title="Доош зөөх" aria-label="Доош" style="${BS}">▼</button><button type="button" data-m="del" title="Устгах" aria-label="Устгах" style="${BS}">✕</button></div>
       <div style="background:#f1f5f9;border:1px solid #e2e8f0;border-radius:10px;padding:6px;max-height:380px;overflow:auto">
         <div style="background:#b45309;color:#fff;border-radius:10px 10px 4px 4px;padding:4px 9px;font-weight:800;margin-bottom:2px">▶ void loop() — дахин дахин давтагдана</div>
@@ -477,14 +486,15 @@ function editor(X, cf, hooks) {
 const CFT = { sketch: "traffic_light.ino", pins: { 8: "явган ногоон", 9: "явган улаан", 10: "машины ногоон", 11: "машины шар", 12: "машины улаан", 13: "L — самбарын LED" }, btn: 2, vars: ["n", "ms", "req"], fl: new Set(), pal: ["write", "delay", "wait", "if", "repeat", "set", "add"], conds: ["btn", "nbtn", "cmp"], defPin: 12 };
 const LP = [12, 11, 10, 9, 8]; // код дахь битийн дараалал: 0 машин У, 1 Ш, 2 Н, 3 явган У, 4 явган Н
 const CARN = ["бүгд унтарсан", "УЛААН", "ШАР", "УЛААН+ШАР", "НОГООН", "УЛААН+НОГООН", "ШАР+НОГООН", "бүгд асаалттай"], PEDN = ["унтарсан", "УЛААН", "НОГООН", "У+Н"];
+const CARS = ["унтарсан", "УЛААН", "ШАР", "У+Ш", "НОГООН", "У+Н", "Ш+Н", "У+Ш+Н"]; // шууд заалтын нарийн нүдэнд багтах богино нэр
 const PED_STD = () => [B.W(12, 0), B.W(10, 1), B.W(9, 1), B.W(8, 0)];
 const TT = {
   blink: { n: "Blink: улаан LED 1 с асах / 1 с унтрах", p: () => [B.W(12, 1), B.D(1000), B.W(12, 0), B.D(1000)] },
   cyc_bug: { n: "Гэрлэн дохио — алдаатай (delay дутуу)", p: () => [B.W(10, 1), B.D(5000), B.W(10, 0), B.W(11, 1), B.W(11, 0), B.W(12, 1), B.D(5000), B.W(12, 0)] },
   cyc_pin: { n: "Гэрлэн дохио — алдаатай (буруу пин)", p: () => [B.W(10, 1), B.D(5000), B.W(10, 0), B.W(7, 1), B.D(2000), B.W(7, 0), B.W(12, 1), B.D(5000), B.W(12, 0)] },
   cyc_ok: { n: "Гэрлэн дохио — зөв (5 / 2 / 5 с)", p: () => [B.W(10, 1), B.D(5000), B.W(10, 0), B.W(11, 1), B.D(2000), B.W(11, 0), B.W(12, 1), B.D(5000), B.W(12, 0)] },
-  ped_once: { n: "Явган хүний гарц — алдаатай (товчийг нэг агшинд шалгана)", p: () => [...PED_STD(), B.D(5000), B.IF(BTN(), [B.W(10, 0), B.W(11, 1), B.D(2000), B.W(11, 0), B.W(12, 1), B.D(1000), B.W(9, 0), B.W(8, 1), B.D(5000), B.W(8, 0), B.W(9, 1), B.D(1000)])] },
-  ped_ok: { n: "Явган хүний гарц — зөв (дуудлагыг req-д санана)", p: () => [...PED_STD(), B.S("req", 0), B.R(50, [B.D(100), B.IF(BTN(), [B.S("req", 1)])]), B.IF(CMP("req", "==", 0), [B.WT(BTN())]), B.W(10, 0), B.W(11, 1), B.D(2000), B.W(11, 0), B.W(12, 1), B.D(1000), B.W(9, 0), B.W(8, 1), B.D(4000), B.R(4, [B.W(8, 0), B.D(250), B.W(8, 1), B.D(250)]), B.W(8, 0), B.W(9, 1), B.D(1000)] },
+  ped_once: { n: "Явган гарц — алдаатай (товч алгасна)", p: () => [...PED_STD(), B.D(5000), B.IF(BTN(), [B.W(10, 0), B.W(11, 1), B.D(2000), B.W(11, 0), B.W(12, 1), B.D(1000), B.W(9, 0), B.W(8, 1), B.D(5000), B.W(8, 0), B.W(9, 1), B.D(1000)])] },
+  ped_ok: { n: "Явган гарц — зөв (дуудлагыг санана)", p: () => [...PED_STD(), B.S("req", 0), B.R(50, [B.D(100), B.IF(BTN(), [B.S("req", 1)])]), B.IF(CMP("req", "==", 0), [B.WT(BTN())]), B.W(10, 0), B.W(11, 1), B.D(2000), B.W(11, 0), B.W(12, 1), B.D(1000), B.W(9, 0), B.W(8, 1), B.D(4000), B.R(4, [B.W(8, 0), B.D(250), B.W(8, 1), B.D(250)]), B.W(8, 0), B.W(9, 1), B.D(1000)] },
   empty: { n: "Хоосон — өөрөө угсрах", p: () => [] },
 };
 const TASK = {
@@ -510,6 +520,7 @@ function judge(task, c, d) {
   if (task === "blink") return ["1.00 ± 0.10", near(d, 1, 0.1) ? "✓" : "✗"];
   if (task === "cycle") { const want = { 4: 5, 2: 2, 1: 5 }[car]; return want ? [`${want}.00 ± 0.25`, near(d, want, 0.25) ? "✓" : "✗"] : ["нэг гэрэл", "✗"]; }
   if ((ped & 2) && (car & 6)) return ["зэрэг ногоон хориотой", "✗ АЮУЛ"];
+  if ((ped & 2) && !(car & 1)) return ["машинд улаан байх ёстой", "✗"];
   if (car === 2) return ["≥ 1.5", d >= 1.5 ? "✓" : "✗"];
   if (car === 4) return ["≥ 5", d >= 5 ? "✓" : "✗"];
   if (ped & 2) return ["явган (нийт ≥ 4)", "·"];
@@ -541,13 +552,14 @@ function anaTraffic(task, R) {
     if (!sig.some((x) => x.c === 2) && M.tch[11] && M.pulse[11]) hint.unshift("Шар гэрэл асаад шууд унтарч байна: «пин 11 ← HIGH»-ийн дараа «хүлээх 2000 мс» блок нэм.");
     if (!M.tch[11]) hint.push("Шар гэрэл (пин 11)-д бичдэг блок алга.");
   } else {
-    let conf = 0, dark = 0; const ph = []; let op = null, gap = 0;
-    for (let k = 0; k < N; k++) { const c = codes[k]; if ((c & 16) && (c & 6)) conf++;
+    let conf = 0, dark = 0, noRed = 0; const ph = []; let op = null, gap = 0;
+    for (let k = 0; k < N; k++) { const c = codes[k]; if ((c & 16) && (c & 6)) conf++; else if ((c & 16) && !(c & 1)) noRed++;
       if (c & 16) { if (!op) op = [k, k]; op[1] = k; gap = 0; } else if (op) { if ((c & 8) || ++gap > 60) { ph.push(op); op = null; gap = 0; } }
       if (!(c & 24) && !op) dark++; }
     if (op) ph.push(op);
     const P = ph.map(([a, b]) => ({ a: a / 100, b: (b + 1) / 100, open: b >= N - 2 }));
     items.push([conf === 0, conf ? `АЮУЛ: машин ба явган хүнд ${(conf / 100).toFixed(2)} с зэрэг ногоон/шар асав` : "Машин ба явган хүнд хэзээ ч зэрэг ногоон асахгүй"]);
+    if (P.length) items.push([noRed < 5, noRed < 5 ? "Явган ногоон үед машинд улаан асна" : `Явган ногоон үед машины улаан ${(noRed / 100).toFixed(2)} с унтраалттай байв — машинд зогсох дохио алга`]);
     const resp = PRESSES.map(([pa]) => { const q = P.find((x) => x.b > pa); return q ? Math.max(0, q.a - pa) : Infinity; });
     items.push([resp.every((r) => r <= 12), "Дуудлагад хариулсан: " + PRESSES.map(([pa], i) => `${pa.toFixed(1)} с → ${isFinite(resp[i]) ? "+" + resp[i].toFixed(1) + " с" : "хариугүй"}`).join("; ") + " (≤ 12 с)"]);
     let unreq = 0, prevEnd = -1; for (const q of P) { if (!PRESSES.some(([pa]) => pa > prevEnd - 0.01 && pa <= q.a + 0.01)) unreq++; prevEnd = q.b; }
@@ -560,7 +572,8 @@ function anaTraffic(task, R) {
     const gs = car.filter((x) => x.c === 4), shortG = gs.filter((x) => !x.open && x.d < 4.95);
     items.push([gs.length > 0 && !shortG.length, gs.length ? (shortG.length ? `Машины ногоон хэт богино: ${f2(shortG[0].d)} с (≥ 5 с)` : "Машинд дор хаяж 5 с ногоон") : "Машины ногоон асаагүй"]);
     items.push([dark < 60, dark < 60 ? "Явган гэрэл үргэлж (улаан эсвэл ногоон) асна" : `Явган гэрэл ${(dark / 100).toFixed(1)} с бүрэн унтарсан`]);
-    if (resp.some((r) => !isFinite(r) || r > 12)) hint.push("Дарсан мөчид программ delay дотор байсан тул товчийг уншсангүй. Ногоон үед 100 мс тутам товч шалгаж, дуудлагыг «req» хувьсагчид санаарай (жишээ: «явган хүний гарц — зөв»).");
+    if (resp.some((r) => !isFinite(r) || r > 12)) { let rb = false; walk(M.prog, (b) => { if (b.c && b.c.k !== "cmp") rb = true; });
+      hint.push(rb ? "Товч дарах мөчид программ delay дотор байвал товчийг уншихгүй — дуудлага алдагдана. Ногоон үед 100 мс тутам товч шалгаж, дуудлагыг «req» хувьсагчид санаарай (жишээ программ: «Явган гарц — зөв»)." : "Программ товчийг (пин 2) огт уншихгүй байна — «хэрэв товч дарагдсан бол» эсвэл «товч дарагдсан болтол хүлээх» блок нэмээрэй."); }
   }
   return { items, hint, ok: items.every((x) => x[0]) };
 }
@@ -574,7 +587,7 @@ function traffic(X) {
   const hw = (cc, r) => K.W(BBo.g, BBo.hole(cc, r)), uw = (k) => K.W(U.g, U.hole(k));
   const LEDC = ["#ef4444", "#facc15", "#22c55e", "#ef4444", "#22c55e"], WIRE = ["#dc2626", "#eab308", "#16a34a", "#f97316", "#0ea5e9"], leds = [];
   LP.forEach((pin, j) => {
-    const c0 = 3 + 5 * j, L1 = K.led(LEDC[j]); const a = hw(c0, "g"), b = hw(c0 + 1, "g"); L1.g.position.set((a[0] + b[0]) / 2, a[1], a[2]); X.g.add(L1.g); leds.push(L1);
+    const c0 = 2 + 5 * j, L1 = K.led(LEDC[j]); const a = hw(c0, "g"), b = hw(c0 + 1, "g"); L1.g.position.set((a[0] + b[0]) / 2, a[1], a[2]); X.g.add(L1.g); leds.push(L1);
     X.tag(L1.g, `LED (${cf.pins[pin]}) — пин ${pin}; урт хөл (анод) ${c0}-р багана, богино хөл (катод) ${c0 + 1}-р багана`);
     const R1 = K.res(0.242, ["#dc2626", "#dc2626", "#7c2d12", "#c9a227"]), r1 = hw(c0 + 1, "i"), r2 = hw(c0 + 1, "-t"); R1.position.set(r1[0], r1[1], (r1[2] + r2[2]) / 2); R1.rotation.y = Math.PI / 2; X.g.add(R1);
     X.tag(R1, "Резистор 220 Ом (улаан-улаан-хүрэн-алт) — LED-ийн гүйдлийг ≈ 13 мА болгож хязгаарлана");
@@ -585,7 +598,7 @@ function traffic(X) {
   K.jumper(uw("D2"), hw(26, "j"), "#a855f7"); K.jumper(hw(28, "a"), hw(28, "-b"), "#111827", 0.08); K.jumper(hw(29, "-t"), hw(29, "-b"), "#111827", 0.22);
   { const a = hw(30, "h"); ["#dc2626", "#eab308", "#16a34a", "#f97316", "#0ea5e9", "#111827"].forEach((cc, i) => { const dz = (i - 2.5) * 0.034; X.g.add(X.tube([[a[0], a[1] - 0.02, a[2] + dz], [a[0], a[1] + 0.14, a[2] + dz], [a[0] + 0.3, 0.16, a[2] + dz + 0.04], [1.35, 0.05, 0.36 + dz], [1.62, 0.09, 0.3 + dz]], 0.013, cc, { seg: 28 })); });
     X.tag(X.add(X.box(0.12, 0.09, 0.3, "#111827", { r: 0.5 }), 1.68, 0.06, 0.3), "Макетын гэрлүүд хавтангийн LED-үүдтэй зэрэгцээ холбогдсон (6 утастай кабель)"); }
-  X.tag(TB.g, "Товч (пин 2, INPUT_PULLUP): дараагүй үед HIGH, дарахад GND-д холбогдож LOW", () => press());
+  X.tag(TB.g, "Товч (пин 2, INPUT_PULLUP): дарагдаагүй үед HIGH, дарахад GND-д холбогдож LOW. Дарж үзээрэй", () => press());
   const LB = U.usb(); K.cable([[U.g.position.x + LB[0] - 0.05, LB[1], U.g.position.z + LB[2]], [-4.55, 0.05, 0.4], [-4.4, 0.04, -1.2], [-3.75, 0.05, -1.75], [-3.45, 0.05, -1.95]]);
   // ---- уулзварын загвар ----
   const DX = 4.0, base = X.add(X.box(4.8, 0.06, 6.4, "#cfae7e", { r: 0.8 }), DX, 0, 0); X.tag(base, "Гэрлэн дохионы загвар (масштабын макет)");
@@ -629,21 +642,25 @@ function traffic(X) {
 
   /* ---- төлөв ---- */
   const acc = new Float64Array(14), duty = new Float32Array(14), fAcc = new Float32Array(14), bright = new Float32Array(14);
-  let M = null, up = null, run = 0, upT = 0, kb = 0, vTarget = 0, hold = false, pressUntil = -1, logLive = true, curCode = 0, ideSig = "", ideT = 0, hlT = 0, plotT = 0, nPress = 0;
-  let pgPrev = false, E = [], segC = -1, segT0 = 0, carZ = 2.5, carV = 0, manX = 5.75, manDir = -1, manWalk = 0, warnT = 0, warned = false, out = ["Самбарт үйлдвэрийн Blink программ ажиллаж байна (пин 13)."];
-  const pressed = () => hold || (M && M.t < pressUntil);
+  let M = null, up = null, run = 0, upT = 0, kb = 0, vTarget = 0, holdP = null, pid = 1 + Math.floor(Math.random() * 1e9), logLive = true, curCode = 0, ideSig = "", ideT = 0, ideUp = null, ideG = null, hlT = 0, plotT = 0, nPress = 0;
+  let pgPrev = false, E = [], segC = -1, segT0 = 0, carZ = 2.5, carV = 0, manX = 5.75, manDir = -1, manWalk = 0, warnT = 0, warnM = 0, warned = false, out = ["Самбарт үйлдвэрийн Blink программ ажиллаж байна (пин 13)."];
+  // товчны даралт: [id, эхлэл, төгсгөл] (виртуал мс). id — хамтрагчийн самбарт нэг л удаа давтагдахын тулд
+  const PL = [], seenP = new Set();
+  const pressed = () => { if (!M) return false; for (let i = PL.length - 1; i >= 0; i--) if (M.t >= PL[i][1] && M.t < PL[i][2]) return true; return false; };
+  function addPress(dur, id) { if (!M) return null; const q = [id || ++pid, M.t, M.t + dur]; seenP.add(q[0]); PL.push(q); if (PL.length > 24) PL.shift(); return q; }
   const env = { btn: () => pressed(), adc: () => 0, print() {} };
   const BASEY = [4, 3, 2, 1, 0], COL = { on: X.col("#5a5a5a"), off: X.col("#2a2a2a"), fr: X.col("#ff6b6b"), fg: X.col("#7dffb0"), fo: X.col("#3a3a3a") };
-  const ed = editor(X, cf, { dirty: () => !up || JSON.stringify(up) !== JSON.stringify(ed.prog), edit: () => { X.step(1); X.sync(); } });
-  function press() { if (!M) return X.note("Самбар ажиллаагүй байна"); pressUntil = M.t + 500; nPress++; X.step(3); }
+  const ed = editor(X, cf, { dirty: () => !up || JSON.stringify(up) !== JSON.stringify(ed.prog), edit: () => { X.step(1); X.sync(); },
+    top: () => `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:7px 9px;margin:0 0 8px;font-size:12.5px;line-height:1.45"><b>Даалгавар.</b> ${esc((TASK[X.p.task] || TASK.cycle).goal)}</div>` });
+  function press() { if (!addPress(500)) return X.note("Самбар ачаалагдаж байна — түр хүлээнэ үү"); nPress++; X.step(3); }
   function chartReset(t0) { E = BASEY.map((y) => [[t0, y]]); X.plotClear(); }
-  function factory() { M = mk(FACTORY(), cf); run = 0; kb = 0; vTarget = 0; up = null; chartReset(0); segC = -1; }
-  function startRun() { M = mk(clone(up), cf); run = 2; kb = 0; vTarget = 0; pressUntil = -1; segC = -1; segT0 = 0; chartReset(0); X.chartCfg({ xr: [0, 30] }); out.push("Done uploading. Самбар дахин асаж программ эхэллээ."); X.act("up", { n: "Дахин Upload", icon: "reset" }); }
+  function factory() { M = mk(FACTORY(), cf); run = 0; kb = 0; vTarget = 0; up = null; PL.length = 0; holdP = null; chartReset(0); segC = -1; }
+  function startRun() { M = mk(clone(up), cf); run = 2; kb = 0; vTarget = 0; PL.length = 0; holdP = null; warned = false; segC = -1; segT0 = 0; chartReset(0); X.chartCfg({ xr: [0, 30] }); out.push("Done uploading. Самбар дахин асаж программ эхэллээ."); X.act("up", { n: "Дахин Upload", icon: "reset" }); }
   function upload() {
     const P = ed.prog, { errs, warns } = checkProg(P, cf);
     out = ["Compiling sketch…"];
     if (errs.length) { errs.forEach((e) => out.push("✗ error: " + e)); out.push("Compilation error — ачаалсангүй."); X.result(`<b style="color:#b91c1c">Компиляцын алдаа — самбарт ачаалсангүй</b><br>${errs.map((e) => "✗ " + esc(e)).join("<br>")}`); X.note(errs[0], true); ideSig = ""; return; }
-    const g = genC(P, cf); out.push(`Sketch uses ${924 + countB(P) * 22} bytes (2%) of program storage space. Maximum is 32256 bytes.`);
+    const g = genC(P, cf); { const sz = 924 + countB(P) * 22; out.push(`Sketch uses ${sz} bytes (${Math.round(sz / 322.56)}%) of program storage space. Maximum is 32256 bytes.`); }
     warns.forEach((w) => out.push("⚠ warning: " + w)); out.push("Uploading… avrdude: 115200 baud");
     X.result(warns.length ? `<b>Ачааллаа.</b> Анхааруулга:<br>${warns.map((w) => "⚠ " + esc(w)).join("<br>")}` : null);
     up = clone(P); run = 1; upT = 0; M = null; logLive = true; X.clearRows(); ed.msg(); X.step(0); X.step(2); ideSig = ""; void g;
@@ -686,15 +703,17 @@ function traffic(X) {
     car.position.z = carZ;
     // явган зорчигч
     const pg = bright[8] > 0.5 && run !== 1; if (manWalk === 0 && pg && !pgPrev) manWalk = 1; pgPrev = pg;
-    if (manWalk) { manX += manDir * 0.45 * vdt; const goal = manDir < 0 ? 2.95 : 5.75; if ((manDir < 0 && manX <= goal) || (manDir > 0 && manX >= goal)) { manX = goal; manWalk = 0; manDir = -manDir; } }
+    if (manWalk) { manX += manDir * 0.8 * vdt; const goal = manDir < 0 ? 2.95 : 5.75; if ((manDir < 0 && manX <= goal) || (manDir > 0 && manX >= goal)) { manX = goal; manWalk = 0; manDir = -manDir; } }
     man.position.x = manX; man.rotation.y = manDir < 0 ? -Math.PI / 2 : Math.PI / 2; const sw = manWalk ? Math.sin(performance.now() / 110) * 0.5 : 0; legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
     const danger = manWalk && manX > 3.35 && manX < 5.05 && front < 0.15 && carZ + 0.47 > -1.05 && carV > 0.2;
-    if (danger) { warnT = 1.5; if (!warned) { warned = true; X.note("⚠ Машин гарцаар явган хүн гарч байхад орж ирлээ — гэрлүүд зэрэг ногоон байна!", true); } }
-    warnT -= dt; lblWarn.show(warnT > 0 || ((curCode & 16) && (curCode & 6) && run === 2));
+    if (danger) { warnT = 1.5; if (!warned) { warned = true; X.note("⚠ Явган хүн гарц дээр байхад машин орж ирлээ — явган ногооны үед машиныг улаанаар зогсооно уу!", true); } }
+    warnT -= dt; const both = !!((curCode & 16) && (curCode & 6) && run === 2), wm = both ? 2 : warnT > 0 ? 1 : 0;
+    if (wm !== warnM) { warnM = wm; if (wm) lblWarn.set(wm === 2 ? "⚠ АЮУЛ: зэрэг ногоон!" : "⚠ АЮУЛ: гарц дээр хүн байна!"); lblWarn.show(wm > 0); }
   }
   function ide(dt) {
     ideT -= dt; if (ideT > 0) return; ideT = 0.25;
-    const g = up ? genC(up, cf) : null, hl = g && M && run === 2 && g.at.has(M.cur) ? g.at.get(M.cur) : -1;
+    if (ideUp !== up) { ideUp = up; ideG = up ? genC(up, cf) : null; }
+    const g = ideG, hl = g && M && run === 2 && g.at.has(M.cur) ? g.at.get(M.cur) : -1;
     const sig = [run, hl, out.length, out[out.length - 1], up ? 1 : 0].join("|"); if (sig === ideSig) return; ideSig = sig;
     drawIDE(LAP, { file: cf.sketch, lines: g ? g.L : ["// Blink — Uno-д үйлдвэрээс суусан жишээ", "void setup() {", "  pinMode(13, OUTPUT);", "}", "void loop() {", "  digitalWrite(13, HIGH);", "  delay(1000);", "  digitalWrite(13, LOW);", "  delay(1000);", "}"], hl, upl: run === 1, out, status: run === 1 ? "Uploading…" : run === 2 ? "Ажиллаж байна · виртуал цаг " + (M.t / 1000).toFixed(1) + " с" : "Бэлэн" });
   }
@@ -723,9 +742,9 @@ function traffic(X) {
     kit: ["Arduino Uno R3 (ATmega328P, 16 МГц), USB кабель, компьютер (Arduino IDE)", "Туршилтын хавтан 400 нүхтэй, холбох утас", "LED 5 мм: улаан 2, шар 1, ногоон 2", "Резистор 220 Ом × 5 (улаан-улаан-хүрэн-алт)", "Тактил товч 6×6 мм (INPUT_PULLUP)", "Гэрлэн дохио ба явган хүний гарцны макет"],
     theory: "<p><b>Микроконтроллер</b> — нэг чип дээрх жижиг компьютер: процессор, санах ой, оролт/гаралтын пин. Arduino программ хоёр хэсэгтэй: <code>setup()</code> нэг удаа (пинийн горим), <code>loop()</code> тасралтгүй дахин дахин ажиллана.</p>" +
       "<p><b>digitalWrite(пин, HIGH)</b> — пинд 5 В өгч LED асаана, <b>LOW</b> — 0 В. <b>delay(мс)</b> — тухайн хугацаанд программыг зогсооно: 1 с = 1000 мс. Delay-гүй бол команд хэдхэн микросекундэд биелж, гэрэл анивчсан ч нүдэнд харагдахгүй.</p>" +
-      "<p><b>LED-ийн резистор:</b> R = (U − U<sub>LED</sub>) / I = (5 − 2) / 0.013 ≈ 220 Ом. Резисторгүй бол гүйдэл хэт их болж LED, пин гэмтэнэ (пин бүр ≤ 20 мА).</p>" +
-      "<p><b>Товч, INPUT_PULLUP:</b> дотоод 20–50 кОм резистор пинийг 5 В руу татна → дараагүй үед <code>digitalRead(2) == HIGH</code>, дарахад GND-д холбогдож LOW.</p>" +
-      "<p><b>Санах (polling):</b> <code>delay(5000)</code>-ын үед программ товчийг уншдаггүй — тэр хооронд дарсан дуудлага алдагдана. Шийдэл: богино (100 мс) алхмаар олон удаа шалгаж, <code>req = 1</code> гэж хувьсагчид хадгална.</p>" +
+      "<p><b>LED-ийн резистор:</b> R = (U − U<sub>LED</sub>) / I = (5 − 2) / 0.015 = 200 Ом → ойрын стандарт утга <b>220 Ом</b>; тэгвэл I = 3 / 220 ≈ 13.6 мА. Резисторгүй бол гүйдэл хэт их болж LED, пин гэмтэнэ (пин бүр ≤ 20 мА).</p>" +
+      "<p><b>Товч, INPUT_PULLUP:</b> дотоод 20–50 кОм резистор пинийг 5 В руу татна → товч дарагдаагүй үед <code>digitalRead(2) == HIGH</code>, дарахад пин GND-д холбогдож <code>LOW</code> болно.</p>" +
+      "<p><b>Товчийг байнга шалгах (polling):</b> <code>delay(5000)</code>-ын үед программ товчийг уншдаггүй — тэр хооронд дарсан дуудлага алдагдана. Шийдэл: богино (100 мс) алхмаар олон удаа шалгаж, дарагдсан бол <code>req = 1</code> гэж хувьсагчид санана.</p>" +
       "<p><b>Гэрлэн дохионы дүрэм:</b> ногоон → шар (2–3 с) → улаан; явган хүнд ногоон асахаас өмнө машин бүрэн зогссон байх (бүх-улаан 1 с), машин ба явган хүнд хэзээ ч зэрэг ногоон асахгүй.</p>",
     safety: "Хэлхээг зөвхөн USB тэжээл (5 В)-ээр туршина. LED-ийг резисторгүй холбож болохгүй; пин бүрээс 20 мА-аас их гүйдэл авахгүй. Утсыг тэжээлтэй үед сугалж, залгахгүй — эхлээд USB-г салга. Бодит замын хөдөлгөөнд зөвхөн мэргэжлийн гэрлэн дохионы хянагч хэрэглэдэг.",
     steps: ["Даалгавраа сонгож, хэлхээг (пин 8–12 LED, пин 2 товч) ажиглана", "Блокоор программаа угсарна / засна (блок нэмэх, утга өөрчлөх, зөөх)", "«Upload» — программыг самбарт ачаалж гэрлийг ажиглана", "Явган хүний товчийг дарж хариу үйлдлийг шалгана", "«Шалгах» — хугацааны хүснэгт, график, шалгуурыг харна", "Алдааг засаад бүх шалгуурыг ✓ болгоно"],
@@ -735,9 +754,9 @@ function traffic(X) {
       { k: "spd", n: "Виртуал цагийн хурд", opts: [[1, "×1 — бодит хугацаа"], [2, "×2 — хурдан"], [5, "×5"], [10, "×10"]], v: 2 },
     ],
     actions: [{ k: "up", n: "Upload — самбарт ачаалах", pri: true, icon: "play" }, { k: "btn", n: "Явган хүний товч (дарж байх)", hold: true, icon: "plus" }, { k: "chk", n: "Шалгах (виртуал туршилт)", icon: "check" }],
-    chart: { x: "t, с", y: "гэрэл: У·Ш·Н (машин), У·Н (явган)", type: "line", yr: [-0.3, 5.1], xr: [0, 30], series: [{ n: "У", c: "#dc2626" }, { n: "Ш", c: "#d97706" }, { n: "Н", c: "#16a34a" }, { n: "яв.У", c: "#9f1239" }, { n: "яв.Н", c: "#0d9488" }] },
+    chart: { x: "t, с", y: "гэрэл (дээш — асаалттай)", type: "line", yr: [-0.3, 5.1], xr: [0, 30], series: [{ n: "У", c: "#dc2626" }, { n: "Ш", c: "#d97706" }, { n: "Н", c: "#16a34a" }, { n: "яв.У", c: "#9f1239" }, { n: "яв.Н", c: "#0d9488" }] },
     cols: ["t, с", "Машины гэрэл", "Явган гэрэл", "Үргэлжлэх, с", "Шаардлага", "✓/✗"],
-    view: { pos: [1.1, 8.0, 10.0], target: [1.1, 0.35, 0.15] },
+    view: viewOf([1.1, 8.0, 10.0], [1.1, 0.35, 0.15], 1.4),
     reset() {
       const box = X.ui(" "); ed.mount(box);
       loadTpl(X.p.tpl); factory(); X.result(null);
@@ -749,7 +768,10 @@ function traffic(X) {
     },
     onAction(k, down) {
       if (k === "up") upload();
-      else if (k === "btn") { hold = !!down; if (down) { if (!M) X.note("Самбар ачаалагдаж байна…"); nPress++; X.step(3); } }
+      else if (k === "btn") {
+        if (down) { holdP = addPress(1e12); if (!holdP) X.note("Самбар ачаалагдаж байна — түр хүлээнэ үү"); else { nPress++; X.step(3); } }
+        else if (holdP) { holdP[2] = Math.max(M ? M.t : 0, holdP[1] + 250); holdP = null; } // богино товшилт ч 250 мс үргэлжилнэ (100 мс-ийн шалгалт алгасахгүй)
+      }
       else if (k === "chk") doCheck();
     },
     tick(dt) {
@@ -758,13 +780,26 @@ function traffic(X) {
     },
     read() {
       const t = M ? M.t / 1000 : 0;
-      return [["Самбар", run === 2 ? "таны программ" : run === 1 ? "Upload…" : "Blink (үйлдвэрийн)"], ["Виртуал цаг", t.toFixed(1), "с"], ["Машины гэрэл", run === 1 ? "—" : CARN[curCode & 7]], ["Явган гэрэл", run === 1 ? "—" : PEDN[(curCode >> 3) & 3]], ["Товч (пин 2)", pressed() ? "LOW — дарагдсан" : "HIGH"]];
+      return [["Самбарт", run === 2 ? "таны код" : run === 1 ? "Upload…" : "Blink"], ["Виртуал цаг", t.toFixed(1), "с"], ["Машины гэрэл", run === 1 ? "—" : CARS[curCode & 7]], ["Явган гэрэл", run === 1 ? "—" : PEDN[(curCode >> 3) & 3]], ["Товч (пин 2)", pressed() ? "LOW ↓" : "HIGH"]];
     },
     busy: () => run > 0,
-    snap: () => ({ p: ed.prog, u: up, r: run, t: M ? Math.round(M.t) : 0 }),
+    snap: () => ({ p: ed.prog, u: up, r: run, t: M ? Math.round(M.t) : 0, b: PL.map((q) => [q[0], Math.round(q[1]), Math.round(Math.min(q[2], q[1] + 60000))]) }),
+    // Хамтрагчийн төлөв 1.2 с тутам ирнэ: программ өөрчлөгдсөн үед л дахин эхлүүлнэ; хоцорсон бол урагш гүйлгэнэ; шинэ даралтыг нэг удаа давтана
     load(s) {
-      if (!s) return; ed.set(sanitize(s.p, cf));
-      if (s.u && s.r) { up = sanitize(s.u, cf); startRun(); const tgt = clamp(+s.t || 0, 0, 120000); logLive = false; while ((kb + 1) * 10 <= tgt) { bucket(M, (kb + 1) * 10, env, acc, duty, 60); onBucket(kb / 100); kb++; } vTarget = kb * 10; logLive = true; }
+      if (!s) return;
+      const p = sanitize(s.p, cf); if (bare(p) !== bare(ed.prog)) ed.set(p);
+      if (s.u && s.r) {
+        const u = sanitize(s.u, cf), tgt = +s.t > 0 ? +s.t : 0, spd = +X.p.spd || 1; let jump = false;
+        if (!(run === 2 && M && up && bare(u) === bare(up))) { up = u; startRun(); logLive = true; jump = true; }
+        if (tgt > M.t + 2500 * spd) jump = true;
+        if (jump) { // урагш гүйлгэх (нэг удаад ≤ 120 виртуал с; үлдсэнийг дараагийн төлөвөөр гүйцэнэ)
+          const lim = kb + 12000, ll = logLive; logLive = false;
+          while ((kb + 1) * 10 <= tgt && kb < lim) { bucket(M, (kb + 1) * 10, env, acc, duty, 60); onBucket(kb / 100); kb++; }
+          vTarget = kb * 10; logLive = ll; E = BASEY.map((y, j) => [[kb / 100, y + ((Math.max(0, segC) >> j) & 1) * 0.8]]);
+        }
+        for (const q of Array.isArray(s.b) ? s.b.slice(-24) : []) { const id = Array.isArray(q) ? +q[0] : 0; if (!(id > 0) || seenP.has(id)) continue; seenP.add(id);
+          if (+q[2] >= tgt - 4000 * spd) addPress(clamp((+q[2] || 0) - (+q[1] || 0), 250, 2000), id); }
+      } else if (run) { factory(); X.act("up", { n: "Upload — самбарт ачаалах", icon: "play" }); }
       ed.msg();
     },
     dispose() { M = null; },
@@ -775,9 +810,9 @@ function traffic(X) {
 const CFH = { sketch: "fan_thermo.ino", pins: { 9: "сэнс (TIP120 → мотор)", 13: "L — самбарын LED" }, btn: 0, vars: ["t", "pwm", "n"], fl: new Set(["t"]), pal: ["read", "print", "if", "write", "pwm", "map", "delay", "repeat", "set", "add"], conds: ["cmp"], defPin: 9 };
 const RDP = () => [B.RD("t"), B.PR("ser", "t"), B.PR("lcd1", "t")];
 const TH = {
-  onoff: { n: "Нэг босго: t > 30 °C бол асаах, үгүй бол унтраах", p: () => [...RDP(), B.IF(CMP("t", ">", 30), [B.W(9, 1)], [B.W(9, 0)]), B.D(500)] },
-  hyst: { n: "Гистерезис: 30 °C-аас дээш асаах, 28 °C-аас доош унтраах", p: () => [...RDP(), B.IF(CMP("t", ">", 30), [B.W(9, 1)]), B.IF(CMP("t", "<", 28), [B.W(9, 0)]), B.D(500)] },
-  pwm: { n: "PWM: хурд температурт пропорциональ (26…34 °C)", p: () => [B.RD("t"), B.MP("pwm", "t", 26, 34), B.P(9, "pwm"), B.PR("ser", "t"), B.PR("lcd1", "t"), B.PR("lcd2", "pwm"), B.D(500)] },
+  onoff: { n: "Нэг босго: t > 30 °C бол асаана", p: () => [...RDP(), B.IF(CMP("t", ">", 30), [B.W(9, 1)], [B.W(9, 0)]), B.D(500)] },
+  hyst: { n: "Гистерезис: асаах 30 °C, унтраах 28 °C", p: () => [...RDP(), B.IF(CMP("t", ">", 30), [B.W(9, 1)]), B.IF(CMP("t", "<", 28), [B.W(9, 0)]), B.D(500)] },
+  pwm: { n: "PWM: хурд ~ температур (26…34 °C)", p: () => [B.RD("t"), B.MP("pwm", "t", 26, 34), B.P(9, "pwm"), B.PR("ser", "t"), B.PR("lcd1", "t"), B.PR("lcd2", "pwm"), B.D(500)] },
   bug_read: { n: "Алдаатай: температур уншаагүй", p: () => [B.PR("ser", "t"), B.PR("lcd1", "t"), B.IF(CMP("t", ">", 30), [B.W(9, 1)], [B.W(9, 0)]), B.D(500)] },
   bug_delay: { n: "Алдаатай: delay алга (Serial үерлэнэ)", p: () => [...RDP(), B.IF(CMP("t", ">", 30), [B.W(9, 1)], [B.W(9, 0)])] },
   empty: { n: "Хоосон — өөрөө угсрах", p: () => [] },
@@ -795,7 +830,7 @@ function simThermo(prog, P, dur, seed) {
   const r = rng(seed), S = { Ta: P.room, Ts: P.room, x: 0, s: 0 }, M = mk(clone(prog), CFH), acc = new Float64Array(14), duty = new Float32Array(14);
   const env = { btn: () => false, adc: () => adcOf(S, r), print() {} }, N = dur * 100, w0 = (dur - 120) * 100;
   let lastOn = 0, starts = 0, n = 0, sum = 0, mn = 1e9, mx = -1e9, on = 0;
-  for (let k = 0; k < N; k++) { bucket(M, (k + 1) * 10, env, acc, duty, 200); const d = duty[9]; phys(S, P, d, 0.01, r); const o = d > 0.02 ? 1 : 0;
+  for (let k = 0; k < N; k++) { bucket(M, (k + 1) * 10, env, acc, duty, 40); const d = duty[9]; phys(S, P, d, 0.01, r); const o = d > 0.02 ? 1 : 0;
     if (k >= w0) { if (o && !lastOn) starts++; sum += S.Ts; n++; mn = Math.min(mn, S.Ts); mx = Math.max(mx, S.Ts); on += d; } lastOn = o; }
   return { avg: sum / n, mn, mx, onPct: on / n * 100, starts: starts / 2 };
 }
@@ -817,12 +852,12 @@ function thermo(X) {
   for (const x of [-0.076, 0, 0.076]) K.put(tip, X.cyl(0.011, 0.011, 0.27, "#c0c4cc", { m: 0.8, seg: 6 }), x, -0.06, 0);
   { const t2 = X.text("TIP120", { w: 0.24, size: 40, color: "#e5e7eb" }); t2.position.set(0, 0.32, 0.069); tip.add(t2); }
   { const p = hw(11, "c"); tip.position.set(p[0], p[1], p[2]); X.g.add(tip); }
-  X.tag(tip, "TIP120 — Дарлингтон транзистор: пин 9-ийн бага гүйдлээр (≈ 4 мА) сэнсний их гүйдлийг (≈ 150 мА) асааж унтраана");
+  X.tag(tip, "TIP120 — Дарлингтон транзистор: пин 9-ийн бага гүйдлээр (≈ 3.6 мА) сэнсний их гүйдлийг (≈ 150 мА) асааж унтраана");
   { const R1 = K.res(0.305, ["#7c2d12", "#111111", "#dc2626", "#c9a227"]), a = hw(6, "a"), b = hw(10, "a"); R1.position.set((a[0] + b[0]) / 2, a[1], a[2]); X.g.add(R1); X.tag(R1, "Резистор 1 кОм (хүрэн-хар-улаан) — транзисторын базын гүйдлийг хязгаарлана"); }
   { const dg = new T.Group(); K.put(dg, K.cylX(0.04, 0.15, "#111827", { seg: 14 }), 0, 0.12, 0); K.put(dg, K.cylX(0.042, 0.025, "#d1d5db", { seg: 14 }), 0.06, 0.12, 0);
     dg.add(X.tube([[-0.121, -0.06, 0], [-0.121, 0.08, 0], [-0.09, 0.12, 0], [0.09, 0.12, 0], [0.121, 0.08, 0], [0.121, -0.06, 0]], 0.009, "#b8bcc4", { m: 0.8, seg: 24 }));
     const a = hw(11, "a"), b = hw(11, "+b"); dg.position.set(a[0], a[1], (a[2] + b[2]) / 2); dg.rotation.y = -Math.PI / 2; X.g.add(dg); X.tag(dg, "Диод 1N4007 — моторыг унтраахад үүсэх урвуу хүчдэлээс транзисторыг хамгаална"); }
-  K.jumper(uw("D9"), hw(6, "b"), "#f97316", 0.5); K.jumper(hw(12, "a"), hw(12, "-b"), "#111827", 0.06);
+  K.jumper(uw("D9"), hw(6, "b"), "#f97316", 0.5); K.jumper(hw(12, "a"), hw(13, "-b"), "#111827", 0.06);
   K.jumper(uw("V5"), hw(2, "+t"), "#dc2626", 0.55); K.jumper(uw("GND"), hw(3, "-t"), "#111827", 0.6);
   K.jumper(hw(25, "j"), hw(25, "+t"), "#dc2626", 0.08); K.jumper(hw(27, "j"), hw(27, "-t"), "#111827", 0.08); K.jumper(hw(26, "i"), uw("A0"), "#eab308", 0.45);
   K.jumper(hw(29, "-t"), hw(29, "-b"), "#111827", 0.25); K.jumper(hw(28, "+t"), hw(28, "+b"), "#dc2626", 0.3);
@@ -867,7 +902,7 @@ function thermo(X) {
   const acc = new Float64Array(14), duty = new Float32Array(14), r = rng(2024);
   const S = { Ta: 22, Ts: 22, x: 0, s: 0 }, SEC = 600, sT = new Float32Array(SEC), sOn = new Float32Array(SEC), sSt = new Uint8Array(SEC);
   let M = null, up = null, run = 0, upT = 0, kb = 0, vTarget = 0, secK = 0, secAcc = { t: 0, on: 0, n: 0, st: 0 }, lastOn = 0, nSec = 0, bri = 0, dFan = 0;
-  let ser = [], serN = 0, serRate = 0, serRateAcc = 0, lcd = ["                ", "                "], lcdSig = "", ideSig = "", ideT = 0, hlT = 0, uiSig = "", uiT = 0, out = ["Самбарт үйлдвэрийн Blink программ ажиллаж байна (пин 13)."];
+  let ser = [], serN = 0, serRate = 0, serRateAcc = 0, lcd = ["                ", "                "], lcdSig = "", ideSig = "", ideT = 0, ideUp = null, ideG = null, hlT = 0, uiSig = "", uiT = 0, out = ["Самбарт үйлдвэрийн Blink программ ажиллаж байна (пин 13)."];
   const env = { btn: () => false, adc: () => adcOf(S, r), print(dev, name, s) {
     if (dev === "ser") { ser.push(`${name} = ${s}`); if (ser.length > 14) ser.shift(); serN++; serRateAcc++; }
     else { const i = dev === "lcd1" ? 0 : 1, str = `${name}=${s}  `; lcd[i] = (str + lcd[i].slice(str.length)).slice(0, 16); } } };
@@ -880,7 +915,7 @@ function thermo(X) {
   function upload() {
     const P = ed.prog, { errs, warns } = checkProg(P, cf); out = ["Compiling sketch…"];
     if (errs.length) { errs.forEach((e) => out.push("✗ error: " + e)); X.result(`<b style="color:#b91c1c">Компиляцын алдаа — самбарт ачаалсангүй</b><br>${errs.map((e) => "✗ " + esc(e)).join("<br>")}`); X.note(errs[0], true); ideSig = ""; return; }
-    out.push(`Sketch uses ${2410 + countB(P) * 26} bytes (7%) of program storage space.`); warns.forEach((w) => out.push("⚠ warning: " + w)); out.push("Uploading…");
+    { const sz = 2410 + countB(P) * 26; out.push(`Sketch uses ${sz} bytes (${Math.round(sz / 322.56)}%) of program storage space.`); } warns.forEach((w) => out.push("⚠ warning: " + w)); out.push("Uploading…");
     X.result(warns.length ? `<b>Ачааллаа.</b> Анхааруулга:<br>${warns.map((w) => "⚠ " + esc(w)).join("<br>")}` : null);
     up = clone(P); run = 1; upT = 0; M = null; ed.msg(); X.step(0); X.step(2); let hasPwm = false; walk(up, (b) => { if (b.t === "pwm") hasPwm = true; }); if (hasPwm) X.step(5); ideSig = "";
   }
@@ -912,7 +947,8 @@ function thermo(X) {
   }
   function ide(dt) {
     ideT -= dt; if (ideT > 0) return; ideT = 0.3;
-    const g = up ? genC(up, cf) : null, hl = g && M && run === 2 && g.at.has(M.cur) ? g.at.get(M.cur) : -1, showSer = run === 2;
+    if (ideUp !== up) { ideUp = up; ideG = up ? genC(up, cf) : null; }
+    const g = ideG, hl = g && M && run === 2 && g.at.has(M.cur) ? g.at.get(M.cur) : -1, showSer = run === 2;
     const sig = [run, hl, serN, out.length].join("|"); if (sig === ideSig) return; ideSig = sig;
     drawIDE(LAP, { file: cf.sketch, lines: g ? g.L : ["// Blink — Uno-д үйлдвэрээс суусан жишээ", "void setup() {", "  pinMode(13, OUTPUT);", "}", "void loop() {", "  digitalWrite(13, HIGH);", "  delay(1000);", "  digitalWrite(13, LOW);", "  delay(1000);", "}"], hl, upl: run === 1, outTitle: showSer ? "Serial Monitor · 9600 baud" : "Output", out: showSer ? ser : out, status: run === 1 ? "Uploading…" : run === 2 ? `Ажиллаж байна · ${(M.t / 1000).toFixed(0)} с` : "Бэлэн" });
   }
@@ -921,14 +957,23 @@ function thermo(X) {
     const sig = serN + "|" + run + "|" + ed.rev; if (sig === uiSig) return; uiSig = sig;
     const el = ed.box() && ed.box().querySelector('[data-m="ser"]'); if (el) el.textContent = ser.length ? ser.slice(-8).join("\n") + (serRate > 40 ? `\n⚠ ${serRate} мөр/с — Serial үерлэж байна` : "") : run === 2 ? "(Serial рүү юу ч хэвлээгүй)" : "(программ ачаалаагүй)";
   }
+  let cmpQ = null; // «Харьцуулах»: 240 с-ийн виртуал туршилтыг кадр бүрд нэг программаар гүйцэтгэнэ (UI гацахгүй)
   function compare() {
+    if (cmpQ) return;
     const P = P_(), progs = [["Нэг босго (30 °C)", TH.onoff.p()], ["Гистерезис (30/28 °C)", TH.hyst.p()], ["PWM (26…34 °C)", TH.pwm.p()]];
-    const mine = ed.prog, { errs } = checkProg(mine, cf), bare = (p) => JSON.stringify(p, (k, v) => (k === "id" ? undefined : v));
-    if (!errs.length && mine.length && !progs.some(([, p]) => bare(p) === bare(mine))) progs.push(["Таны программ", mine]);
-    const res = progs.map(([n, p]) => [n, simThermo(p, P, 240, 77)]);
-    res.forEach(([n, s]) => X.row([n, P.room.toFixed(0), P.on ? P.lamp.toFixed(0) : "0", f2(s.avg), `${s.mn.toFixed(1)}…${s.mx.toFixed(1)}`, s.onPct.toFixed(0), s.starts.toFixed(1)]));
-    const a = res[0][1], b = res[1][1], c = res[2][1];
-    X.result(`<b>Харьцуулалт</b> (240 с, сүүлийн 120 с; өрөө ${P.room} °C, чийдэн ${P.on ? P.lamp : 0} Вт):<br>• Нэг босго: сэнс минутад <b>${a.starts.toFixed(1)}</b> удаа асав — босгын орчимд мэдрэгчийн шуугианаас болж «чичирнэ».<br>• Гистерезис: <b>${b.starts.toFixed(1)}</b> удаа/мин, T ${b.mn.toFixed(1)}…${b.mx.toFixed(1)} °C — шилжилт ${(a.starts / Math.max(0.05, b.starts)).toFixed(1)} дахин цөөн, мотор, реле удаан эдэлгээтэй.<br>• PWM: ${c.starts < 0.3 ? "сэнс асаалттай хэвээр, хурд нь жигд өөрчлөгдөнө" : c.starts.toFixed(1) + " удаа/мин"}; T ≈ ${f2(c.avg)} °C (${c.mn.toFixed(1)}…${c.mx.toFixed(1)}).` + (P.on && P.lamp > 5 ? "" : "<br><i>Чийдэн унтраастай — халаалтгүй тул сэнс бараг асахгүй.</i>"));
+    const mine = ed.prog, { errs } = checkProg(mine, cf);
+    if (!errs.length && mine.length && !progs.some(([, p]) => bare(p) === bare(mine))) progs.push(["Таны программ", clone(mine)]);
+    cmpQ = { P, progs, res: [], i: 0 }; X.act("cmp", { disabled: true });
+  }
+  function cmpStep() {
+    const Q = cmpQ, P = Q.P, [n, p] = Q.progs[Q.i++], s = simThermo(p, P, 240, 77); Q.res.push(s);
+    X.row([n, P.room.toFixed(0), P.on ? P.lamp.toFixed(0) : "0", f2(s.avg), `${s.mn.toFixed(1)}…${s.mx.toFixed(1)}`, s.onPct.toFixed(0), s.starts.toFixed(1)]);
+    if (Q.i < Q.progs.length) return;
+    cmpQ = null; X.act("cmp", { disabled: false });
+    const [a, b, c] = Q.res, st = (q) => (q.onPct > 99.5 ? " (сэнс тасралтгүй ажилласан)" : q.onPct < 0.5 ? " (сэнс огт асаагүй)" : "");
+    const fewer = b.starts < 0.25 ? (a.starts < 0.25 ? "ялгаа алга" : "бараг шилжихгүй") : a.starts > b.starts * 1.05 ? `шилжилт ${(a.starts / b.starts).toFixed(1)} дахин цөөн тул мотор удаан эдэлнэ` : "шилжилт цөөрсөнгүй";
+    X.result(`<b>Харьцуулалт</b> (240 с, сүүлийн 120 с; өрөө ${P.room} °C, чийдэн ${P.on ? P.lamp : 0} Вт):<br>• Нэг босго: сэнс минутад <b>${a.starts.toFixed(1)}</b> удаа асав${a.starts >= 3 ? " — босгын орчимд мэдрэгчийн шуугианаас болж «чичирнэ»" : st(a)}.<br>• Гистерезис: <b>${b.starts.toFixed(1)}</b> удаа/мин, T ${b.mn.toFixed(1)}…${b.mx.toFixed(1)} °C — ${fewer}${st(b)}.<br>• PWM: ${c.starts < 0.3 ? (c.onPct < 0.5 ? "сэнс асаагүй" : "сэнс унтарч асахгүй, хурд нь жигд өөрчлөгдөнө") : c.starts.toFixed(1) + " удаа/мин"}; T ≈ ${f2(c.avg)} °C (${c.mn.toFixed(1)}…${c.mx.toFixed(1)}).` +
+      (a.onPct < 0.5 && b.onPct < 0.5 ? "<br><i>Температур 30 °C-д хүрээгүй тул сэнс асаагүй — чийдэнг асааж, чадлыг нь нэмж үзээрэй.</i>" : a.onPct > 99.5 && b.onPct > 99.5 ? "<br><i>Сэнс тасралтгүй ажиллаад ч 28 °C-аас доош хөргөж чадсангүй — чийдэнгийн чадал эсвэл өрөөний температурыг бууруулж үзээрэй.</i>" : ""));
     X.step(4);
   }
 
@@ -936,7 +981,7 @@ function thermo(X) {
     title: "Температурын мэдрэгчтэй сэнс: LM35 + Arduino + транзистор",
     goal: "LM35 мэдрэгчээс температур уншиж, Serial monitor ба LCD-д хэвлэж, босго давбал сэнсийг асаадаг программыг <b>блокоор</b> бичих. Нэг босготой удирдлагын «чичиргээ» (байнга асаж унтрах)-г <b>гистерезис</b>-ээр арилгах, <b>PWM</b>-ээр сэнсний хурдыг температуртай пропорциональ болгох; чийдэн ба өрөөний температураар туршиж харьцуулах.",
     kit: ["Arduino Uno R3, USB кабель, компьютер (Arduino IDE, Serial monitor)", "LM35 температурын мэдрэгч (TO-92)", "DC сэнс 40 мм, 5 В / 0.15 А", "TIP120 транзистор, 1 кОм резистор, 1N4007 диод", "LCD 16×2 I2C хувиргагчтай", "Туршилтын хавтан, холбох утас", "Ширээний улайсдаг чийдэн (халаагч)"],
-    theory: "<p><b>LM35:</b> гаралтын хүчдэл U = 10 мВ/°C · T. Arduino-ийн 10 битийн АЦХ: <code>analogRead(A0)</code> = U / 5 В · 1024 → <b>T = analogRead · 500 / 1024</b>. Нэг алхам 4.9 мВ ≈ <b>0.49 °C</b> — заалт шатлалтай.</p>" +
+    theory: "<p><b>LM35:</b> гаралтын хүчдэл U = 10 мВ/°C · T. Arduino-ийн 10 битийн аналог-тоон хувиргагч (ADC) 0…5 В-ыг 1024 шатанд хуваана: <code>analogRead(A0)</code> = U / 5 В · 1024 → <b>T, °C = analogRead · 500 / 1024</b>. Нэг шат 5 В / 1024 ≈ 4.9 мВ ≈ <b>0.49 °C</b> — заалт шатлалтай өөрчлөгдөнө.</p>" +
       "<p><b>Транзистор:</b> пин нь ≤ 20 мА өгнө, сэнсэнд ≈ 150 мА хэрэгтэй. TIP120 базын бага гүйдлээр (I<sub>Б</sub> ≈ (5 − 1.4) / 1000 ≈ 3.6 мА) коллекторын их гүйдлийг удирдана. Диод моторын индукцийн хүчдэлээс хамгаална.</p>" +
       "<p><b>Нэг босго:</b> <code>if (t &gt; 30) асаах; else унтраах</code>. Температур 30 °C орчимд хэлбэлзэхэд (шуугиан, 0.49 °C шат) сэнс секунд тутам асаж унтарна — <b>чичиргээ</b>.</p>" +
       "<p><b>Гистерезис:</b> асаах босго 30 °C, унтраах босго 28 °C. Хоёрын хооронд гаралт өмнөх төлөвөө хадгална — шилжилт цөөрнө (хөргөгч, халаагуурын термостат ингэж ажилладаг).</p>" +
@@ -952,9 +997,9 @@ function thermo(X) {
       { k: "spd", n: "Виртуал цагийн хурд", opts: [[1, "×1 — бодит хугацаа"], [5, "×5"], [10, "×10 — хурдан"], [20, "×20"]], v: 10 },
     ],
     actions: [{ k: "up", n: "Upload — самбарт ачаалах", pri: true, icon: "play" }, { k: "cmp", n: "Харьцуулах (3 программ)", icon: "shuffle" }, { k: "rec", n: "Бүртгэх (сүүлийн 60 с)", icon: "rec" }],
-    chart: { x: "t, с", y: "T, °C  ·  сэнс ×10 %", type: "line", yr: [0, 45], series: [{ n: "LM35 заалт", c: "#2563eb" }, { n: "агаар", c: "#94a3b8" }, { n: "сэнс, ×10 %", c: "#f97316" }] },
+    chart: { x: "t, с", y: "T, °C  ·  сэнс ×10 %", type: "line", yr: [0, 60], series: [{ n: "LM35 заалт", c: "#2563eb" }, { n: "агаар", c: "#94a3b8" }, { n: "сэнс, ×10 %", c: "#f97316" }] },
     cols: ["Программ", "T өрөө, °C", "Чийдэн, Вт", "T дундаж, °C", "T min…max, °C", "Сэнс ажилласан, %", "Асаалт / мин"],
-    view: { pos: [-1.0, 6.2, 8.2], target: [-1.0, 0.5, 0.25] },
+    view: viewOf([-1.0, 6.2, 8.2], [-1.0, 0.5, 0.25], 1.08),
     reset() {
       const box = X.ui(" "); ed.mount(box); ed.set(TH[X.p.tpl] ? TH[X.p.tpl].p() : TH.onoff.p());
       S.Ta = S.Ts = +X.p.room; S.x = 0; S.s = 0; factory(); X.result(null); secK = 0; nSec = 0; X.plotClear();
@@ -970,21 +1015,29 @@ function thermo(X) {
         X.row([run === 2 ? "Самбар дээрх программ" : "Blink (сэнсгүй)", (+X.p.room).toFixed(0), X.p.lampOn ? (+X.p.lamp).toFixed(0) : "0", f2(s.avg), `${s.mn.toFixed(1)}…${s.mx.toFixed(1)}`, s.on.toFixed(0), s.st.toFixed(1)]); X.step(4); }
     },
     tick(dt) {
-      const d = Math.min(dt, 0.05); stepBoard(d); visuals(d); ide(d); serUI(d);
+      const d = Math.min(dt, 0.05); stepBoard(d); visuals(d); ide(d); serUI(d); if (cmpQ) cmpStep();
       hlT -= d; if (hlT <= 0) { hlT = 0.2; ed.hl(run === 2 && M ? M.cur : -1); }
     },
     read() {
       const t = adcOf(S, r) * 500 / 1024;
-      return [["LM35 (A0)", t.toFixed(2), "°C"], ["Агаар (бодит)", S.Ta.toFixed(1), "°C"], ["Сэнс", S.s > 0.05 ? `${Math.round(dFan * 100)} % · ${Math.round(S.s * 4800)} эрг/мин` : "зогссон"], ["LCD", (lcd[0].trim() || "—") + " | " + (lcd[1].trim() || "—")], ["Цаг", (kb / 100).toFixed(0), "с"]];
+      const rd = [["LM35 (A0)", t.toFixed(2), "°C"], ["Агаар (бодит)", S.Ta.toFixed(1), "°C"], ["Пин 9", run === 1 ? "—" : dFan > 0.995 ? "HIGH" : dFan < 0.005 ? "LOW" : `PWM ${Math.round(dFan * 100)} %`], ["Сэнс", S.s > 0.02 ? Math.round(S.s * 4800) : "зогссон", S.s > 0.02 ? "эрг/мин" : ""], ["LCD 1-р мөр", lcd[0].trim() || "—"]];
+      if (lcd[1].trim()) rd.push(["LCD 2-р мөр", lcd[1].trim()]);
+      rd.push(["Цаг", (secK + (kb % 100) / 100).toFixed(0), "с"]); return rd;
     },
     busy: () => run > 0,
-    snap: () => ({ p: ed.prog, u: up, r: run, S: { Ta: +S.Ta.toFixed(3), Ts: +S.Ts.toFixed(3), s: +S.s.toFixed(3) } }),
+    snap: () => ({ p: ed.prog, u: up, r: run, o: M ? +M.out[9].toFixed(3) : 0, S: { Ta: +S.Ta.toFixed(3), Ts: +S.Ts.toFixed(3), s: +S.s.toFixed(3) } }),
+    // Хамтрагчийн төлөв 1.2 с тутам ирнэ: программ өөрчлөгдсөн үед л дахин эхлүүлнэ (эс бөгөөс Serial, LCD, гистерезисийн төлөв байнга арчигдана)
     load(s) {
-      if (!s) return; ed.set(sanitize(s.p, cf));
-      if (s.S) { S.Ta = +s.S.Ta || S.Ta; S.Ts = +s.S.Ts || S.Ts; S.s = clamp(+s.S.s || 0, 0, 1); }
-      if (s.u && s.r) { up = sanitize(s.u, cf); startRun(); } ed.msg();
+      if (!s) return;
+      const p = sanitize(s.p, cf); if (bare(p) !== bare(ed.prog)) ed.set(p);
+      if (s.S) { S.Ta = clamp(+s.S.Ta || S.Ta, -20, 120); S.Ts = clamp(+s.S.Ts || S.Ts, -20, 120); S.s = clamp(+s.S.s || 0, 0, 1); }
+      if (s.u && s.r) {
+        const u = sanitize(s.u, cf); if (!(run === 2 && M && up && bare(u) === bare(up))) { up = u; startRun(); }
+        if (s.o != null) M.out[9] = clamp(+s.o || 0, 0, 1); // сэнсний гаралт (гистерезисийн «санах ой»)
+      } else if (run) { factory(); ser = []; serN++; lcd = ["                ", "                "]; X.act("up", { n: "Upload — самбарт ачаалах", icon: "play" }); }
+      ed.msg();
     },
-    dispose() { M = null; },
+    dispose() { M = null; cmpQ = null; },
   };
 }
 
