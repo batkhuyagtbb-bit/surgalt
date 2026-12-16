@@ -322,7 +322,7 @@ func (jr *journalAgg) num(k journalKey, i int, stale bool, g *journalGrading) (f
 		if g == nil || g.ms == nil || stale || g.marks[js.UserID]["m:"+k.met.ID].Mark == store.JournalMarkExcused {
 			return 0, false
 		}
-		return metricValue(g.ms.stat(js.UserID), k.met.ID)
+		return metricValue(g.ms.stat(js.UserID), k.met.ID, g.cfg)
 	}
 	return 0, false
 }

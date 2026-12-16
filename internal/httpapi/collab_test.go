@@ -139,10 +139,10 @@ func TestCollabProvisional(t *testing.T) {
 	}
 	st := &StudentStat{collabRes: &res}
 	st.Dims = st.dimScores()
-	if v, ok := metricValue(st, "collab"); !ok || int(v) != res.Score {
+	if v, ok := metricValue(st, "collab", nil); !ok || int(v) != res.Score {
 		t.Fatalf("урьдчилсан оноо баганад харагдах ёстой: %v %v", v, ok)
 	}
-	if _, ok := metricGrade(st, "collab"); ok {
+	if _, ok := metricGrade(st, "collab", nil); ok {
 		t.Fatal("урьдчилсан оноо дүнд тооцогдох ёсгүй")
 	}
 	in.SpanDays = 7
@@ -468,10 +468,10 @@ func TestLearnIndexSkipsProvisionalCollab(t *testing.T) {
 		t.Fatalf("learn: урьдчилсан %d, хамтын ажиллагаагүй %d, эцсийн %d", prov.LearnIndex, without.LearnIndex, final.LearnIndex)
 	}
 	for _, st := range []*StudentStat{prov, without} {
-		if v, ok := metricValue(st, "learn"); !ok || int(v) != without.LearnIndex {
+		if v, ok := metricValue(st, "learn", nil); !ok || int(v) != without.LearnIndex {
 			t.Fatalf("журналын learn: %v %v", v, ok)
 		}
-		if v, ok := metricGrade(st, "learn"); !ok || int(v) != without.LearnIndex {
+		if v, ok := metricGrade(st, "learn", nil); !ok || int(v) != without.LearnIndex {
 			t.Fatalf("дүнд орох learn: %v %v", v, ok)
 		}
 	}

@@ -490,11 +490,11 @@ class _JCol {
 /// Хэмжүүрийн нүдний өнгө (CONTRACT §2.4): 70-аас дээш — ногоон, 40–69 — шар, 40-өөс доош — улаан.
 Color metricColor(double v) => v >= 70 ? Brand.success : (v >= 40 ? Brand.amberInk : Brand.danger);
 
-/// Хэмжүүрийн утга: хувь, өдөр, тоо — бүхэл.
+/// Хэмжүүрийн утга: хувь, өдөр, цаг, тоо. «Анхааруулгын хасалт» — сөрөг тэмдэгтэй (−6%).
 String fmtMetric(JournalMetricDef d, double v, {bool unit = false}) {
-  final s = fmtScore(v, 1);
+  final s = d.isPenalty && v > 0 ? '−${fmtScore(v, 1)}' : fmtScore(v, 1);
   if (!unit) return s;
-  return switch (d.unit) { 'pct' => '$s%', 'days' => '$s өдөр', _ => s };
+  return switch (d.unit) { 'pct' => '$s%', 'days' => '$s өдөр', 'hours' => '$s цаг', _ => s };
 }
 
 /// Нүдний харагдац: текст, өнгө, тайлбар.
@@ -848,7 +848,7 @@ class _JournalTable extends StatelessWidget {
     }
     return (
       text: fmtMetric(d, v),
-      color: d.isPct && d.id != 'violations' ? metricColor(v) : null,
+      color: d.isPenalty ? (v > 0 ? Brand.danger : Brand.success) : (d.isPct && d.id != 'violations' ? metricColor(v) : null),
       tip: '${d.title}: ${fmtMetric(d, v, unit: true)}',
       bold: true,
     );
@@ -953,7 +953,7 @@ class _JournalTable extends StatelessWidget {
   /// «Нэгдсэн» нүдийг дарахад: нийт %, нэгдсэн дүн, үнэлгээ, ангиллын дундаж, анхааруулга.
   void _showGrade(BuildContext context, JournalStudent s, JournalGrade g) {
     final cats = {for (final c in j.config?.cats ?? const <JournalCat>[]) c.id: c.name};
-    final ungraded = g.flag('ungraded'), missing = g.flag('missing');
+    final ungraded = g.flag('ungraded'), missing = g.flag('missing'), penalty = g.flagText('penalty');
     _sheet(context, s.name, 'Нийт дүн', [
       ..._gradeRows(g),
       if (g.letter.isNotEmpty) ('Үнэлгээ', g.gpa == null ? g.letter : '${g.letter} (голч ${fmtScore(g.gpa!)})'),
@@ -961,6 +961,7 @@ class _JournalTable extends StatelessWidget {
       for (final e in g.cats.entries) (cats[e.key] ?? e.key, e.value == null ? '—' : '${fmtScore(e.value!)}%'),
       if (ungraded > 0) ('Дүгнээгүй даалгавар', '$ungraded'),
       if (missing > 0) ('Хоосон дүн (0 гэж тооцсон эсвэл хугацаа өнгөрсөн)', '$missing'),
+      if (penalty.isNotEmpty) ('Анхааруулгын хасалт', '−$penalty%'),
     ]);
   }
 

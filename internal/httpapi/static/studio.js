@@ -2453,10 +2453,12 @@ async function courseEditor(id) {
   const jrMetDefs = () => jrMet()?.defs || [];
   const jrMV = (uid) => { for (const d of [jr, jrAll, jrArc]) { const v = d?.metrics?.vals?.[uid]; if (v) return v; } return null; };
   const jrMC = (uid) => { for (const d of [jr, jrAll, jrArc]) { const v = d?.metrics?.collab?.[uid]; if (v) return v; } return null; };
-  const JR_MUNIT = { pct: "%", days: "өдөр", count: "тоо" }; // CSV-ийн гарчигт
-  const JR_MGROUPS = [["Нэгдсэн", ["learn", "collab"]], ["8 хэмжүүр", ["activity", "attention", "understanding", "application", "outcome", "self_regulation", "reflection"]], ["Зуршил ба шударга байдал", ["regularity", "streak", "days", "integrity", "violations"]]];
+  const JR_MUNIT = { pct: "%", days: "өдөр", count: "тоо", hours: "цаг" }; // CSV-ийн гарчигт
+  const JR_MGROUPS = [["Нэгдсэн", ["learn", "collab"]], ["8 хэмжүүр", ["activity", "attention", "understanding", "application", "outcome", "self_regulation", "reflection"]], ["Гүйцэтгэл, хугацаа ба хасалт", ["completion", "worktime", "hours", "finish_days", "penalty"]], ["Зуршил ба шударга байдал", ["regularity", "streak", "days", "integrity", "violations"]]];
   const JR_MCAT = { collab: "Хамтын ажиллагаа", learn: "Суралцахуй" }; // анхдагч ангиллын санал болгох нэр (CONTRACT §1)
   const jrMetCatDef = (id) => (id === "collab" ? "collab" : "learn");
+  // Нийт дүнд тооцож болох хэмжүүр: оноон (дундажд орно) эсвэл «Анхааруулгын хасалт» (нийт хувиас хасна, ангилалгүй).
+  const jrMetCnt = (d) => d?.kind === "score" || d?.kind === "penalty";
   // Баганууд дэлгэцийн дарааллаар: нэр, бүлэг, хичээлүүд (гар багана «after» хичээлийнхээ ард, эс бөгөөс төгсгөлд), дууссан, идэвх,
   // эрэмбэ, дүн асаалттай бол «Нийт %», «Үнэлгээ» (үсэгтэй хуваарьт), «Нэгдсэн /X» (баруун талд наалдана).
   // key — эрэмбэ/шүүлтийн түлхүүр (сервертэй ижил: l:<хичээл>, c:<багана>), mid — гар дүнгийн col_id.
@@ -2479,7 +2481,7 @@ async function courseEditor(id) {
   const jrColLabel = (col) => !col ? "?" : col.t === "les" ? jrPos(col.l) : col.t === "man" ? col.col.short || col.col.title : col.t === "met" ? col.d.short || col.d.title
     : { name: "Суралцагч", group: "Бүлэг", done: "Дууссан", avg: jrOn() ? "Идэвх" : "Дундаж", rank: "Эрэмбэ", final: "Нийт %", letter: "Үнэлгээ", val: "Нэгдсэн /" + jrOutOfTxt() }[col.key];
   const jrColTitle = (col) => col.t === "les" ? `${jrPos(col.l)} · ${col.l.title}${col.l.hidden ? " (хаалттай)" : ""}` : col.t === "man" ? `${col.col.title} — гар дүн${col.col.kind === "pass" ? " (тэнцсэн/тэнцээгүй)" : `, дээд оноо ${jrNum(col.col.max)}`}${col.col.date ? " · " + col.col.date : ""}`
-    : col.t === "met" ? `${col.d.title} — платформын хэмжүүр: ${col.d.hint || ""}${col.d.kind === "info" ? " · зөвхөн мэдээлэл" : col.d.count ? " · нийт дүнд тооцно" : ""}${col.d.id === "collab" && col.d.applicable === false ? " · " + (jrMet()?.collab_note || "Энэ сургалтад хамтын ажиллагааг хэмжих үйл ажиллагаа алга") : ""}`
+    : col.t === "met" ? `${col.d.title} — платформын хэмжүүр: ${col.d.hint || ""}${col.d.kind === "info" ? " · зөвхөн мэдээлэл" : col.d.count ? (col.d.kind === "penalty" ? " · нийт дүнгээс хасна" : " · нийт дүнд тооцно") : ""}${col.d.id === "collab" && col.d.applicable === false ? " · " + (jrMet()?.collab_note || "Энэ сургалтад хамтын ажиллагааг хэмжих үйл ажиллагаа алга") : ""}`
     : { name: "Суралцагч", group: "Бүлэг", done: "Дууссан хичээл", avg: "Идэвхийн дундаж оноо (хичээл бүрийн эрэмбийн оноо)", rank: "Эрэмбэ", final: "Нийт хувь (0–100)", letter: "Үнэлгээ", val: `Нэгдсэн хувь: нийт хувийг ${jrOutOfTxt()} хуваарьт шилжүүлсэн дүн` }[col.key];
   // Нүдний тоон утга (эрэмбэ, шүүлт, статистик, хуулахад) — сервертэй ижил: Т (AB) = 0, Ч (EX) = хоосон.
   const jrVal = (col, s) => {
@@ -2503,7 +2505,7 @@ async function courseEditor(id) {
     if (col.key === "group") return s.group || "";
     if (col.key === "letter") return s.grade?.letter || "";
     if (col.key === "rank") return s.rank?.name || "";
-    if (col.t === "met") return jrMk(s.user_id, col.mid)?.m === "EX" ? "Ч" : jrVal(col, s) ?? "";
+    if (col.t === "met") { if (jrMk(s.user_id, col.mid)?.m === "EX") return "Ч"; const v = jrVal(col, s); return v == null ? "" : col.d.kind === "penalty" && v > 0 ? -v : v; } // хасалт — сөрөг тоогоор
     if (col.t === "les" || col.t === "man") {
       const mk = jrMk(s.user_id, col.mid);
       if (mk?.m === "EX") return "Ч";
@@ -2513,7 +2515,7 @@ async function courseEditor(id) {
     return jrVal(col, s) ?? "";
   };
   const jrBand = (g) => { const ch = (g.letter || "")[0]; return "ABCDF".includes(ch) && ch ? "jr-g" + ch : g.pass ? "jr-gA" : "jr-gF"; };
-  const jrFlags = (g) => (g?.flags || []).map((f) => { const [k, n] = f.split(":"); return k === "ungraded" ? `дүгнээгүй даалгавар ${+n}` : k === "missing" ? `оруулаагүй (0 гэж тооцсон эсвэл хугацаа өнгөрсөн) ${+n}` : ""; }).filter(Boolean).join(" · ");
+  const jrFlags = (g) => (g?.flags || []).map((f) => { const [k, n] = f.split(":"); return k === "ungraded" ? `дүгнээгүй даалгавар ${+n}` : k === "missing" ? `оруулаагүй (0 гэж тооцсон эсвэл хугацаа өнгөрсөн) ${+n}` : k === "penalty" ? `анхааруулгын хасалт −${jrNum(+n)}%` : ""; }).filter(Boolean).join(" · ");
   // Нүдний харагдац: [текст, класс, тайлбар]. Тэмдэг (Ч/Т) ямар ч утгыг дарж харагдана.
   // Хэмжүүрийн нүд хоосон («—») байгаа шалтгаан.
   const jrMetWhy = (col, uid) => {
@@ -2522,6 +2524,9 @@ async function courseEditor(id) {
     if (!jrMV(uid)) return "Энэ суралцагчийн хэмжилт алга (суралцсан бүртгэлгүй эсвэл өгөгдөл нь устгагдсан)";
     if (col.d.id === "collab" && col.d.applicable === false) return M.collab_note || "Энэ сургалтад хамтын ажиллагааг хэмжих үйл ажиллагаа алга";
     if (col.d.id === "integrity") return "Үнэлэгдсэн хичээл алга";
+    if (col.d.id === "finish_days") return "Бүх хичээлээ бүрэн дуусгаагүй";
+    if (col.d.id === "completion") return "Нээлттэй хичээл алга";
+    if (col.d.id === "worktime" || col.d.id === "penalty") return "Суралцсан бүртгэл алга";
     if (col.d.kind === "info") return "Суралцсан бүртгэл алга";
     return "Өгөгдөл хангалтгүй";
   };
@@ -2538,8 +2543,9 @@ async function courseEditor(id) {
       if (mk?.m === "EX") return ["Ч", "jr-x" + st, `Чөлөөтэй — нийт дүнд тооцохгүй${typeof v === "number" ? ` (хэмжүүр ${jrNum(v)})` : ""}`];
       if (typeof v !== "number") return ["—", "jr-na" + st, jrMetWhy(col, uid)];
       const prov = jrMetProv(col, uid), u = col.d.unit;
+      if (col.d.kind === "penalty") return [v > 0 ? "−" + jrNum(v) : "0", (v > 0 ? "bad" : "ok") + st, jrMetTip(col, uid) + ` · −${jrNum(v)}%${col.d.count ? " нийт дүнгээс хасагдана" : ""}`];
       // Урьдчилсан хамтын ажиллагаа: тоо нь харагдана (CONTRACT §2.4), тайлбарын төгсгөлд collabTip «урьдчилсан … тооцогдохгүй» гэж нэмнэ.
-      return [jrNum(v), (u === "pct" ? G.band(v) : "") + (prov ? " jr-prov" : "") + st, jrMetTip(col, uid) + (u === "days" ? ` · ${jrNum(v)} өдөр` : "")];
+      return [jrNum(v), (u === "pct" ? G.band(v) : "") + (prov ? " jr-prov" : "") + st, jrMetTip(col, uid) + (u === "days" ? ` · ${jrNum(v)} өдөр` : u === "hours" ? ` · ${jrNum(v)} цаг` : "")];
     }
     if (col.t === "les" || col.t === "man") {
       const mk = jrMk(uid, col.mid), cf = jrConfl[uid + "|" + col.mid], st = (jrPend.has(uid + "|" + col.mid) ? " jr-saving" : "") + (cf != null ? " jr-conf" : ""), ct = cf != null ? `Өөр багш өөрчилсөн: ${cf || "өөр багш"}` : "";
@@ -3429,17 +3435,19 @@ async function courseEditor(id) {
        dry_run-аар серверийн давхар тооцооны сануулгыг авна (хадгалалтыг хорихгүй); тодорхой засвартай сануулгад «Засах». */
     const MD = jrMetDefs(), mById = new Map(MD.map((d) => [d.id, d]));
     const catIds = () => new Set(st.cats.map((k) => k.id));
-    st.mets = MD.map((d) => ({ id: d.id, show: !!d.show, count: d.kind === "score" && !!d.count, cat: d.cat && catIds().has(d.cat) ? d.cat : "" }));
+    st.mets = MD.map((d) => ({ id: d.id, show: !!d.show, count: jrMetCnt(d) && !!d.count, cat: d.cat && catIds().has(d.cat) ? d.cat : "" }));
+    const penNum = (v, def) => (v > 0 ? v : def);
     const metOf = (id) => st.mets.find((x) => x.id === id);
     let mws = [], mwSeq = 0, mwT = 0, mwBusy = false;
     const drawMet = () => {
       metBox.hidden = !MD.length; if (!MD.length) return;
       const w = mode() === "weighted";
-      const row = (x) => { const d = mById.get(x.id), info = d.kind === "info", dc = st.cats.find((k) => k.id === jrMetCatDef(x.id));
-        return `<div class="jr-mrow${w ? " w" : ""}"><span class="jr-mname"><b>${esc(d.title)}</b><small class="muted">${esc(d.hint || "")}</small></span>
+      const row = (x) => { const d = mById.get(x.id), info = !jrMetCnt(d), pen = d.kind === "penalty", dc = st.cats.find((k) => k.id === jrMetCatDef(x.id));
+        const penIn = pen ? `<span class="jr-pen">Анхааруулга бүрт −<input data-pp inputmode="decimal" maxlength="4" value="${esc(jrNum(penNum(st.penalty_per, 2)))}" aria-label="Анхааруулга бүрт хасах хувь" autocomplete="off">%, дээд тал −<input data-pm inputmode="decimal" maxlength="5" value="${esc(jrNum(penNum(st.penalty_max, 20)))}" aria-label="Хамгийн ихдээ хасах хувь" autocomplete="off">%</span>` : "";
+        return `<div class="jr-mrow${w ? " w" : ""}"><span class="jr-mname"><b>${esc(d.title)}</b><small class="muted">${esc(pen ? "Анхааруулга (таб солих, хуулах г.м. хамгаалалтын зөрчил) бүрт хувь хасна — «Дүнд тооцох» бол нийт дүнгээс хасагдана, ангилалд орохгүй." : d.hint || "")}</small>${penIn}</span>
           <label class="check"><input type="checkbox" data-ms="${esc(x.id)}"${x.show ? " checked" : ""}> Харуулах</label>
           <label class="check"${info ? ` title="Зөвхөн мэдээллийн зориулалттай — нийт дүнд тооцох боломжгүй"` : ""}><input type="checkbox" data-mc="${esc(x.id)}"${x.count && !info ? " checked" : ""}${info ? " disabled" : ""}> Дүнд тооцох</label>
-          ${w && !info ? `<select data-mk="${esc(x.id)}" aria-label="${esc(d.title)} — ангилал"${x.count ? "" : " disabled"}>${opt("", `Анхдагч (${dc ? dc.name : JR_MCAT[jrMetCatDef(x.id)] + " — алга"})`, x.cat)}${st.cats.map((k) => opt(k.id, k.name, x.cat)).join("")}</select>` : w ? `<span></span>` : ""}</div>`; };
+          ${w && !info && !pen ? `<select data-mk="${esc(x.id)}" aria-label="${esc(d.title)} — ангилал"${x.count ? "" : " disabled"}>${opt("", `Анхдагч (${dc ? dc.name : JR_MCAT[jrMetCatDef(x.id)] + " — алга"})`, x.cat)}${st.cats.map((k) => opt(k.id, k.name, x.cat)).join("")}</select>` : w ? `<span></span>` : ""}</div>`; };
       metBox.innerHTML = `<h4>Платформын хэмжүүр</h4>
         <p class="jr-mrule"><b>Нэгдсэн оноо ЭСВЭЛ тусдаа хэмжүүрийг тооцно — хоёуланг нь биш.</b> «Суралцахуйн оноо» нь 8 хэмжүүрийн дундаж; «Үр дүн», «Хэрэглээ» нь шалгалт, даалгаврын оноог аль хэдийн агуулдаг.</p>
         <div class="jr-mlist">${JR_MGROUPS.map(([g, ids]) => `<b class="jr-mgrp">${g}</b>` + ids.map(metOf).filter(Boolean).map(row).join("")).join("")}</div>
@@ -3476,13 +3484,16 @@ async function courseEditor(id) {
       $$("[data-ms]", metBox).forEach((el) => { const x = metOf(el.dataset.ms); if (x) x.show = el.checked; });
       $$("[data-mc]", metBox).forEach((el) => { const x = metOf(el.dataset.mc); if (x) x.count = !el.disabled && el.checked; });
       $$("[data-mk]", metBox).forEach((el) => { const x = metOf(el.dataset.mk); if (x) x.cat = el.value; });
+      const pp = $("[data-pp]", metBox), pm = $("[data-pm]", metBox), num = (el, hi) => { const n = el ? G.parseNum(el.value) : null; return n == null || !(n >= 0) ? 0 : Math.min(hi, Math.round(n * 100) / 100); };
+      if (pp) st.penalty_per = num(pp, 50);
+      if (pm) st.penalty_max = num(pm, 100);
     };
     // Жинтэй аргад тооцох болгосон хэмжүүрийн ангилал алга бол 0 жинтэй анхдагч ангилал нэмнэ (CONTRACT §1 — клиент нэмнэ).
     const autoCats = new Set(); // ensureCats нэмсэн 0 жинтэй ангилал — хэрэглэгдэхгүй бол хадгалахгүй
     const ensureCats = () => {
       if (mode() !== "weighted") return false;
       let ch = false;
-      for (const x of st.mets) { if (!x.count) continue; const id = x.cat || jrMetCatDef(x.id); if (!st.cats.some((k) => k.id === id) && st.cats.length < 12) { st.cats.push({ id, name: JR_MCAT[id] || "Хэмжүүр", w: 0 }); autoCats.add(id); ch = true; } }
+      for (const x of st.mets) { if (!x.count || mById.get(x.id)?.kind === "penalty") continue; const id = x.cat || jrMetCatDef(x.id); if (!st.cats.some((k) => k.id === id) && st.cats.length < 12) { st.cats.push({ id, name: JR_MCAT[id] || "Хэмжүүр", w: 0 }); autoCats.add(id); ch = true; } }
       return ch;
     };
     const metFix = (a) => {
@@ -3550,14 +3561,15 @@ async function courseEditor(id) {
     const mut = (c2) => mutFor(outOf, pass)(c2);
     const mutFor = (outOf, pass) => (c2) => {
       c2.on = outOf != null; if (outOf != null) c2.out_of = outOf;
-      const used = (id) => st.mets.some((x) => x.count && (x.cat || jrMetCatDef(x.id)) === id);
+      const used = (id) => st.mets.some((x) => x.count && mById.get(x.id)?.kind !== "penalty" && (x.cat || jrMetCatDef(x.id)) === id);
       c2.mode = st.mode; c2.cats = st.cats.filter((k) => !(autoCats.has(k.id) && !(k.w > 0) && !used(k.id))).map((k) => ({ id: k.id, name: k.name, w: k.w }));
       const ids = new Set(c2.cats.map((k) => k.id));
       c2.lesson_cat = {}; for (const lid in st.lesson_cat) if (st.lesson_cat[lid] === "" || ids.has(st.lesson_cat[lid])) c2.lesson_cat[lid] = st.lesson_cat[lid];
       for (const x of c2.cols || []) if (x.cat && !ids.has(x.cat)) x.cat = "";
       c2.scale = F.preset.value === "custom" ? { preset: "custom", bands: c2.scale?.bands || st.scale?.bands || [] } : { preset: F.preset.value };
       c2.pass = pass; c2.missing = F.missing.value; c2.round = +F.round.value || 0;
-      if (MD.length) c2.metrics = st.mets.map((x) => { const y = { id: x.id, show: !!x.show, count: mById.get(x.id)?.kind === "score" && !!x.count }; if (x.cat && ids.has(x.cat)) y.cat = x.cat; return y; });
+      if (MD.length) c2.metrics = st.mets.map((x) => { const y = { id: x.id, show: !!x.show, count: jrMetCnt(mById.get(x.id)) && !!x.count }; if (x.cat && ids.has(x.cat)) y.cat = x.cat; return y; });
+      if (MD.length) { c2.penalty_per = st.penalty_per > 0 ? st.penalty_per : 0; c2.penalty_max = st.penalty_max > 0 ? st.penalty_max : 0; } // 0 = анхдагч (−2%, −20%)
     };
     const save = async (b) => {
       b.disabled = true; err.textContent = "";
@@ -3690,7 +3702,7 @@ async function courseEditor(id) {
     const ids = new Set((cfg.cats || []).map((k) => k.id)), cur = Array.isArray(cfg.metrics) && cfg.metrics.length ? new Map(cfg.metrics.map((m) => [m.id, m])) : null;
     return defs.map((d) => {
       const m = cur ? cur.get(d.id) : null, base = cur ? !!m?.show : d.id === "learn" || d.id === "collab";
-      const x = { id: d.id, show: d.id in show ? !!show[d.id] : base, count: d.kind === "score" && !!m?.count };
+      const x = { id: d.id, show: d.id in show ? !!show[d.id] : base, count: jrMetCnt(d) && !!m?.count };
       if (m?.cat && ids.has(m.cat)) x.cat = m.cat;
       return x;
     });
@@ -3711,7 +3723,7 @@ async function courseEditor(id) {
     if (!jrMetDefs().length) return jrColModal(); // хэмжүүргүй (хуучин) сервер — шууд гар багана
     const defs = jrMetDefs(), by = new Map(defs.map((d) => [d.id, d])), cur = {}, pend = {};
     for (const d of defs) cur[d.id] = !!d.show;
-    const it = (d) => `<button type="button" role="menuitemcheckbox" aria-checked="${cur[d.id]}" data-act="m:${esc(d.id)}" title="${esc(d.hint || "")}">${esc(d.title)}${d.count ? ` <small class="jr-mtag">дүнд</small>` : ""}${d.kind === "info" ? ` <small class="jr-mtag i">мэдээлэл</small>` : ""}</button>`;
+    const it = (d) => `<button type="button" role="menuitemcheckbox" aria-checked="${cur[d.id]}" data-act="m:${esc(d.id)}" title="${esc(d.hint || "")}">${esc(d.title)}${d.count ? ` <small class="jr-mtag">дүнд</small>` : ""}${d.kind === "info" ? ` <small class="jr-mtag i">мэдээлэл</small>` : d.kind === "penalty" ? ` <small class="jr-mtag i">хасалт</small>` : ""}</button>`;
     let h = `<button type="button" role="menuitem" data-act="man">${ico("plus", 14)} Гар дүнгийн багана…</button>`;
     if (defs.length) h += `<hr><b class="jr-menu-h">Платформын хэмжүүр</b>` + JR_MGROUPS.map(([g, ids]) => `<b class="jr-menu-g">${g}</b>` + ids.map((id) => by.get(id)).filter(Boolean).map(it).join("")).join("")
       + `<p class="jr-menu-p">Хэмжүүрийн нүд зөвхөн уншина — тооцоог платформ хийнэ. Нийт дүнд тооцохыг «Дүнгийн тохиргоо»-ноос сонгоно.</p><button type="button" class="jr-menu-ok" data-act="ok">Болсон</button>`;
@@ -3748,11 +3760,11 @@ async function courseEditor(id) {
     const s = uid && jrFind(uid), col = jrColBy("m:" + d.id) || { d, i: jrMetDefs().indexOf(d), mid: "m:" + d.id }, v = uid ? jrMV(uid)?.[col.i] : null;
     const mk = uid && jrMk(uid, "m:" + d.id)?.m === "EX", cat = (jrConf.cfg?.cats || []).find((k) => k.id === d.cat);
     const rows = [["Томьёо", esc(d.hint || "—")]];
-    if (s) rows.unshift(["Утга", typeof v === "number" ? `<b>${esc(jrNum(v))}</b>${d.unit === "days" ? " өдөр" : ""}${jrMetProv(col, uid) ? " · урьдчилсан" : ""}` : `— <span class="muted">(${esc(jrMetWhy(col, uid))})</span>`]);
+    if (s) rows.unshift(["Утга", typeof v === "number" ? `<b>${esc(jrNum(v))}</b>${d.unit === "days" ? " өдөр" : d.unit === "hours" ? " цаг" : d.kind === "penalty" ? "% хасалт" : ""}${jrMetProv(col, uid) ? " · урьдчилсан" : ""}` : `— <span class="muted">(${esc(jrMetWhy(col, uid))})</span>`]);
     if (s && d.id === "collab" && jrMC(uid)) rows.push(["Задаргаа", esc(G.collabTip(jrMC(uid)))]);
     if (s && d.id === "learn") rows.push(["8 хэмжүүр", esc(G.dimsTip(G.dimsOf(jrMV(uid))))]);
     if (d.id === "collab") rows.push(["Жин", "Оролцоо 20 · Хувь нэмэр 20 · Харилцаа 20 · Найзуудын үнэлгээ 30 · Үнэлэгчийн хариуцлага 10 — хамаарах хэсгүүдийн жигнэсэн дундаж; хамаарах жин 40-өөс бага бол «Өгөгдөл хангалтгүй», 7 хоногоос бага хугацаатай бол урьдчилсан."]);
-    rows.push(["Нийт дүнд", d.kind === "info" ? "Тооцохгүй — зөвхөн мэдээллийн зориулалттай" : !d.count ? "Тооцохгүй («Дүнгийн тохиргоо»-ноос сонгоно)" : mk ? "Энэ нүд «Ч» — тооцохгүй" : jrConf.cfg?.mode === "weighted" ? `Тооцно — «${esc(cat?.name || JR_MCAT[jrMetCatDef(d.id)])}» ангилалд${cat ? "" : " (ангилал алга тул одоогоор тооцогдохгүй)"}` : "Тооцно — нэг багана болж энгийн дунджид орно"]);
+    rows.push(["Нийт дүнд", d.kind === "info" ? "Тооцохгүй — зөвхөн мэдээллийн зориулалттай" : !d.count ? "Тооцохгүй («Дүнгийн тохиргоо»-ноос сонгоно)" : mk ? "Энэ нүд «Ч» — тооцохгүй" : d.kind === "penalty" ? "Тооцсон нийт хувиас энэ хувийг хасна (0-ээс доош болохгүй); ангилалд орохгүй" : jrConf.cfg?.mode === "weighted" ? `Тооцно — «${esc(cat?.name || JR_MCAT[jrMetCatDef(d.id)])}» ангилалд${cat ? "" : " (ангилал алга тул одоогоор тооцогдохгүй)"}` : "Тооцно — нэг багана болж энгийн дунджид орно"]);
     const M = jrMet();
     const m = jrModal(`<span class="eyebrow">Платформын хэмжүүр${s ? " · " + esc(s.name) : ""}</span><h3 class="h3">${esc(d.title)} — яаж бодогдсон бэ?</h3>
       <dl class="jr-dl">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("")}</dl>
@@ -5427,7 +5439,7 @@ function measureHTML(r) {
     <div class="an-tile"><small>Хамтын ажиллагаа</small><b>${v("collab")}</b><span class="muted small"><span class="cb-lv cb-lv-${esc(lv)}">${esc(L.levels?.[lv] || CB_LBL.levels[lv] || lv)}</span> · найдвартай байдал ${conf}% (${cbConf(conf)})${mt.collab != null && !r.collab_graded ? " · урьдчилсан — дүнд тооцогдохгүй" : ""}</span></div>
     <div class="an-tile"><small>Эрэмбэ</small><b>${esc(x.rank?.name || "—")}</b><span class="muted small">${+x.rank?.points || 0} оноо · ${+x.rank?.lessons || 0} хичээл</span></div>
     <div class="an-tile ${mt.integrity != null && mt.integrity < 70 ? "warn" : ""}"><small>Шударга байдал</small><b>${v("integrity", "%")}</b><span class="muted small">зөрчил ${mt.violations ?? "—"}</span></div></div>`;
-  const all = defs.length ? `<table class="tbl cb-mt"><thead><tr><th>Хэмжүүр</th><th>Утга</th><th>Томьёо</th></tr></thead><tbody>${defs.map((d) => `<tr><td>${esc(d.title)}${d.kind === "info" ? ` <small class="muted">мэдээлэл</small>` : ""}</td><td><b>${mt[d.id] == null ? "—" : esc(String(mt[d.id])) + (d.unit === "days" ? " өдөр" : "")}</b></td><td class="muted small">${esc(d.hint || "")}</td></tr>`).join("")}</tbody></table>` : "";
+  const all = defs.length ? `<table class="tbl cb-mt"><thead><tr><th>Хэмжүүр</th><th>Утга</th><th>Томьёо</th></tr></thead><tbody>${defs.map((d) => `<tr><td>${esc(d.title)}${d.kind === "info" ? ` <small class="muted">мэдээлэл</small>` : ""}</td><td><b>${mt[d.id] == null ? "—" : d.kind === "penalty" ? (mt[d.id] > 0 ? "−" : "") + esc(String(mt[d.id])) + "%" : esc(String(mt[d.id])) + (d.unit === "days" ? " өдөр" : d.unit === "hours" ? " цаг" : "")}</b></td><td class="muted small">${esc(d.hint || "")}</td></tr>`).join("")}</tbody></table>` : "";
   const w = md.weights || {}, how = `<details class="cb-how"><summary>Яаж бодогдсон бэ?</summary>
     ${md.text ? `<p>${esc(md.text)}</p>` : ""}
     <p>${md.text ? "" : "<b>Хамтын ажиллагааны дүн</b> = Σ (хэсгийн оноо × бодит жин) ÷ Σ бодит жин. "}Жин: ${Object.keys(CB_LBL.parts).map((k) => `${esc(L.parts?.[k] || CB_LBL.parts[k])} ${w[k] ?? "—"}`).join(" · ")}. Хамаарахгүй хэсэг тооцоонд орохгүй; найзуудын үнэлгээний жин 3-аас цөөн үнэлэгчтэй үед буурна.</p>

@@ -103,6 +103,12 @@ type StudentStat struct {
 	LessonsTotal int `json:"lessons_total"`
 	// Regularity — тогтмол байдал 0-100: долоо хоногт 3 ба түүнээс олон өдөр суралцвал дүүрэн (тархмал дадлага).
 	Regularity int `json:"regularity"`
+	// Гүйцэтгэлийн хугацаа (measure.go): WorkPct — идэвхтэй суралцсан хугацааг ангийн P75-тай харьцуулсан хувь (−1 = тооцоогүй,
+	// зөвхөн сургалтын хэмжилтэд); FinishDays — эхний хичээлээ нээснээс бүх хичээлээ дуусгах хүртэлх хоног (−1 = дуусгаагүй).
+	WorkPct    int `json:"work_pct"`
+	FinishDays int `json:"finish_days"`
+	firstView  time.Time
+	lastDone   time.Time
 	// Dims — 8 талын хэмжүүр (0-100, −1 = өгөгдөлгүй): студийн radar график (dimScores).
 	Dims []int `json:"dims"`
 }
@@ -341,6 +347,9 @@ func (st *StudentStat) finish(focusSum float64, focusN int) {
 	st.LearnScore = st.learnScore()
 	st.CollabScore = st.collabScore()
 	st.Dims = st.dimScores()
+	if st.LessonsTotal > 0 && st.LessonsDone >= st.LessonsTotal && !st.firstView.IsZero() && !st.lastDone.Before(st.firstView) {
+		st.FinishDays = int(st.lastDone.Sub(st.firstView).Hours()/24) + 1 // нэг өдөрт дуусгасан = 1 хоног
+	}
 	st.LearnIndex = learnIndex(st.Dims, st.collabRes != nil && st.collabRes.Provisional)
 	st.CollabParts, st.CollabLevel, st.CollabConf = st.collabRes.partScores(), collabLevel(collabScoreInt(st.collabRes)), 0
 	if st.collabRes != nil {
@@ -450,7 +459,7 @@ func (s *Server) buildAnalyticsOpt(ctx context.Context, o analyticsOpt) (*analyt
 	get := func(uid, name string) *StudentStat {
 		st := by[uid]
 		if st == nil {
-			st = &StudentStat{UserID: uid, Name: name, Counts: map[string]int{}, ExamBest: -1, ExamAvg: -1, BoardTeam: -1}
+			st = &StudentStat{UserID: uid, Name: name, Counts: map[string]int{}, ExamBest: -1, ExamAvg: -1, BoardTeam: -1, WorkPct: -1, FinishDays: -1}
 			by[uid] = st
 			lessons[uid] = map[string]bool{}
 		}
@@ -761,12 +770,18 @@ func (s *Server) buildAnalyticsOpt(ctx context.Context, o analyticsOpt) (*analyt
 				continue
 			}
 			done := 0
+			st := get(uid, "")
 			for _, p := range byLesson {
+				if p.ViewedAt.Unix() > 0 && (st.firstView.IsZero() || p.ViewedAt.Before(st.firstView)) {
+					st.firstView = p.ViewedAt // эрх л хадгалсан (нээгээгүй, notViewedAt) мөрийг алгасна
+				}
 				if p.CompletedAt != nil {
 					done++
+					if p.CompletedAt.After(st.lastDone) {
+						st.lastDone = *p.CompletedAt
+					}
 				}
 			}
-			st := get(uid, "")
 			st.LessonsTotal += total
 			st.LessonsDone += min(done, total)
 		}

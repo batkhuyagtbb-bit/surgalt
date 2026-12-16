@@ -6151,6 +6151,8 @@ html.rv-open{overflow:hidden}
 .jr-mrow .check:has(input:disabled){opacity:.55}
 .jr-mname{display:grid;min-width:0}
 .jr-mname small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.jr-pen{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;font-size:.82rem}
+.jr-pen input{width:3.4em;padding:2px 4px;text-align:right}
 .jr-mws ul{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:6px}
 .jr-mws li{display:grid;gap:6px;padding:8px 10px;border-radius:10px;font-size:.84rem;background:var(--brand-soft)}
 .jr-mws li.jr-mw-dup{background:var(--coral-soft);color:#9f1239}
