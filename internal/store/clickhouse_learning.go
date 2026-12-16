@@ -585,7 +585,7 @@ func scanSub(r driver.Rows) (Submission, error) {
 	var score *int32
 	var rubric, peers string
 	var tabs int32
-	err := r.Scan(&s.ID, &s.UserID, &s.UserName, &s.CourseID, &s.LessonID, &s.TeacherID, &s.Text, &s.Files, &s.SubmittedAt, &s.Late, &score, &s.Feedback, &s.GradedAt, &s.Links, &rubric, &tabs, &s.HTML)
+	err := r.Scan(&s.ID, &s.UserID, &s.UserName, &s.CourseID, &s.LessonID, &s.TeacherID, &s.Text, &s.Files, &s.SubmittedAt, &s.Late, &score, &s.Feedback, &s.GradedAt, &s.Links, &rubric, &tabs, &s.HTML, &peers)
 	s.TabSwitches = int(tabs)
 	if peers != "" {
 		_ = json.Unmarshal([]byte(peers), &s.Peers)

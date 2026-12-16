@@ -91,9 +91,9 @@ const P = {};
 P.buoy = (X, sub, K) => {
   const T = X.T;
   const BODY = { al: ["Хөнгөн цагаан", 2.70, "#c3c8cf", { m: 0.8, r: 0.32 }], st: ["Ган", 7.80, "#7f8892", { m: 0.85, r: 0.3 }], br: ["Гууль", 8.50, "#c9a23a", { m: 0.85, r: 0.3 }],
-    pl: ["Органик шил", 1.18, "#8fc9e6", { r: 0.18 }], wax: ["Лав (парафин)", 0.90, "#efe4c4", { r: 0.6 }], wood: ["Нарс мод", 0.50, "#d6ad72", { r: 0.75 }], cork: ["Үйс", 0.24, "#b5875a", { r: 0.92 }],
+    pl: ["Органик шил", 1.18, "#8fc9e6", { r: 0.18 }], wax: ["Лав (парафин)", 0.90, "#e6c46e", { r: 0.6 }], wood: ["Нарс мод", 0.50, "#d6ad72", { r: 0.75 }], cork: ["Үйс", 0.24, "#b5875a", { r: 0.92 }],
     unk: ["Үл мэдэгдэх бие", +(2.2 + Math.random() * 5.6).toFixed(2), "#5b4b8a", { r: 0.42, m: 0.3 }] };
-  const LIQ = { w: ["Цэвэр ус", 1.00, "#3d9de0", 0.5], salt: ["Давстай ус", 1.10, "#4fb0cf", 0.52], oil: ["Ургамлын тос", 0.92, "#e0b322", 0.72], alc: ["Спирт", 0.79, "#c9def5", 0.38], gly: ["Глицерин", 1.26, "#d9d6a6", 0.58], mix: ["Ус + спирт холимог", 0.90, "#86c0ee", 0.45] };
+  const LIQ = { w: ["Цэвэр ус", 1.00, "#3d9de0", 0.5], salt: ["Давстай ус", 1.10, "#4fb0cf", 0.52], oil: ["Ургамлын тос", 0.92, "#e0b322", 0.72], alc: ["Спирт", 0.79, "#c9def5", 0.38], gly: ["Глицерин", 1.26, "#d9d6a6", 0.58], mix: ["Ус + спирт холимог", 0.90, "#86c0ee", 0.4] };
   const RNG = { 1: 0.02, 2: 0.05, 5: 0.1, 10: 0.2 };
   // геометр (дм): тавиурын өндөр PH, савны дотоод ёроол FL, цутгах хоолойн түвшин SP (ёроолоос, см), савны дотоод радиус RC (см), биеийн радиус RB (см)
   const PH = 0.95, FL = PH + 0.05, SP = 12.5, RC = 3.7, RB = 1.8, AC = Math.PI * RC * RC, AB = Math.PI * RB * RB, EXT = 0.6, TH = 0.45, CMAX = 4.6;
@@ -132,7 +132,7 @@ P.buoy = (X, sub, K) => {
   const spout = X.cyl(0.04, 0.04, 0.42, K.glass({ op: 0.35 }), { seg: 12, open: true }); spout.rotation.z = -Math.PI / 2 - 0.55; spout.position.set(0.38, 1.27, 0); spout.renderOrder = 2; can.add(spout);
   const liqM = new T.MeshPhysicalMaterial({ color: X.col("#7cc4f4"), roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false, side: T.DoubleSide });
   const liq = new T.Mesh(new T.CylinderGeometry(RC / 10, RC / 10, 1, 40), liqM); liq.renderOrder = 1; can.add(liq);
-  X.tag(can, "Цутгалтай (отлив) сав — шингэнийг хоолой хүртэл дүүргэсэн");
+  X.tag(can, "Цорготой (халих) сав — шингэнийг цорго хүртэл дүүргэсэн");
   // мензур 100 мл
   const men = X.add(new T.Group(), MX, 0, 0);
   const menGl = X.lathe([[0, 0.12], [MR + 0.02, 0.12], [MR + 0.02, 1.76], [MR + 0.04, 1.78], [MR, 1.78], [MR, 0.15], [0, 0.15]], K.glass({ op: 0.26 })); menGl.renderOrder = 2; men.add(menGl);
@@ -141,7 +141,7 @@ P.buoy = (X, sub, K) => {
   const mkm = new T.Mesh(new T.CylinderGeometry(MR + 0.022, MR + 0.022, HM, 24, 1, true, -0.6, 1.2), new T.MeshBasicMaterial({ map: mk.tex, transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false }));
   mkm.position.y = MH0 - 0.03 + HM / 2; mkm.renderOrder = 3; men.add(mkm);
   const mLiqM = liqM.clone(); const mLiq = new T.Mesh(new T.CylinderGeometry(MR - 0.004, MR - 0.004, 1, 24), mLiqM); mLiq.renderOrder = 1; men.add(mLiq);
-  X.tag(men, "Мензур 100 мл (хуваарь 2 мл)");
+  X.tag(men, "Мензур 100 мл (хуваарийн үнэ 2 мл)");
   const stream = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 1, 6), mLiqM); stream.renderOrder = 1; X.g.add(stream);
   // шингэний лонхнууд, биеийн иж бүрдэл (чимэглэл)
   Object.entries(LIQ).slice(0, 5).forEach(([k, l], i) => X.add(X.bottle({ color: l[2], label: l[0].split(" ")[0], h: 1.1, r: 0.3 }), -5.6 + i * 0.75, 0, -1.6 + (i % 2) * 0.5));
@@ -153,7 +153,7 @@ P.buoy = (X, sub, K) => {
   const ov = X.overlay({ title: "Хуваарь (томруулсан)", w: 230, h: 200 });
 
   /* ---- физик ---- */
-  let C = CMAX, Lc = SP * AC, cyl = 0, hung = true, rel = { y: 0, v: 0 }, flow = 0, pAir = null, data = [], used = [], series = null, last = {}, ovKey = "", note0 = "";
+  let C = CMAX, Lc = SP * AC, cyl = 0, hung = true, rel = { y: 0, v: 0 }, flow = 0, pAir = null, data = [], used = [], series = null, last = {}, ovKey = "", lbK = "";
   const bd = () => BODY[X.p.body], lq = () => LIQ[X.p.liq], hb = () => X.p.V / AB, W = () => bd()[1] * X.p.V / 1000 * G, rhoL = () => lq()[1], Fm = () => +X.p.rng;
   const extOf = (Tn) => clamp(Tn / Fm(), 0, 1.04) * EXT;
   // савны түвшин s (см, ёроолоос) ба биеийн дүрэгдсэн өндөр sub (см), биеийн дээд y (дм) өгөгдөхөд
@@ -171,7 +171,7 @@ P.buoy = (X, sub, K) => {
     const top0 = C - 0.6, w = W();
     if (!hung) { level(rel.y, Lc); st.yt = rel.y; st.Tn = 0; st.sub = lev.sub; st.s = lev.s; st.slack = true; return; }
     level(top0, Lc);
-    if (w - FA(lev.sub) <= 0) { // сул утас: бие хөвнө
+    if (w - FA(lev.sub) <= 0 && state() !== "hover") { // сул утас: бие хөвнө (нягт тэнцүү бол бие байрандаа тэнцвэртэй — утас таталтгүй)
       const h = hb(), hs = Math.min(h, h * bd()[1] / rhoL());
       let s = (Lc + AB * hs) / AC, zb = s - hs, sub = hs;
       if (zb < 0) { zb = 0; s = Lc / (AC - AB); sub = Math.min(s, h); if (s > h) s = (Lc + AB * h) / AC; }
@@ -181,18 +181,20 @@ P.buoy = (X, sub, K) => {
     for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; level(m, Lc); const f = m - (top0 - extOf(w - FA(lev.sub))); if (f > 0) hi = m; else lo = m; }
     st.yt = (lo + hi) / 2; level(st.yt, Lc); st.sub = lev.sub; st.s = lev.s; st.Tn = Math.max(0, w - FA(lev.sub)); st.slack = false;
   }
-  const extAir = () => extOf(W());
   function cRange() {
-    const h = hb() / 10, b = bd(), lqd = rhoL(); let cmin = Math.max(2.5, FL + 0.03 + h + 0.6 + extAir());
+    // Доод хязгаар: бүрэн дүрэгдсэн бие ёроолоос 3 мм дээр зогсоно. Шингэн дотор Архимедийн хүч пүршийг сулруулж биеийг өргөдөг тул
+    // агаар дахь биш, ШИНГЭН ДЭХ суналтаар тооцно (эс бөгөөс хөнгөн бие, мэдрэг динамометртэй үед бие бүрэн дүрэгдэхгүй үлдэнэ).
+    const h = hb() / 10, b = bd(), lqd = rhoL(); let cmin = Math.max(2.5, FL + 0.03 + h + 0.6 + extOf(Math.max(0, W() - FA(hb()))));
     if (b[1] < lqd) { const hs = h * b[1] / lqd; cmin = Math.max(cmin, FL + SP / 10 - hs + h + 0.35); }
-    return [cmin, CMAX];
+    return [Math.min(cmin, CMAX - 0.5), CMAX];
   }
   const cTarget = () => { const [a, b] = cRange(); return lerp(b, a, X.p.low / 100); };
+  const fitRng = () => [1, 2, 5, 10].find((r) => r >= W() * 1.04) || 10; // биеийн жинд тохирох хамгийн мэдрэг динамометр
   const reading = () => (hung && !st.slack ? st.Tn : 0);
   const shown = () => { const d = RNG[X.p.rng] / 2; return Math.round(Math.min(reading(), Fm() * 1.02) / d) * d; };
   const over = () => hung && reading() > Fm() * 1.001;
   const state = () => { const b = bd()[1], l = rhoL(); return Math.abs(b - l) < 0.005 ? "hover" : b > l ? "sink" : "float"; };
-  const stName = { sink: "живнэ", float: "хөвнө", hover: "шингэн дотор тэнцвэрт (хөвж тогтоно)" };
+  const stName = { sink: "живнэ", float: "хөвнө", hover: "умбана (шингэн дотор тэнцвэртэй)" };
   function drawScale() {
     const fm = Fm(), dv = RNG[X.p.rng], lb = LAB[X.p.rng];
     scale.redraw((c, w, h) => { c.fillStyle = "#f8fafc"; c.fillRect(0, 0, w, h); const y0 = (SC_C + SC_H / 2 - 1.7) / SC_H * h, py = EXT / SC_H * h;
@@ -204,7 +206,7 @@ P.buoy = (X, sub, K) => {
     const b = bd(); bodyM.color.copy(X.col(b[2])); bodyM.metalness = b[3].m || 0; bodyM.roughness = b[3].r ?? 0.5; bodyCyl.scale.y = 1; bodyCyl.scale.set(1, hb() / 10, 1); bodyCyl.position.y = -hb() / 20;
     const l = lq(); liqM.color.copy(X.col(l[2])); liqM.opacity = l[3]; mLiqM.color.copy(X.col(l[2])); mLiqM.opacity = Math.min(0.85, l[3] + 0.3);
   }
-  function refill(quiet) { Lc = SP * AC; cyl = 0; flow = 0; hung = true; rel.v = 0; pAir = null; X.act("rel", { n: "Утсыг тайлах" }); if (!quiet) X.note("Сав хоолой хүртэл дүүргэгдэж, мензур хоосорлоо"); }
+  function refill(quiet) { Lc = SP * AC; cyl = 0; flow = 0; hung = true; rel.v = 0; pAir = null; X.act("rel", { n: "Утсыг тайлах" }); if (!quiet) X.note("Савыг цорго хүртэл дүүргэж, мензурыг хоослов"); }
   function place(dt) {
     solve();
     const ext = hung && !st.slack ? extOf(st.Tn) : 0, hookY = C - 0.2 - ext;
@@ -218,9 +220,9 @@ P.buoy = (X, sub, K) => {
     const sy = st.s / 10; liq.scale.y = Math.max(0.001, sy); liq.position.y = 0.05 + sy / 2;
     const mh = cyl / MA / 10; mLiq.visible = cyl > 0.05; mLiq.scale.y = Math.max(0.001, mh); mLiq.position.y = MH0 + mh / 2;
     stream.visible = flow > 0.3; if (stream.visible) { const tx = 0.74, ty = PH + 1.04, by = MH0 + mh; stream.position.set(tx, (ty + by) / 2, 0); stream.scale.set(clamp(flow / 40, 0.4, 1.4), Math.max(0.01, ty - by), clamp(flow / 40, 0.4, 1.4)); }
-    const s = state(), b = bd(), l = rhoL();
-    lblS.set(`ρ бие ${b[1].toFixed(2)} ${s === "sink" ? ">" : s === "float" ? "<" : "≈"} ρ шингэн ${l.toFixed(2)} г/см³ → ${stName[s]}`);
-    lblD.pos[0] = 0.32; lblD.pos[1] = C + 0.9; lblD.pos[2] = 0.15; lblD.set(over() ? "ХЭТ АЧААЛАЛ!" : `${shown().toFixed(X.p.rng <= 2 ? 2 : 1)} Н`);
+    lblD.pos[0] = 0.32; lblD.pos[1] = C + 0.9; lblD.pos[2] = 0.15;
+    const s = state(), b = bd(), l = rhoL(), rd = over() ? "ХЭТ АЧААЛАЛ!" : `${shown().toFixed(X.p.rng <= 2 ? 2 : 1)} Н`, k = s + b[1] + l + rd; if (k === lbK) return; lbK = k; // шошгыг зөвхөн өөрчлөгдөхөд шинэчилнэ
+    lblS.set(`ρ бие ${b[1].toFixed(2)} ${s === "sink" ? ">" : s === "float" ? "<" : "≈"} ρ шингэн ${l.toFixed(2)} г/см³ → ${stName[s]}`); lblD.set(rd);
   }
   function drawOv() {
     const P0 = shown(), vm = cyl, key = P0.toFixed(3) + "|" + vm.toFixed(1) + "|" + X.p.rng + over(); if (key === ovKey) return; ovKey = key;
@@ -245,24 +247,28 @@ P.buoy = (X, sub, K) => {
     used.forEach((k, i) => X.plotSet(i, data.filter((d) => d.l === k).map((d) => [d.v, d.fa]).sort((a, b) => a[0] - b[0]))); };
   function analyze() {
     if (!data.length) return; const d = data[data.length - 1], b = BODY[d.b];
-    let h = `F<sub>A</sub> = P₀ − P₁ = ${d.fa.toFixed(2)} Н; шахагдсан шингэний жин ρ<sub>ш</sub>·g·V = ${d.pw.toFixed(2)} Н (зөрүү ${pct(d.fa, d.pw)}) — <b>Архимедийн хууль биелэв</b>. `;
-    h += d.fl ? `Бие хөвж байна: F<sub>A</sub> = P₀, дүрэгдсэн хэсэг V<sub>д</sub>/V = ${(d.v / d.V).toFixed(2)} ≈ ρ<sub>бие</sub>/ρ<sub>ш</sub>. ` : `ρ<sub>бие</sub> = ρ<sub>ш</sub>·P₀/F<sub>A</sub> = <b>${d.rho.toFixed(2)} г/см³</b>` + (d.b === "unk" ? ` (бодит утга ${b[1].toFixed(2)}, зөрүү ${pct(d.rho, b[1])}). ` : ` (хүснэгтийн утга ${b[1].toFixed(2)}). `);
-    const sl = used.map((k) => { const pts = data.filter((q) => q.l === k && !q.fl); const f = pts.length >= 2 && new Set(pts.map((q) => q.v)).size >= 2 ? X.linfit(pts.map((q) => [q.v, q.fa])) : null; return f ? `${LIQ[k][0]}: F<sub>A</sub>/V = ${(f.a * 1000).toFixed(2)} мН/см³ (ρg = ${(LIQ[k][1] * G).toFixed(2)})` : ""; }).filter(Boolean);
-    if (sl.length) { h += "Графикийн налалт: " + sl.join("; ") + ". F<sub>A</sub> нь биеийн эзэлхүүн ба шингэний нягттай шууд пропорциональ, биеийн материалаас хамаарахгүй."; X.step(5); }
+    const okA = d.pw > 0 && Math.abs(d.fa - d.pw) <= Math.max(0.1 * d.pw, RNG[d.r || X.p.rng] * 0.75);
+    let h = `F<sub>A</sub> = P₀ − P₁ = ${d.fa.toFixed(2)} Н; түрэгдсэн шингэний жин ρ<sub>ш</sub>·g·V = ${d.pw.toFixed(2)} Н (зөрүү ${pct(d.fa, d.pw)}) — ` + (okA ? "<b>Архимедийн хууль биелэв</b> (хэмжилтийн алдааны хүрээнд). " : "зөрүү их байна: динамометрийн хуваарийн үнэ том тул илүү мэдрэг динамометр эсвэл том эзэлхүүнтэй бие сонгож давтана уу. ");
+    if (d.fl) h += `Бие хөвж байна (утас сул, P₁ = 0): F<sub>A</sub> = P₀, дүрэгдсэн хэсэг V<sub>д</sub>/V = ${(d.v / d.V).toFixed(2)} ≈ ρ<sub>бие</sub>/ρ<sub>ш</sub> ⇒ ρ<sub>бие</sub> ≈ <b>${d.rho.toFixed(2)} г/см³</b>. `;
+    else if (d.part) h += `Бие хэсэгчлэн дүрэгдсэн (V<sub>д</sub> = ${d.v} см³) — F<sub>A</sub> зөвхөн дүрэгдсэн хэсгийн эзэлхүүнээр тодорхойлогдоно. Нягтыг олохын тулд биеийг бүрэн дүрнэ. `;
+    else h += (d.hv ? "P₁ ≈ 0: F<sub>A</sub> = P₀ — бие шингэн дотор хаана ч тэнцвэртэй үлдэнэ (умбана). " : "") + (Number.isFinite(d.rho) ? `ρ<sub>бие</sub> = ρ<sub>ш</sub>·P₀/F<sub>A</sub> = <b>${d.rho.toFixed(2)} г/см³</b>` + (d.b === "unk" ? ` (бодит утга ${b[1].toFixed(2)}, зөрүү ${pct(d.rho, b[1])}). ` : ` (хүснэгтийн утга ${b[1].toFixed(2)}). `) : "");
+    const sl = used.map((k) => { const pts = data.filter((q) => q.l === k), vs = pts.map((q) => q.v); const f = pts.length >= 3 && Math.max(...vs) - Math.min(...vs) >= 20 ? X.linfit(pts.map((q) => [q.v, q.fa])) : null; return f ? `${LIQ[k][0]}: F<sub>A</sub>/V = ${(Math.abs(f.a) * 1000).toFixed(2)} мН/см³ (онол ρ<sub>ш</sub>·g = ${(LIQ[k][1] * G).toFixed(2)})` : ""; }).filter(Boolean);
+    if (sl.length) { h += "Графикийн налалт: " + sl.join("; ") + ". F<sub>A</sub> нь дүрэгдсэн эзэлхүүн ба шингэний нягттай шууд пропорциональ, биеийн материалаас хамаарахгүй."; X.step(5); }
     X.result(h);
   }
   function rec(quiet) {
     if (!hung) { if (!quiet) X.note("Биеийг дэгээнд өлгөж хэмжинэ («Дэгээнд өлгөх»)", true); return false; }
     if (!stable()) { if (!quiet) X.note("Заалт тогтворжихыг (шингэн урсаж дуусахыг) хүлээнэ үү", true); return false; }
+    if (over()) { if (!quiet) X.note("Динамометрийн хязгаар хэтэрсэн — илүү том хязгаартай динамометр сонгоно уу", true); return false; }
     if (!pAir || pAir.k !== key()) { if (!quiet) X.note("Эхлээд биеийг агаарт жинлэнэ үү — динамометрийг дээш өргөнө", true); return false; }
     if (st.sub < 0.01) { if (!quiet) X.note("Бие шингэнд дүрэгдээгүй байна — динамометрийг доошлуулна уу", true); return false; }
-    if (!st.slack && st.sub < hb() - 0.01) { if (!quiet) X.note("Биеийг бүрэн дүрнэ үү (живдэг бие) эсвэл хөвтөл доошлуулна уу", true); return false; }
-    if (over()) { if (!quiet) X.note("Динамометрийн хязгаар хэтэрсэн — илүү том хязгаартай динамометр сонгоно уу", true); return false; }
-    const d = RNG[X.p.rng] / 2, p1 = st.slack ? 0 : Math.round((st.Tn + X.noise(d * 0.25)) / d) * d, p0 = pAir.v, vm = Math.max(0, Math.round(cyl + X.noise(0.3))), fa = Math.max(0, p0 - p1), pw = rhoL() * vm / 1000 * G;
-    const rho = st.slack ? rhoL() * vm / X.p.V : (fa > 1e-6 ? rhoL() * p0 / fa : NaN);
-    data.push({ b: X.p.body, l: X.p.liq, V: X.p.V, v: vm, p0, p1, fa: +fa.toFixed(3), pw, rho, fl: st.slack }); if (!used.includes(X.p.liq)) used.push(X.p.liq);
-    X.row([bd()[0], lq()[0], String(vm), p0.toFixed(2), p1.toFixed(2), fa.toFixed(2), pw.toFixed(2), Number.isFinite(rho) ? rho.toFixed(2) + (st.slack ? " (хөвнө)" : "") : "—"]);
-    X.step(3); replot(); analyze(); return true;
+    const part = !st.slack && st.sub < hb() - 0.01; // хэсэгчлэн дүрэгдсэн: F_A-г хэмжиж болно, нягтыг бодохгүй
+    if (part && quiet) return false;
+    const d = RNG[X.p.rng] / 2, p1 = st.slack ? 0 : Math.max(0, Math.round((st.Tn + X.noise(d * 0.25)) / d) * d), p0 = pAir.v, vm = Math.max(0, Math.round(cyl + X.noise(0.3))), fa = Math.max(0, p0 - p1), pw = rhoL() * vm / 1000 * G;
+    const rho = part ? NaN : st.slack ? rhoL() * vm / X.p.V : (fa > 1e-6 ? rhoL() * p0 / fa : NaN);
+    data.push({ b: X.p.body, l: X.p.liq, V: X.p.V, v: vm, p0, p1, fa: +fa.toFixed(3), pw, rho, fl: st.slack, part, hv: state() === "hover", r: X.p.rng }); if (!used.includes(X.p.liq)) used.push(X.p.liq);
+    X.row([bd()[0], lq()[0], String(vm), p0.toFixed(2), p1.toFixed(2), fa.toFixed(2), pw.toFixed(2), part ? "— (хэсэгчлэн дүрсэн)" : Number.isFinite(rho) ? rho.toFixed(2) + (st.slack ? " (хөвнө)" : "") : "—"]);
+    if (!part) X.step(3); replot(); analyze(); return true;
   }
   function release() {
     if (!hung) { hung = true; rel.v = 0; X.act("rel", { n: "Утсыг тайлах" }); return; }
@@ -277,36 +283,37 @@ P.buoy = (X, sub, K) => {
   const tk = every(15);
   return {
     title: "Архимедийн хүч ба биеийн хөвөх нөхцөл",
-    goal: "Шингэнд дүрсэн биед үйлчлэх түлхэх (Архимедийн) хүчийг динамометрээр хэмжиж, шахагдсан шингэний жинтэй харьцуулах; хүч биеийн эзэлхүүн, шингэний нягтаас хэрхэн хамаарахыг судлах; хөвөх, живэх нөхцөлийг ажиглаж үл мэдэгдэх биеийн нягтыг олох.",
-    kit: ["Штатив, хавчаар", "Динамометр 1, 2, 5, 10 Н", "Ижил хэлбэртэй биенүүд (хөнгөн цагаан, ган, гууль, органик шил, лав, мод, үйс) ба үл мэдэгдэх бие", "Цутгалтай (отлив) сав", "Мензур 100 мл", "Шингэн: ус, давстай ус, ургамлын тос, спирт, глицерин", "Утас"],
-    theory: "<p>Шингэнд дүрсэн биед доороос дээш <b>Архимедийн хүч</b> үйлчилнэ: <b>F<sub>A</sub> = ρ<sub>ш</sub>·g·V<sub>д</sub></b> (ρ<sub>ш</sub> — шингэний нягт, V<sub>д</sub> — биеийн дүрэгдсэн хэсгийн эзэлхүүн, g = 9.8 Н/кг). Энэ нь бие шахаж гаргасан шингэний жинтэй тэнцүү.</p><p>Динамометрээр: <b>F<sub>A</sub> = P₀ − P₁</b> (P₀ — агаар дахь жин, P₁ — шингэн дэх жин). Бүрэн дүрэгдсэн биеийн нягт: <b>ρ<sub>бие</sub> = ρ<sub>ш</sub>·P₀ / F<sub>A</sub></b>.</p><p>Хөвөх нөхцөл: ρ<sub>бие</sub> &gt; ρ<sub>ш</sub> — живнэ; ρ<sub>бие</sub> = ρ<sub>ш</sub> — шингэн дотор тэнцвэрт байна; ρ<sub>бие</sub> &lt; ρ<sub>ш</sub> — хөвнө, дүрэгдсэн хэсэг V<sub>д</sub>/V = ρ<sub>бие</sub>/ρ<sub>ш</sub>.</p>",
+    goal: "Шингэнд дүрсэн биед үйлчлэх түлхэх (Архимедийн) хүчийг динамометрээр хэмжиж, түрэгдсэн шингэний жинтэй харьцуулах; хүч биеийн эзэлхүүн, шингэний нягтаас хэрхэн хамаарахыг судлах; хөвөх, живэх нөхцөлийг ажиглаж үл мэдэгдэх биеийн нягтыг олох.",
+    kit: ["Штатив, хавчаар", "Динамометр 1, 2, 5, 10 Н", "Ижил хэлбэртэй биенүүд (хөнгөн цагаан, ган, гууль, органик шил, лав, мод, үйс) ба үл мэдэгдэх бие", "Цорготой (халих) сав", "Мензур 100 мл", "Шингэн: ус, давстай ус, ургамлын тос, спирт, глицерин", "Утас"],
+    theory: "<p>Шингэнд дүрсэн биед доороос дээш <b>Архимедийн хүч</b> үйлчилнэ: <b>F<sub>A</sub> = ρ<sub>ш</sub>·g·V<sub>д</sub></b> (ρ<sub>ш</sub> — шингэний нягт, V<sub>д</sub> — биеийн дүрэгдсэн хэсгийн эзэлхүүн, g = 9.8 Н/кг). Энэ нь биеийн түрэн гаргасан шингэний жинтэй тэнцүү.</p><p>Динамометрээр: <b>F<sub>A</sub> = P₀ − P₁</b> (P₀ — агаар дахь жин, P₁ — шингэн дэх жин). Бүрэн дүрэгдсэн биеийн нягт: <b>ρ<sub>бие</sub> = ρ<sub>ш</sub>·P₀ / F<sub>A</sub></b>.</p><p>Хөвөх нөхцөл: ρ<sub>бие</sub> &gt; ρ<sub>ш</sub> — живнэ; ρ<sub>бие</sub> = ρ<sub>ш</sub> — шингэн дотор хаана ч тэнцвэртэй байна (умбана); ρ<sub>бие</sub> &lt; ρ<sub>ш</sub> — хөвнө, дүрэгдсэн хэсэг V<sub>д</sub>/V = ρ<sub>бие</sub>/ρ<sub>ш</sub>.</p>",
     safety: "Шилэн сав, мензурыг болгоомжтой барина. Спирт шатамхай — галаас хол байлгана. Асгарсан шингэнийг даруй арчина. Динамометрийг хязгаараас нь хэтрүүлж ачаалахгүй.",
-    steps: ["Биеийн материал, эзэлхүүн, шингэн, динамометрийн хязгаарыг сонгоно", "Биеийг агаарт өлгөж P₀ жинг уншина", "Динамометрийг доошлуулж биеийг шингэнд бүрэн дүрнэ — P₁ ба мензурын эзэлхүүнийг уншина", "«Бүртгэх» — F<sub>A</sub> = P₀ − P₁-ийг шахагдсан шингэний жинтэй харьцуулна", "«Утсыг тайлах» — бие живэх, хөвөх эсэхийг ажиглана", "Өөр эзэлхүүн, шингэнээр давтаж F<sub>A</sub>(V) графикийг байгуулна; үл мэдэгдэх биеийн нягтыг олно"],
+    steps: ["Биеийн материал, эзэлхүүн, шингэн, динамометрийн хязгаарыг сонгоно", "Биеийг агаарт өлгөж P₀ жинг уншина", "Динамометрийг доошлуулж биеийг шингэнд бүрэн дүрнэ — P₁ ба мензурын эзэлхүүнийг уншина", "«Бүртгэх» — F<sub>A</sub> = P₀ − P₁-ийг түрэгдсэн шингэний жинтэй харьцуулна", "«Утсыг тайлах» — бие живэх, хөвөх эсэхийг ажиглана", "Өөр эзэлхүүн, шингэнээр (эсвэл биеийг хэсэгчлэн дүрж) давтан F<sub>A</sub>(V) графикийг байгуулна; үл мэдэгдэх биеийн нягтыг олно"],
     params: [{ k: "body", n: "Бие", opts: Object.entries(BODY).map(([k, v]) => [k, v[0] + (k === "unk" ? "" : ` (${v[1].toFixed(2)} г/см³)`)]), v: "al" },
       { k: "V", n: "Биеийн эзэлхүүн V", u: "см³", min: 10, max: 100, step: 10, v: 50 },
       { k: "liq", n: "Шингэн", opts: Object.entries(LIQ).map(([k, v]) => [k, `${v[0]} (${v[1].toFixed(2)} г/см³)`]), v: "w" },
-      { k: "rng", n: "Динамометр", opts: [["1", "0–1 Н (хуваарь 0.02)"], ["2", "0–2 Н (хуваарь 0.05)"], ["5", "0–5 Н (хуваарь 0.1)"], ["10", "0–10 Н (хуваарь 0.2)"]], v: "2" },
+      { k: "rng", n: "Динамометр", opts: [["1", "0–1 Н (хуваарийн үнэ 0.02 Н)"], ["2", "0–2 Н (хуваарийн үнэ 0.05 Н)"], ["5", "0–5 Н (хуваарийн үнэ 0.1 Н)"], ["10", "0–10 Н (хуваарийн үнэ 0.2 Н)"]], v: "2" },
       { k: "low", n: "Динамометрийг доошлуулах", u: "%", min: 0, max: 100, step: 1, v: 0 }],
     actions: [{ k: "rec", n: "Бүртгэх", icon: "rec", pri: true }, { k: "rel", n: "Утсыг тайлах", icon: "zap" }, { k: "ser", n: "Цуврал: V = 20…100 см³", icon: "timer" }, { k: "fill", n: "Сав дүүргэх, мензур хоослох", icon: "reset" }],
-    chart: { x: "Шахагдсан шингэний эзэлхүүн V, см³", y: "Архимедийн хүч F_A, Н", type: "both", series: [{ n: "Цэвэр ус" }] },
+    chart: { x: "Түрэгдсэн шингэний эзэлхүүн V, см³", y: "Архимедийн хүч F_A, Н", type: "both", series: [{ n: "Цэвэр ус" }] },
     cols: ["Бие", "Шингэн", "V, см³", "P₀, Н", "P₁, Н", "F_A, Н", "ρ_ш·g·V, Н", "ρ_бие, г/см³"],
-    view: { pos: [1.7, 4.6, 9.9], target: [0.15, 3.0, 0] },
+    view: { pos: [1.9, 4.9, 11.2], target: [0.2, 3.3, 0] },
     reset() { data = []; used = []; series = null; X.plotClear(); X.result(null); refill(true); setBody(); drawScale(); C = cTarget(); X.act("ser", { disabled: false, on: false }); place(0); ovKey = ""; drawOv(); X.step(0); },
     onParam(k) {
-      if (k === "body" || k === "V" || k === "liq") { setBody(); refill(true); if (k !== "liq") X.note("Биеийг сольсон тул савыг дүүргэж, мензурыг хоосолсон — дахин агаарт жинлэнэ үү"); else X.note(LIQ[X.p.liq][0] + " хийсэн шинэ сав бэлтгэлээ"); X.step(0); }
+      if (k === "body" || k === "V" || k === "liq") { // бие/шингэн солихдоо динамометрийг дээш өргөнө: шинэ бие агаарт эхэлж (P₀), дүүрэн савнаас шингэн урьдчилан асгарахгүй
+        if (X.p.low > 0) X.setParam("low", 0); C = cTarget(); setBody(); refill(true); C = cTarget(); if (k !== "liq") X.note("Биеийг сольсон тул савыг дүүргэж, мензурыг хоосолсон — дахин агаарт жинлэнэ үү"); else X.note(LIQ[X.p.liq][0] + " хийсэн шинэ сав бэлтгэлээ"); X.step(0); }
       if (k === "rng") { drawScale(); ovKey = ""; X.step(0); }
           },
     onAction(k) {
       if (k === "rec") rec();
       else if (k === "rel") release();
       else if (k === "fill") refill();
-      else if (k === "ser") { series = { vs: [20, 40, 60, 80, 100], i: 0, ph: 0, w: 0 }; X.act("ser", { disabled: true, on: true }); }
+      else if (k === "ser") { series = { vs: [20, 40, 60, 80, 100], i: 0, ph: 0, w: 0 }; X.act("ser", { disabled: true, on: true }); X.note("Цуврал: бие бүрийн жинд тохирох хамгийн мэдрэг динамометрийг автоматаар сонгоно"); }
     },
     tick(dt) {
       dt = Math.min(dt, 0.05);
       if (series) {
         const S = series; S.w += dt;
-        if (S.ph === 0) { if (S.i >= S.vs.length) { series = null; X.act("ser", { disabled: false, on: false }); } else { X.setParam("V", S.vs[S.i]); setBody(); refill(true); X.setParam("low", 0); S.ph = 1; S.w = 0; } }
+        if (S.ph === 0) { if (S.i >= S.vs.length) { series = null; X.act("ser", { disabled: false, on: false }); } else { X.setParam("V", S.vs[S.i]); X.setParam("low", 0); C = cTarget(); setBody(); refill(true); const fr = String(fitRng()); if (X.p.rng !== fr) { X.setParam("rng", fr); drawScale(); ovKey = ""; lbK = ""; } S.ph = 1; S.w = 0; } }
         else if (S.ph === 1 && S.w > 0.4 && stable()) { S.ph = 2; S.w = 0; X.setParam("low", 100); }
         else if (S.ph === 2 && S.w > 0.5 && stable()) { rec(true); S.i++; S.ph = 0; }
         else if (S.w > 8) { S.i++; S.ph = 0; }
@@ -320,10 +327,13 @@ P.buoy = (X, sub, K) => {
       if (over() && last.ov !== true) X.note("Динамометрийн хязгаар хэтэрлээ! Илүү том хязгаартайг сонгоно уу", true); last.ov = over();
       place(dt); if (tk(dt)) drawOv();
     },
-    read: () => { const s = state(); return [["Динамометрийн заалт", over() ? "хэтэрсэн" : shown().toFixed(X.p.rng <= 2 ? 2 : 1), "Н"], ["Агаар дахь жин P₀", pAir && pAir.k === key() ? pAir.v.toFixed(2) : "—", "Н"], ["Дүрэгдсэн хэсэг", (st.sub / hb() * 100).toFixed(0), "%"], ["Мензур дахь шингэн", Math.round(cyl).toString(), "мл"], ["ρ бие / ρ шингэн", (bd()[1] / rhoL()).toFixed(2)], ["Нөхцөл", stName[s]], ["Бие", hung ? (st.slack ? "утас сул — хөвж байна" : "дэгээнд өлгөөтэй") : "чөлөөтэй"]]; },
+    read: () => { const s = state(); return [["Динамометрийн заалт", over() ? "хэтэрсэн" : shown().toFixed(X.p.rng <= 2 ? 2 : 1), "Н"], ["Агаар дахь жин P₀", pAir && pAir.k === key() ? pAir.v.toFixed(2) : "—", "Н"], ["Дүрэгдсэн хэсэг", (st.sub / hb() * 100).toFixed(0), "%"], ["Мензур дахь шингэн", Math.round(cyl).toString(), "мл"], ["ρ бие / ρ шингэн", (bd()[1] / rhoL()).toFixed(2)], ["Нөхцөл", stName[s]], ["Бие", hung ? (st.slack ? "утас сул — хөвж байна" : s === "hover" && st.sub >= hb() - 0.01 ? "утас таталтгүй — умбаж байна" : "дэгээнд өлгөөтэй") : "чөлөөтэй (утсыг тайлсан)"]]; },
     busy: () => !!series || !stable(),
-    snap: () => ({ data: data.slice(-60), used, unk: BODY.unk[1] }),
-    load(s) { if (!s) return; data = s.data || []; used = s.used || []; if (s.unk) BODY.unk[1] = s.unk; replot(); analyze(); },
+    snap: () => ({ data: data.slice(-60), used, unk: BODY.unk[1], hung, Lc: +Lc.toFixed(2), cyl: +cyl.toFixed(2), pAir }),
+    load(s) { if (!s) return; data = s.data || []; used = s.used || []; if (s.unk) BODY.unk[1] = s.unk;
+      if (Number.isFinite(s.Lc) && Number.isFinite(s.cyl)) { Lc = s.Lc; cyl = s.cyl; } if (s.pAir !== undefined) pAir = s.pAir || null;
+      if (s.hung != null && !!s.hung !== hung) { if (hung) { solve(); rel.y = st.yt; } hung = !!s.hung; rel.v = 0; X.act("rel", { n: hung ? "Утсыг тайлах" : "Дэгээнд өлгөх" }); }
+      lbK = ""; ovKey = ""; replot(); analyze(); },
   };
 };
 
@@ -346,8 +356,8 @@ P.circuit = (X, sub, K) => {
   const TOPO = { s2: "Цуваа: 2 элемент", s3: "Цуваа: 3 элемент", p2: "Зэрэгцээ: 2 элемент", p3: "Зэрэгцээ: 3 элемент", mix: "Холимог: R₁ + (R₂ ∥ R₃)" };
   const TS = { s2: "Цуваа 2", s3: "Цуваа 3", p2: "Зэрэгцээ 2", p3: "Зэрэгцээ 3", mix: "Холимог" };
   const EOPT = [["10", "Резистор 10 Ом"], ["15", "Резистор 15 Ом"], ["20", "Резистор 20 Ом"], ["30", "Резистор 30 Ом"], ["47", "Резистор 47 Ом"], ["100", "Резистор 100 Ом"], ["L", "Чийдэн 6.3 В; 0.3 А"]];
-  const AOPT = [["main", "Гол хэлхээнд (нийт гүйдэл)"], ["b1", "1-р элементийн тармагт"], ["b2", "2-р элементийн тармагт"], ["b3", "3-р элементийн тармагт"], ["par1", "1-р элементтэй зэрэгцээ (буруу!)"]];
-  const VOPT = [["src", "Тэжээлийн хавчаарт (нийт U)"], ["e1", "1-р элемент дээр"], ["e2", "2-р элемент дээр"], ["e3", "3-р элемент дээр"], ["ser", "Хэлхээнд цуваа (буруу!)"]];
+  const AOPT = [["main", "Гол хэлхээнд (нийт гүйдэл)"], ["b1", "1-р элементтэй цуваа (I₁)"], ["b2", "2-р элементтэй цуваа (I₂)"], ["b3", "3-р элементтэй цуваа (I₃)"], ["par1", "1-р элементтэй зэрэгцээ (буруу!)"]];
+  const VOPT = [["src", "Тэжээлийн гаралт дээр (нийт U)"], ["e1", "1-р элемент дээр"], ["e2", "2-р элемент дээр"], ["e3", "3-р элемент дээр"], ["ser", "Хэлхээнд цуваа (буруу!)"]];
   const nEl = () => (X.p.topo === "s2" || X.p.topo === "p2" ? 2 : 3);
   /* ---- 3D: суурь хэсгүүд ---- */
   X.tag(X.add(X.rbox(9.2, BY, 4.6, 0.05, "#c89b62", { r: 0.75 }), 0.4, 0, -0.4), "Угсралтын самбар");
@@ -427,7 +437,8 @@ P.circuit = (X, sub, K) => {
     return n1;
   }
   const link = (a, b) => { const j = new T.Mesh(jGeo, jM), pa = NP[a], pb = NP[b], l = Math.hypot(pb[0] - pa[0], pb[2] - pa[2]); j.position.set((pa[0] + pb[0]) / 2, PY + 0.06, (pa[2] + pb[2]) / 2); j.scale.x = l + 0.12; j.rotation.y = -Math.atan2(pb[2] - pa[2], pb[0] - pa[0]); wg.add(j); return edge(a, b, "w", { path: [[pa[0], PY + 0.08, pa[2]], [pb[0], PY + 0.08, pb[2]]] }); };
-  function cablePts(a, b, sag = 0.45) { const m = [(a[0] + b[0]) / 2, Math.max(0.26, Math.min(a[1], b[1]) - sag), (a[2] + b[2]) / 2]; const q = (p, t) => [lerp(p[0], m[0], 0.5), Math.max(0.26, lerp(p[1], m[1], t)), lerp(p[2], m[2], 0.5)];
+  // sag < 0 — самбар дээгүүр нум үүсгэн өргөгдсөн утас (вольтметрийн утас); sag > 0 — самбар дээр унжиж хэвтсэн утас
+  function cablePts(a, b, sag = 0.45) { const m = [(a[0] + b[0]) / 2, sag < 0 ? lerp(a[1], b[1], 0.5) - sag : Math.max(0.26, Math.min(a[1], b[1]) - sag), (a[2] + b[2]) / 2]; const q = (p, t) => [lerp(p[0], m[0], 0.5), Math.max(0.26, lerp(p[1], m[1], t)), lerp(p[2], m[2], 0.5)];
     return new T.CatmullRomCurve3([a, q(a, 0.7), m, q(b, 0.7), b].map((p) => new T.Vector3(...p))).getPoints(18).map((v) => [v.x, v.y, v.z]); }
   function addTube(pts, c, r = 0.03) { const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map((p) => new T.Vector3(...p))), 30, r, 6, false), X.mat(c, { r: 0.45 })); X.g.add(tube); lead.push(tube); return pts; }
   const top = (n) => [NP[n][0], PY + 0.04, NP[n][2]];
@@ -455,7 +466,7 @@ P.circuit = (X, sub, K) => {
     for (const [name, [a, b]] of Object.entries(gapN)) { if (amm === name) meterIn(a, b, AM, "amm"); else if (vm === "ser" && name === "ser") meterIn(a, b, VM, "vm"); else link(a, b); }
     if (amm === "par1") { const [a, b] = ELN[1]; addTube(cablePts(AM.pos, top(a)), "#dc2626"); addTube(cablePts(AM.neg, top(b)), "#1f2937"); edge(a, b, "amm", { path: null });
       warnA = "Амперметрийг 1-р элементтэй ЗЭРЭГЦЭЭ холбосон! Түүний эсэргүүцэл маш бага (0.05 Ом) тул элементийг богино холбож, бараг бүх гүйдэл амперметрээр гүйнэ. Амперметрийг ҮРГЭЛЖ цуваа холбоно."; }
-    if (vm !== "ser") { let a, b; if (vm === "src") { a = A; b = B; } else [a, b] = ELN[+vm.slice(1)]; addTube(cablePts(VM.pos, top(a)), "#dc2626"); addTube(cablePts(VM.neg, top(b)), "#1f2937"); edge(a, b, "vm", { path: null }); }
+    if (vm !== "ser") { let a, b; if (vm === "src") { a = A; b = B; } else [a, b] = ELN[+vm.slice(1)]; addTube(cablePts(VM.pos, top(a), -0.42), "#dc2626", 0.02); addTube(cablePts(VM.neg, top(b), -0.42), "#1f2937", 0.02); edge(a, b, "vm", { path: null }); }
     else warnV = "Вольтметрийг хэлхээнд ЦУВАА холбосон! Дотоод эсэргүүцэл нь их (10 кОм) тул гүйдэл бараг гүйхгүй, чийдэн асахгүй; вольтметр тэжээлийн хүчдэлийг л заана. Вольтметрийг элементтэй ЗЭРЭГЦЭЭ холбоно.";
     net = { sP, sN, A, B, amm, vm };
     ED.forEach((e) => { if (!e.path) return; let L0 = 0; e.cum = [0]; for (let i = 1; i < e.path.length; i++) { const p = e.path[i - 1], q = e.path[i]; L0 += Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); e.cum.push(L0); } e.len = L0; });
@@ -463,7 +474,7 @@ P.circuit = (X, sub, K) => {
   }
   /* ---- тооцоо (зангилааны потенциалын арга; чийдэнгийн эсэргүүцэл халалтаас хамаарна; тэжээл гүйдлийг 3 А-р хязгаарлана) ---- */
   let Ueff = 6, Isrc = 0, limit = false, Vn = null;
-  const meas = { I: 0, U: 0, el: [] }; let warn = [], ovKey = "", data = [], series = null;
+  const meas = { I: 0, U: 0, el: [] }; let warn = [], ovKey = "", data = [], series = null, rngNote = false;
   function solveOnce(U) {
     const n = NP.length, sN = net.sN, gi = (i) => (i === sN ? -1 : i < sN ? i : i - 1), m = n - 1, A = new Float64Array(m * m), b = new Float64Array(m);
     const stamp = (a, c, gg) => { const i = gi(a), j = gi(c); if (i >= 0) A[i * m + i] += gg; if (j >= 0) A[j * m + j] += gg; if (i >= 0 && j >= 0) { A[i * m + j] -= gg; A[j * m + i] -= gg; } };
@@ -486,7 +497,9 @@ P.circuit = (X, sub, K) => {
     const ea = ED.find((e) => e.t === "amm"), ev = ED.find((e) => e.t === "vm");
     meas.I = ea ? ea.I : 0; meas.U = ev ? Vn[ev.a] - Vn[ev.b] : 0;
     meas.el = [0, 1, 2, 3].map((k) => { const e = ED.find((q) => q.t === "el" && q.k === k); return e ? { U: Vn[e.a] - Vn[e.b], I: e.I, R: e.R, P: e.I * e.I * e.R, bulb: e.bulb } : null; });
-    const ar = Math.abs(meas.I) <= 0.6 ? 0.6 : 3, vr = Math.abs(meas.U) <= 3 ? 3 : 15; AM.setRange(ar); VM.setRange(vr);
+    const ar = Math.abs(meas.I) <= 0.6 ? 0.6 : 3, vr = Math.abs(meas.U) <= 3 ? 3 : 15;
+    if (rngNote && !series && (ar !== AM.rng || vr !== VM.rng)) X.note((ar !== AM.rng ? `Амперметрийн хязгаар 0–${ar} А` : `Вольтметрийн хязгаар 0–${vr} В`) + " болж солигдлоо — шинэ хуваариар уншина");
+    AM.setRange(ar); VM.setRange(vr);
     AM.tgt = clamp(meas.I / ar, -0.03, 1.04); VM.tgt = clamp(meas.U / vr, -0.03, 1.04); AM.over = Math.abs(meas.I) > ar * 1.0001; ovKey = "";
     const sv = [Ueff.toFixed(1) + " В", Math.max(0, Isrc).toFixed(2) + " А" + (limit ? "  CC" : "")];
     psu.scr.set((c, W, H) => { txt(c, sv[0], W * 0.06, H * 0.3, H * 0.36, "#7dffb2", "left", 700, MONO); txt(c, sv[1], W * 0.06, H * 0.74, H * 0.3, limit ? "#f87171" : "#7dffb2", "left", 700, MONO); });
@@ -505,7 +518,7 @@ P.circuit = (X, sub, K) => {
     [[AM, 4], [VM, 152]].forEach(([M, x0]) => { c.save(); c.translate(x0, 4); c.scale(0.44, 0.44); M.drawFace(c, 320, 220, M.rng); const cx = 160, cy = 198, a = -Math.PI / 2 - 0.85 + 1.7 * clamp(M.th, -0.03, 1.04);
       c.strokeStyle = "#111827"; c.lineWidth = 3.5; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * 146, cy + Math.sin(a) * 146); c.stroke(); c.fillStyle = "#111827"; c.beginPath(); c.arc(cx, cy, 9, 0, TAU); c.fill(); c.restore(); });
   }
-  const PL = { main: "Гол хэлхээ", b1: "1-р тармаг", b2: "2-р тармаг", b3: "3-р тармаг", par1: "R₁-тэй зэрэгцээ", src: "Тэжээл", e1: "1-р элемент", e2: "2-р элемент", e3: "3-р элемент", ser: "Цуваа (буруу)" };
+  const PL = { main: "Гол хэлхээ", b1: "1-р элементтэй цуваа", b2: "2-р элементтэй цуваа", b3: "3-р элементтэй цуваа", par1: "1-р элементтэй зэрэгцээ (буруу)", src: "Тэжээл", e1: "1-р элемент", e2: "2-р элемент", e3: "3-р элемент", ser: "Цуваа (буруу)" };
   const cfgKey = () => [X.p.topo, X.p.U, X.p.e1, X.p.e2, X.p.e3].join("|");
   const rdI = () => { const r = AM.rng / 30; return Math.round((meas.I + X.noise(r * 0.08)) / (r / 4)) * (r / 4); }, rdU = () => { const r = VM.rng / 30; return Math.round((meas.U + X.noise(r * 0.08)) / (r / 4)) * (r / 4); };
   function rec(quiet) {
@@ -524,14 +537,14 @@ P.circuit = (X, sub, K) => {
     if (t[0] === "s") { const is = [I0, ...Ib.slice(0, ne)].filter(Boolean).map((d) => d.I); if (is.length >= 2) out.push(`Цуваа хэлхээнд гүйдэл хаа сайгүй ижил: ${is.map((v) => f(v, 3)).join(" ≈ ")} А`);
       if (U0 && Ue.slice(0, ne).every(Boolean)) out.push(`U = ${f(U0.U)} В ≈ ${Ue.slice(0, ne).map((d) => f(d.U)).join(" + ")} = ${f(Ue.slice(0, ne).reduce((s, d) => s + d.U, 0))} В`); }
     else if (t[0] === "p") { if (I0 && Ib.slice(0, ne).every(Boolean)) out.push(`I = ${f(I0.I, 3)} А ≈ ${Ib.slice(0, ne).map((d) => f(d.I, 3)).join(" + ")} = ${f(Ib.slice(0, ne).reduce((s, d) => s + d.I, 0), 3)} А`);
-      const us = [U0, ...Ue.slice(0, ne)].filter(Boolean).map((d) => d.U); if (us.length >= 2) out.push(`Зэрэгцээ тармагуудын хүчдэл ижил: ${us.map((v) => f(v)).join(" ≈ ")} В`); }
+      const us = [U0, ...Ue.slice(0, ne)].filter(Boolean).map((d) => d.U); if (us.length >= 2) out.push(`Зэрэгцээ салаануудын хүчдэл ижил: ${us.map((v) => f(v)).join(" ≈ ")} В`); }
     else { if (Ib[0] && Ib[1] && Ib[2]) out.push(`I₁ = ${f(Ib[0].I, 3)} А ≈ I₂ + I₃ = ${f(Ib[1].I + Ib[2].I, 3)} А`); if (U0 && Ue[0] && Ue[1]) out.push(`U = ${f(U0.U)} В ≈ U₁ + U₂ = ${f(Ue[0].U + Ue[1].U)} В`); if (Ue[1] && Ue[2]) out.push(`U₂ = U₃: ${f(Ue[1].U)} ≈ ${f(Ue[2].U)} В`); }
     const tot = cur.filter((d) => d.ap === "main" && d.vp === "src" && d.I > 1e-3).pop();
     if (tot) { const rs = [1, 2, 3].slice(0, ne).map((i) => X.p["e" + i]), hasL = rs.includes("L");
       const th = hasL ? null : t[0] === "s" ? rs.reduce((s, r) => s + +r, 0) : t[0] === "p" ? 1 / rs.reduce((s, r) => s + 1 / +r, 0) : +rs[0] + 1 / (1 / +rs[1] + 1 / +rs[2]);
       out.push(`Эквивалент эсэргүүцэл R = U/I = <b>${f(tot.U / tot.I, 1)} Ом</b>` + (th ? ` (онол: ${f(th, 1)} Ом${t[0] === "s" ? " = R₁ + R₂" + (ne > 2 ? " + R₃" : "") : t[0] === "p" ? "; 1/R = 1/R₁ + 1/R₂" + (ne > 2 ? " + 1/R₃" : "") : " = R₁ + R₂R₃/(R₂ + R₃)"})` : " (чийдэнгийн эсэргүүцэл хүчдэлээс хамаарч өөрчлөгддөг)")); }
     const oh = [1, 2, 3].map((i) => { const r = data.filter((d) => d.ap === "b" + i && d.vp === "e" + i && d.I > 1e-3 && d.el[i - 1] === X.p["e" + i]); if (r.length < 2 || new Set(r.map((d) => d.U0)).size < 2) return "";
-      const q = r.map((d) => d.U / d.I); return X.p["e" + i] === "L" ? `Л${"₁₂₃"[i - 1]}: U/I = ${f(Math.min(...q), 1)}…${f(Math.max(...q), 1)} Ом — гүйдэл ихсэхэд эсэргүүцэл өсдөг (хэлхээс халдаг)` : `R${"₁₂₃"[i - 1]}: U/I = ${f(mean(q), 1)} Ом — тогтмол (Омын хууль)`; }).filter(Boolean);
+      const q = r.map((d) => d.U / d.I); return X.p["e" + i] === "L" ? `Л${"₁₂₃"[i - 1]}: U/I = ${f(Math.min(...q), 1)}…${f(Math.max(...q), 1)} Ом — гүйдэл ихсэхэд эсэргүүцэл өсдөг (улайсах утас халдаг)` : `R${"₁₂₃"[i - 1]}: U/I = ${f(mean(q), 1)} Ом — тогтмол (Омын хууль)`; }).filter(Boolean);
     if (oh.length) { out.push(oh.join("; ")); X.step(5); }
     if (out.length) { X.result(out.join(". ") + "."); X.step(4); }
   }
@@ -539,10 +552,10 @@ P.circuit = (X, sub, K) => {
   return {
     title: "Цахилгаан хэлхээ: цуваа ба зэрэгцээ холболт",
     goal: "Угсралтын самбар дээр резистор, чийдэнгээр цуваа, зэрэгцээ, холимог хэлхээ угсарч амперметр, вольтметрээр хэмжих; цуваа холболтод I = I₁ = I₂, U = U₁ + U₂, зэрэгцээ холболтод U = U₁ = U₂, I = I₁ + I₂ болохыг шалгаж, эквивалент эсэргүүцэл ба Омын хуулийг баталгаажуулах.",
-    kit: ["Тогтмол гүйдлийн тэжээлийн блок 0–12 В (3 А хязгаартай)", "Түлхүүр (хутган унтраалга)", "Резистор 10, 15, 20, 30, 47, 100 Ом", "Чийдэн 6.3 В; 0.3 А (3 ш)", "Амперметр 0–0.6 / 0–3 А", "Вольтметр 0–3 / 0–15 В", "Холбох утас, гүүр (перемычка), угсралтын самбар"],
-    theory: "<p><b>Омын хууль:</b> I = U / R. Амперметрийг хэмжих хэсэгтэй <b>цуваа</b>, вольтметрийг <b>зэрэгцээ</b> холбоно.</p><p><b>Цуваа холболт:</b> I = I₁ = I₂ = …; U = U₁ + U₂ + …; R = R₁ + R₂ + …</p><p><b>Зэрэгцээ холболт:</b> U = U₁ = U₂ = …; I = I₁ + I₂ + …; 1/R = 1/R₁ + 1/R₂ + …</p><p>Чийдэнгийн утсан хэлхээс халахад эсэргүүцэл нь ихэсдэг (хүйтэн үедээ ≈ 2 Ом, 6.3 В-д ≈ 21 Ом) тул түүний U(I) график шулуун биш. Чадал P = U·I — чийдэн их чадалд илүү тод гэрэлтэнэ.</p>",
+    kit: ["Тогтмол гүйдлийн тэжээлийн блок 0–12 В (3 А хязгаартай)", "Түлхүүр (хутган унтраалга)", "Резистор 10, 15, 20, 30, 47, 100 Ом", "Чийдэн 6.3 В; 0.3 А (3 ш)", "Амперметр 0–0.6 / 0–3 А (хязгаар автоматаар солигдоно)", "Вольтметр 0–3 / 0–15 В (хязгаар автоматаар солигдоно)", "Холбох утас, богино холбогч (гүүр), угсралтын самбар"],
+    theory: "<p><b>Омын хууль:</b> I = U / R. Амперметрийг хэмжих хэсэгтэй <b>цуваа</b>, вольтметрийг <b>зэрэгцээ</b> холбоно.</p><p><b>Цуваа холболт:</b> I = I₁ = I₂ = …; U = U₁ + U₂ + …; R = R₁ + R₂ + …</p><p><b>Зэрэгцээ холболт:</b> U = U₁ = U₂ = …; I = I₁ + I₂ + …; 1/R = 1/R₁ + 1/R₂ + …</p><p>Чийдэнгийн улайсах утас халахад эсэргүүцэл нь ихэсдэг (хүйтэн үедээ ≈ 2 Ом, 6.3 В-д ≈ 21 Ом) тул түүний U(I) график шулуун биш. Чадал P = U·I — чийдэн их чадалд илүү тод гэрэлтэнэ.</p>",
     safety: "Хэлхээг түлхүүр нээлттэй үед угсарч, багшаар шалгуулсны дараа л хаана. Амперметрийг хэзээ ч тэжээлд шууд эсвэл элементтэй зэрэгцээ холбохгүй — богино холболт үүснэ. Хэмжүүрийн хязгаарыг хэтрүүлэхгүй. Резистор, чийдэн халдаг — гараар бүү барь.",
-    steps: ["Хэлхээний төрөл, элементүүд, тэжээлийн хүчдэлийг сонгоно", "Түлхүүрийг хааж гүйдлийг гүйлгэнэ (чийдэн асна)", "Амперметрийг гол хэлхээ эсвэл тармагт, вольтметрийг тэжээл эсвэл элемент дээр холбоно", "Байрлал бүрт «Бүртгэх» (эсвэл «Бүх цэгт хэмжих»)", "Цуваа/зэрэгцээ холболтын дүрмийг хэмжилтээр шалгана", "Хүчдэлийг өөрчилж U(I) графикаас эсэргүүцлийг олно (Омын хууль)"],
+    steps: ["Хэлхээний төрөл, элементүүд, тэжээлийн хүчдэлийг сонгоно", "Түлхүүрийг хааж гүйдлийг гүйлгэнэ (чийдэн асна)", "Амперметрийг гол хэлхээнд эсвэл аль нэг элементтэй цуваа, вольтметрийг тэжээл эсвэл элементтэй зэрэгцээ холбоно", "Байрлал бүрт «Бүртгэх» (эсвэл «Бүх цэгт хэмжих»)", "Цуваа/зэрэгцээ холболтын дүрмийг хэмжилтээр шалгана", "Хүчдэлийг өөрчилж U(I) графикаас эсэргүүцлийг олно (Омын хууль)"],
     params: [{ k: "topo", n: "Хэлхээ", opts: Object.entries(TOPO), v: "s2" }, { k: "U", n: "Тэжээлийн хүчдэл U₀", u: "В", min: 1.5, max: 12, step: 0.5, v: 6 },
       { k: "e1", n: "1-р элемент", opts: EOPT, v: "10" }, { k: "e2", n: "2-р элемент", opts: EOPT, v: "L" }, { k: "e3", n: "3-р элемент", opts: EOPT, v: "20" },
       { k: "amm", n: "Амперметр", opts: AOPT, v: "main" }, { k: "vm", n: "Вольтметр", opts: VOPT, v: "src" },
@@ -551,7 +564,7 @@ P.circuit = (X, sub, K) => {
     chart: { x: "Гүйдэл I, А", y: "Хүчдэл U, В", type: "both", series: [{ n: "Нийт хэлхээ" }, { n: "1-р элемент" }, { n: "2-р элемент" }, { n: "3-р элемент" }] },
     cols: ["Хэлхээ", "U₀, В", "Амперметр", "I, А", "Вольтметр", "U, В", "U/I, Ом"],
     view: { pos: [-1.0, 9.2, 11.6], target: [-0.9, 0.3, 0.1] },
-    reset() { data = []; series = null; X.plotClear(); X.result(null); build(); AM.th = AM.tgt; VM.th = VM.tgt; ovKey = ""; drawOv(); X.act("all", { disabled: false }); X.act("ser", { disabled: false, on: false }); X.step(0); if (X.p.sw) X.step(1); },
+    reset() { data = []; series = null; rngNote = false; X.plotClear(); X.result(null); build(); rngNote = true; AM.th = AM.tgt; VM.th = VM.tgt; ovKey = ""; drawOv(); X.act("all", { disabled: false }); X.act("ser", { disabled: false, on: false }); X.step(0); if (X.p.sw) X.step(1); },
     onParam(k) { onP(k); if (k === "amm" || k === "vm") X.step(2); if ((k === "amm" && X.p.amm === "b3" || k === "vm" && X.p.vm === "e3") && nEl() < 3) X.note("Энэ хэлхээнд 3-р элемент алга — хэмжүүрийг гол хэлхээнд үлдээв", true); },
     onAction(k) {
       if (k === "rec") rec();
@@ -605,15 +618,15 @@ P.motor = (X, sub, K) => {
   const frame = X.box(0.82, 0.03, 0.06, "#e5e7eb", { r: 0.6 }); frame.position.set(0, -0.015, 0); rotor.add(frame);
   const comm = new T.Group(); rotor.add(comm);
   const halves = [0, 1].map((i) => { const g = new T.CylinderGeometry(0.1, 0.1, 0.22, 20, 1, false, Math.PI / 2 - (Math.PI - 2 * GAP) / 2 + i * Math.PI, Math.PI - 2 * GAP); const m = new T.Mesh(g, X.mat(i ? "#c2410c" : "#d97706", { m: 0.8, r: 0.3 })); m.rotation.x = Math.PI / 2; comm.add(m); return m; });
-  const ins = X.cyl(0.085, 0.085, 0.24, "#3f3f46", { r: 0.7 }); ins.rotation.x = Math.PI / 2; ins.position.z = 0.12; comm.add(ins);
-  const rings = [0.88, 1.02].map((z, i) => { const r = X.cyl(0.1, 0.1, 0.08, i ? "#c2410c" : "#d97706", { m: 0.8, r: 0.3 }); r.rotation.x = Math.PI / 2; r.position.z = z - 0.95 + 0.04; comm.add(r); return r; });
-  const lA = X.cyl(0.008, 0.008, 0.5, "#b8732e", { m: 0.7 }), lB = lA.clone(); [lA, lB].forEach((l, i) => { l.rotation.x = Math.PI / 2; l.position.set(i ? -0.05 : 0.05, 0.02, 0.85); rotor.add(l); });
+  const ins = X.cyl(0.085, 0.085, 0.24, "#3f3f46", { r: 0.7 }); ins.rotation.x = Math.PI / 2; ins.position.z = -0.12; comm.add(ins);
+  const rings = [0.88, 1.02].map((z, i) => { const r = X.cyl(0.1, 0.1, 0.08, i ? "#c2410c" : "#d97706", { m: 0.8, r: 0.3 }); r.rotation.x = Math.PI / 2; r.position.z = z - 0.95 - 0.04; comm.add(r); return r; });
+  const lA = X.cyl(0.008, 0.008, 0.5, "#b8732e", { m: 0.7 }), lB = lA.clone(); [lA, lB].forEach((l, i) => { l.rotation.x = Math.PI / 2; l.position.set(i ? -0.05 : 0.05, 0.02, 0.35); rotor.add(l); });
   const fan = new T.Group(); fan.position.z = -1.05; rotor.add(fan); [0, 1].forEach((i) => { const b = X.box(0.5, 0.02, 0.1, "#94a3b8", { r: 0.5 }); b.rotation.set(0.35, 0, i * Math.PI); b.position.x = i ? -0.25 : 0.25; b.position.y = -0.01; fan.add(b); });
-  X.tag(rotor, "Якорь: ороомог тэнхлэг дээр, ар талд нь ачааллын сэнс");
+  X.tag(rotor, "Ротор (якорь): тэнхлэг дээрх ороомог, ар талд нь ачааллын сэнс");
   // сойз (2 ш)
   const brG = X.add(new T.Group()); const brushes = [-1, 1].map((s) => { const g = new T.Group(); brG.add(g); g.add(X.box(0.1, 0.42, 0.1, "#1f2937", { r: 0.5 })); g.position.set(s * 0.5, 0.15, 0.95);
     const st = X.box(0.42, 0.016, 0.07, "#d4a017", { m: 0.85, r: 0.3 }); const dx = -s * (0.5 - 0.105), dy = YC - 0.15 - 0.4, L0 = Math.hypot(dx, dy); st.scale.x = L0 / 0.42; st.position.set(dx / 2, 0.4 + dy / 2, 0); st.rotation.z = Math.atan2(dy, dx); g.add(st); return g; });
-  X.tag(brG, "Сойз (графит/зэс хавтгай) — коллекторт шүргэж гүйдэл дамжуулна");
+  X.tag(brG, "Сойз (графит эсвэл зэс ялтас) — коллекторт шүргэж гүйдэл дамжуулна");
   // тэжээл, түлхүүр, тахометр
   const psu = X.device({ w: 1.5, h: 0.9, d: 1.0, color: "#dfe5ec", label: "0–6 В", screen: { w: 1.1, h: 0.32, y: 0.64, px: 256 } }); X.add(psu.g, -3.3, 0, -0.5, 0.35); X.tag(psu.g, "Тогтмол гүйдлийн тэжээл 0–6 В");
   const ptP = K.terminal("#dc2626"), ptN = K.terminal("#111827"); ptP.rotation.x = ptN.rotation.x = Math.PI / 2; ptP.position.set(0.5, 0.22, 0.5); ptN.position.set(0.18, 0.22, 0.5); psu.g.add(ptP, ptN);
@@ -621,14 +634,15 @@ P.motor = (X, sub, K) => {
   const swG = X.add(new T.Group(), -2.0, 0, 1.25); swG.add(X.rbox(0.8, 0.06, 0.34, 0.02, "#1f2937")); const blade = new T.Group(); blade.position.set(-0.28, 0.2, 0); swG.add(blade);
   [-0.28, 0.28].forEach((x) => { const b = X.box(0.06, 0.18, 0.12, "#b8bec7", { m: 0.85 }); b.position.set(x, 0.05, 0); swG.add(b); });
   const bl = X.box(0.6, 0.035, 0.045, "#d1d5db", { m: 0.9, r: 0.2 }); bl.position.set(0.3, -0.02, 0); blade.add(bl); const hd = X.cyl(0.04, 0.04, 0.16, "#111827"); hd.position.x = 0.58; blade.add(hd);
-  X.tag(swG, "Түлхүүр", () => { X.setParam("sw", !X.p.sw); });
+  X.tag(swG, "Түлхүүр — дарж нээх/хаах", () => { X.setParam("sw", !X.p.sw); settle = 0; });
   const tach = X.device({ w: 1.5, h: 0.95, d: 0.8, color: "#1f2937", label: "", screen: { w: 1.3, h: 0.6, y: 0.55, px: 320 } }); X.add(tach.g, -2.1, 0, -1.9, 0.3); X.tag(tach.g, "Оптик тахометр ба амперметр");
   const tachLaser = K.beam("#ff2a2a", { r: 0.006, op: 0.7 });
   const cables = []; let cabKey = "";
   function buildCables() {
-    const k = X.p.pol + "|" + (stage >= 5); if (k === cabKey) return; cabKey = k; cables.forEach((c) => { X.g.remove(c); c.geometry.dispose(); }); cables.length = 0; if (stage < 5) return;
+    const k = X.p.pol + "|" + (stage >= 5) + "|" + X.p.comm; if (k === cabKey) return; cabKey = k; cables.forEach((c) => { X.g.remove(c); c.geometry.dispose(); }); cables.length = 0; if (stage < 5) return;
     const pP = wpos(ptP), pN = wpos(ptN), r = !!X.p.pol;
-    cables.push(K.cable(r ? pN : pP, [-2.3, 0.15, 1.25], "#dc2626", { sag: 0.2, lo: 0.04 }), K.cable([-1.7, 0.15, 1.25], [0.5, 0.57, 0.95], "#dc2626", { sag: 0.3, lo: 0.17 }), K.cable(r ? pP : pN, [-0.5, 0.57, 0.95], "#1f2937", { sag: 0.35, lo: 0.17 }));
+    // + (улаан): тэжээл → түлхүүр → зүүн сойз; − (хар): тэжээл → баруун сойз (урдуур тойрно) — утаслалт нь F, B, I сумтай (зүүн гарын дүрэм) тохирно
+    cables.push(K.cable(r ? pN : pP, [-2.3, 0.15, 1.25], "#dc2626", { sag: 0.2, lo: 0.04 }), K.cable([-1.7, 0.15, 1.25], [-0.5, 0.57, brushes[0].position.z], "#dc2626", { sag: 0.3, lo: 0.19 }), K.cable(r ? pP : pN, [0.5, 0.57, brushes[1].position.z], "#1f2937", { sag: 0.4, lo: 0.19, dz: 1.15 }));
   }
   [psu, tach].forEach((d) => d.scr.set(""));
   // зүүн гарын дүрмийн сумнууд
@@ -638,7 +652,7 @@ P.motor = (X, sub, K) => {
   /* ---- угсралт ---- */
   const PARTS = [
     { n: "Байнгын соронз", g: magG, rest: [3.4, 0, -1.4, 0], txt: "Хоёр соронзыг N ба S туйлаар нь эсрэгцүүлэн тавив — тэдгээрийн хооронд жигд соронзон орон (B) үүснэ." },
-    { n: "Якорь (ороомог тэнхлэгтэй)", g: rotor, rest: [3.5, 0.07, 1.3, 0], txt: "Тэнхлэг дээрх тэгш өнцөгт ороомгийг холхивчид суулгав. Гүйдэлтэй дамжуулагчид соронзон орон хүч (F) үйлчилнэ." },
+    { n: "Ротор (тэнхлэгтэй ороомог)", g: rotor, rest: [3.5, 0.07, 1.3, 0], txt: "Тэнхлэг дээрх тэгш өнцөгт ороомгийг холхивчид суулгав. Гүйдэлтэй дамжуулагчид соронзон орны зүгээс хүч (F) үйлчилнэ." },
     { n: "Коллектор", g: comm, rest: null, txt: "Коллектор — хоёр хагас цагираг. Ороомог хагас эргэх бүрт гүйдлийн чиглэлийг сольж, эргүүлэх момент нэг чиглэлд байхыг хангана." },
     { n: "Сойз", g: brG, rest: [1.6, -0.15, 2.0, 0], txt: "Хоёр сойз коллекторт шүргэж, гүйдлийг эргэлдэж буй ороомогт дамжуулна." },
     { n: "Тэжээл ба утас", g: null, rest: null, txt: "Тэжээл, түлхүүр, сойзыг утсаар холбов. Түлхүүрийг хаахад хөдөлгүүр эргэнэ." },
@@ -647,7 +661,7 @@ P.motor = (X, sub, K) => {
   const ease = (t) => t * t * (3 - 2 * t);
   function placeParts() {
     PARTS.forEach((p, i) => { if (!p.g) return; const on = stage > i, a = anim && anim.i === i ? ease(anim.t) : on ? 1 : 0;
-      if (p.g === comm) { comm.position.z = lerp(2.15, 0.84, a); comm.visible = stage >= 3 || !!(anim && anim.i === 2); return; }
+      if (p.g === comm) { comm.position.z = lerp(2.15, 0.95, a); comm.visible = stage >= 3 || !!(anim && anim.i === 2); return; }
       const m = p.g === rotor ? [0, YC, 0] : [0, 0, 0], r = p.rest, lift = Math.sin(a * Math.PI) * 0.9;
       p.g.position.set(lerp(r[0], m[0], a), lerp(r[1], m[1], a) + lift, lerp(r[2], m[2], a)); if (p.g === rotor) rotor.rotation.z = lerp(0, al, a); });
   }
@@ -686,10 +700,10 @@ P.motor = (X, sub, K) => {
   function analyze() {
     const k = comboKey(), ds = data.filter((d) => d.k === k), out = [];
     if (new Set(ds.map((d) => d.U)).size >= 3) { const pts = ds.filter((d) => d.rpm > 5).map((d) => [d.U, d.rpm]); const f = pts.length >= 2 ? X.linfit(pts) : null;
-      if (f && f.a > 0) { out.push(`${comboName(k)}: эргэлтийн давтамж хүчдэлтэй бараг шугаман өснө — n ≈ ${f.a.toFixed(0)}·U ${f.b < 0 ? "−" : "+"} ${Math.abs(f.b).toFixed(0)} эрг/мин (R² = ${f.r2.toFixed(3)}); үрэлтийг даван эргэж эхлэх хүчдэл ≈ ${(-f.b / f.a).toFixed(2)} В`); X.step(4); } }
+      if (f && f.a > 0) { out.push(`${comboName(k)}: эргэлтийн давтамж хүчдэлтэй бараг шугаман өснө — n ≈ ${f.a.toFixed(0)}·U ${f.b < 0 ? "−" : "+"} ${Math.abs(f.b).toFixed(0)} эрг/мин (R² = ${f.r2.toFixed(3)}); шулууныг n = 0 хүртэл сунгахад U₀ ≈ ${Math.max(0, -f.b / f.a).toFixed(2)} В — үрэлтийн моментыг давахад шаардагдах хүчдэл (бодит хөдөлгүүр «үхсэн цэг»-ийг давахын тулд үүнээс арай их хүчдэлд эргэж эхэлнэ)`); X.step(4); } }
     const U = X.p.U, same = combos.map((c) => data.filter((d) => d.k === c && d.U === U).pop()).filter(Boolean);
-    if (same.length >= 2) { out.push(`U = ${U.toFixed(1)} В үед: ` + same.map((d) => `${comboName(d.k)} → ${d.rpm.toFixed(0)} эрг/мин`).join("; ") + ". Соронз хүчтэй, ороодос олон байх тусам хүч F = B·I·L·N их тул хурд өснө (ороодос нэмэхэд утасны эсэргүүцэл өсдөг тул өсөлт удааширна)"); X.step(5); }
-    if (ds.some((d) => d.k.endsWith("slip"))) out.push("Коллекторгүй (бүтэн цагираг) үед гүйдлийн чиглэл солигдохгүй — ороомог тэнцвэрийн байрлалын орчим найгаж зогсоно");
+    if (same.length >= 2) { out.push(`U = ${U.toFixed(1)} В үед: ` + same.map((d) => `${comboName(d.k)} → ${d.rpm.toFixed(0)} эрг/мин`).join("; ") + ". Соронз хүчтэй, ороодос олон байх тусам эргүүлэх момент M = N·B·I·S их болж, хөдөлгүүр бага хүчдэлд эргэж эхэлдэг. Гэхдээ хурд дагаад хязгааргүй өсөхгүй: эргэж буй ороомогт гүйдлийг сааруулах эсрэг чиглэлтэй индукцийн ЦХХ (N·B·S ба эргэлтийн хурдтай пропорциональ) үүсдэг, мөн ороодос нэмэхэд утасны эсэргүүцэл өсдөг. Иймээс N ба B хоёулаа их үед хурд буурч ч болохыг хүснэгтээс харьцуулна уу"); X.step(5); }
+    if (ds.some((d) => d.k.endsWith("slip"))) out.push("Коллекторгүй (бүтэн цагираг) үед гүйдлийн чиглэл солигдохгүй — ороомог тэнцвэрийн байрлалын орчим хэлбэлзэж зогсоно");
     if (out.length) X.result(out.join(". ") + ".");
   }
   function rec(quiet) {
@@ -710,24 +724,24 @@ P.motor = (X, sub, K) => {
   }
   return {
     title: "Тогтмол гүйдлийн цахилгаан хөдөлгүүр",
-    goal: "Энгийн тогтмол гүйдлийн хөдөлгүүрийг хэсэг хэсгээр нь угсарч ажиллах зарчмыг ойлгох: соронзон орон дахь гүйдэлтэй дамжуулагчид үйлчлэх хүч (зүүн гарын дүрэм), коллекторын үүрэг, эргэлтийн чиглэл ба хурд хүчдэл, ороодосын тоо, соронзны хүчээс хэрхэн хамаарахыг судлах.",
+    goal: "Энгийн тогтмол гүйдлийн хөдөлгүүрийг хэсэг хэсгээр нь угсарч ажиллах зарчмыг ойлгох: соронзон орон дахь гүйдэлтэй дамжуулагчид үйлчлэх хүч (зүүн гарын дүрэм), коллекторын үүрэг, эргэлтийн чиглэл ба хурд хүчдэл, ороодсын тоо, соронзны хүчээс хэрхэн хамаарахыг судлах.",
     kit: ["Модон суурь, холхивчтой 2 тулгуур", "Байнгын соронз (феррит, неодим)", "Тэнхлэгтэй ороомог (20, 50, 100 ороодос)", "Коллектор (2 хагас цагираг) ба бүтэн 2 цагираг", "Сойз 2 ш", "Тэжээл 0–6 В (эсвэл 1.5 В-ын 4 батарей), түлхүүр, утас", "Оптик тахометр, амперметр"],
-    theory: "<p>Соронзон орон дахь гүйдэлтэй дамжуулагчид <b>Амперын хүч</b> үйлчилнэ: <b>F = B·I·L</b> (N ороодостой ороомогт F = N·B·I·L). Чиглэлийг <b>зүүн гарын дүрмээр</b> олно: соронзон орны шугам алган дээр тусч, дөрвөн хуруу гүйдлийн чиглэлийг заавал эрхий хуруу хүчний чиглэлийг заана.</p><p>Ороомгийн хоёр талд эсрэг чиглэлтэй хүч үйлчилж эргүүлэх момент M = N·B·I·S·cos α үүсгэнэ. Ороомог хагас эргэх бүрт <b>коллектор</b> гүйдлийн чиглэлийг сольдог тул момент үргэлж нэг тийш чиглэж, ороомог тасралтгүй эргэнэ. Коллекторгүй бол ороомог тэнцвэрийн байрлалын орчим найгаж зогсоно.</p><p>Тэжээлийн туйл эсвэл соронзны туйлыг солиход эргэлтийн чиглэл эсрэгээр солигдоно. Хүчдэл ихсэхэд гүйдэл, момент ихсэж хурд өснө.</p>",
+    theory: "<p>Соронзон орон дахь гүйдэлтэй дамжуулагчид <b>Амперын хүч</b> үйлчилнэ: <b>F = B·I·L</b> (N ороодостой ороомогт F = N·B·I·L). Чиглэлийг <b>зүүн гарын дүрмээр</b> олно: соронзон орны шугам (N-ээс S рүү) зүүн гарын алга руу орж, дөрвөн хуруу гүйдлийн чиглэлийг заах үед 90° тэнийлгэсэн эрхий хуруу хүчний чиглэлийг заана.</p><p>Ороомгийн хоёр талд эсрэг чиглэлтэй хүч үйлчилж эргүүлэх момент M = N·B·I·S·cos α үүсгэнэ (S — ороомгийн талбай, α — ороомгийн хавтгай ба соронзон орны шугамын хоорондох өнцөг). Ороомог хагас эргэх бүрт <b>коллектор</b> гүйдлийн чиглэлийг сольдог тул момент үргэлж нэг тийш чиглэж, ороомог тасралтгүй эргэнэ. Коллекторгүй бол ороомог тэнцвэрийн байрлалын орчим хэлбэлзэж зогсоно.</p><p>Тэжээлийн туйл эсвэл соронзны туйлыг солиход эргэлтийн чиглэл эсрэгээр солигдоно. Хүчдэл ихсэхэд гүйдэл, момент ихсэж хурд өснө. Эргэж буй ороомогт гүйдлийг сааруулах индукцийн ЦХХ үүсдэг тул хурд хязгааргүй өсөхгүй — эргүүлэх момент үрэлт, ачааллын моменттой тэнцэх үед хурд тогтворжино.</p>",
     safety: "Тэжээлийн хүчдэлийг 6 В-оос хэтрүүлэхгүй. Эргэж буй ороомог, сэнсэнд хуруу, үс бүү ойртуул. Неодим соронз хүчтэй татдаг — хуруу хавчуулахаас болгоомжил. Удаан зогсоосон (гацсан) хөдөлгүүрийн ороомог халдаг.",
-    steps: ["«Дараагийн хэсэг»-ээр соронз, якорь, коллектор, сойз, утсыг дарааллан угсарна", "Түлхүүрийг хааж хөдөлгүүрийг эргүүлнэ — F, B, I сумаар зүүн гарын дүрмийг шалгана", "Тэжээлийн эсвэл соронзны туйлыг сольж эргэлтийн чиглэлийг ажиглана", "Хүчдэл бүрт эргэлтийн давтамжийг «Бүртгэх» (эсвэл «Хүчдэлийн цуврал»)", "n(U) графикаас эргэж эхлэх хүчдэлийг олно", "Ороодосын тоо, соронзны хүчийг өөрчилж харьцуулна; коллекторыг бүтэн цагирагаар сольж үзнэ"],
-    params: [{ k: "U", n: "Тэжээлийн хүчдэл U", u: "В", min: 0, max: 6, step: 0.5, v: 3 }, { k: "N", n: "Ороомгийн ороодос N", opts: [["20", "20 ороодос"], ["50", "50 ороодос"], ["100", "100 ороодос"]], v: "50" },
-      { k: "mag", n: "Соронз", opts: Object.entries(MAG).map(([k, v]) => [k, v[0]]), v: "f" }, { k: "comm", n: "Гүйдэл дамжуулагч", opts: [["split", "Коллектор (2 хагас цагираг)"], ["slip", "Бүтэн 2 цагираг (коллекторгүй)"]], v: "split" },
+    steps: ["«Дараагийн хэсэг»-ээр соронз, ротор, коллектор, сойз, утсыг дарааллан угсарна", "Түлхүүрийг хааж хөдөлгүүрийг эргүүлнэ — F, B, I сумаар зүүн гарын дүрмийг шалгана", "Тэжээлийн эсвэл соронзны туйлыг сольж эргэлтийн чиглэлийг ажиглана", "Хүчдэл бүрт эргэлтийн давтамжийг «Бүртгэх» (эсвэл «Хүчдэлийн цуврал»)", "n(U) графикаас эргэж эхлэх хүчдэлийг олно", "Ороодсын тоо, соронзны хүчийг өөрчилж харьцуулна; коллекторыг бүтэн цагирагаар сольж үзнэ"],
+    params: [{ k: "U", n: "Тэжээлийн хүчдэл U", u: "В", min: 0, max: 6, step: 0.5, v: 3 }, { k: "N", n: "Ороомгийн ороодсын тоо N", opts: [["20", "20 ороодос"], ["50", "50 ороодос"], ["100", "100 ороодос"]], v: "50" },
+      { k: "mag", n: "Соронз", opts: Object.entries(MAG).map(([k, v]) => [k, v[0]]), v: "f" }, { k: "comm", n: "Гүйдэл дамжуулах хэсэг", opts: [["split", "Коллектор (2 хагас цагираг)"], ["slip", "Бүтэн 2 цагираг (коллекторгүй)"]], v: "split" },
       { k: "pol", n: "Тэжээлийн туйлыг солих", bool: true, v: false }, { k: "mrev", n: "Соронзны туйлыг солих", bool: true, v: false },
       { k: "sw", n: "Түлхүүр хаалттай", bool: true, v: true }, { k: "arrows", n: "F, B, I сум (зүүн гарын дүрэм)", bool: true, v: true }, { k: "slow", n: "10 дахин удаашруулж харуулах", bool: true, v: false }],
     actions: [{ k: "next", n: "Дараагийн хэсэг угсрах", icon: "plus", pri: true }, { k: "all", n: "Бүгдийг угсрах", icon: "check" }, { k: "push", n: "Гараар түлхэх", icon: "play" }, { k: "rec", n: "Бүртгэх", icon: "rec" }, { k: "ser", n: "Хүчдэлийн цуврал 1…6 В", icon: "timer" }],
     chart: { x: "Хүчдэл U, В", y: "Эргэлтийн давтамж n, эрг/мин", type: "both", series: [{ n: "N = 50, Феррит" }] },
-    cols: ["U, В", "N", "Соронз", "Дамжуулагч", "Эргэлтийн чиглэл", "I, А", "n, эрг/мин"],
-    view: { pos: [0.9, 4.4, 8.0], target: [0.5, 0.55, 0.2] },
-    reset() { stage = 0; anim = null; al = 0.6; om = 0; rpmE = 0; iE = 0; data = []; combos = []; series = null; cabKey = ""; X.plotClear(); X.result(null); setMag(); placeParts(); buildCables(); X.act("ser", { disabled: false, on: false }); X.step(0); },
-    onParam(k) { if (k === "N" || k === "mag" || k === "comm" || k === "mrev") setMag(); if (k === "pol") { buildCables(); settle = 0; } if (k === "U" || k === "sw") settle = 0; if (k === "pol" || k === "mrev") X.step(2); if (k === "N" || k === "mag" || k === "comm") { replot(); analyze(); } },
+    cols: ["U, В", "N", "Соронз", "Коллектор/цагираг", "Эргэлтийн чиглэл", "I, А", "n, эрг/мин"],
+    view: { pos: [0.8, 4.0, 7.4], target: [0.45, 0.6, 0.2] },
+    reset() { stage = 0; anim = null; al = 0.6; om = 0; rpmE = 0; iE = 0; data = []; combos = []; series = null; cabKey = ""; X.plotClear(); X.result(null); setMag(); placeParts(); buildCables(); X.act("ser", { disabled: false, on: false }); },
+    onParam(k) { if (k === "N" || k === "mag" || k === "comm" || k === "mrev") setMag(); if (k === "pol" || k === "comm") { buildCables(); settle = 0; } if (k === "U" || k === "sw") settle = 0; if (k === "pol" || k === "mrev") X.step(2); if (k === "N" || k === "mag" || k === "comm") { replot(); analyze(); } },
     onAction(k) {
       if (k === "next") next(false); else if (k === "all") next(true);
-      else if (k === "push") { if (stage < 2) X.note("Эхлээд якорийг суулгана уу", true); else { push = 6 * (Math.abs(om) > 0.3 ? Math.sign(om) : pS() * mS2()); settle = 0; } }
+      else if (k === "push") { if (stage < 2) X.note("Эхлээд роторыг суулгана уу", true); else { push = 6 * (Math.abs(om) > 0.3 ? Math.sign(om) : pS() * mS2()); settle = 0; } }
       else if (k === "rec") rec();
       else if (k === "ser") { if (stage < 5) next(true); if (!X.p.sw) X.setParam("sw", true); series = { us: [1, 2, 3, 4, 5, 6], i: 0, w: 0, go: false }; X.act("ser", { disabled: true, on: true }); }
     },
@@ -747,12 +761,12 @@ P.motor = (X, sub, K) => {
       tachLaser.set([-1.75, 0.55, -1.5], [-0.02, YC, -1.05], running() ? 1 : 0);
       if (tk(dt)) { const r = running() ? rpmE : 0, k2 = r.toFixed(0) + "|" + iE.toFixed(2) + "|" + X.p.U + X.p.pol;
         if (k2 !== shownKey) { shownKey = k2; const ii = (running() ? iE : 0).toFixed(2); tach.scr.set((c, W2, H2) => { txt(c, r.toFixed(0) + " эрг/мин", W2 / 2, H2 * 0.32, H2 * 0.3, "#7dffb2", "center", 700, MONO); txt(c, "I = " + ii + " А", W2 / 2, H2 * 0.76, H2 * 0.24, "#7dffb2", "center", 700, MONO); }); psu.scr.set((X.p.pol ? "−" : "") + X.p.U.toFixed(1) + " В"); }
-        lblDir.set(stage < 5 ? `Угсралт: ${stage}/5` : !X.p.sw ? "Түлхүүр нээлттэй" : X.p.comm === "slip" && Math.abs(om) < 2 ? "Коллекторгүй: найгаад зогсоно" : dirName()); }
+        lblDir.set(stage < 5 ? `Угсралт: ${stage}/5` : !X.p.sw ? "Түлхүүр нээлттэй" : X.p.comm === "slip" && Math.abs(om) < 2 ? "Коллекторгүй: хэлбэлзээд зогсоно" : dirName()); }
     },
-    read: () => [["Эргэлтийн давтамж", running() ? rpmE.toFixed(0) : "0", "эрг/мин"], ["Гүйдэл (дундаж)", running() ? iE.toFixed(3) : "0", "А"], ["Эргэлтийн чиглэл", dirName()], ["Ороомгийн эсэргүүцэл", Rr().toFixed(2), "Ом"], ["Хамгийн их момент N·B·I·S", (kk() * X.p.U / Rr() * 1000).toFixed(2), "мН·м"], ["Угсралт", stage >= 5 ? "бэлэн" : stage + "/5"]],
-    busy: () => !!series || !!anim || (running() && Math.abs(om) > 0.3),
+    read: () => [["Эргэлтийн давтамж", running() ? rpmE.toFixed(0) : "0", "эрг/мин"], ["Гүйдэл (дундаж)", running() ? iE.toFixed(3) : "0", "А"], ["Эргэлтийн чиглэл (урдаас харахад)", dirName()], ["Ороомгийн эсэргүүцэл", Rr().toFixed(2), "Ом"], ["Эхлэх үеийн хамгийн их момент N·B·I·S", (kk() * X.p.U / Rr() * 1000).toFixed(2), "мН·м"], ["Угсралт", stage >= 5 ? "бэлэн" : stage + "/5"]],
+    busy: () => !!series || !!anim || (running() && settle < 2), // зөвхөн шилжилтийн үед (тогтсон эргэлтийг секунд тутам илгээх шаардлагагүй)
     snap: () => ({ data: data.slice(-60), combos, stage }),
-    load(s) { if (!s) return; data = s.data || []; combos = s.combos || []; if (s.stage != null) { stage = s.stage; placeParts(); buildCables(); } replot(); analyze(); },
+    load(s) { if (!s) return; data = s.data || []; combos = s.combos || []; if (s.stage != null) { stage = s.stage; anim = null; placeParts(); buildCables(); } replot(); analyze(); },
     dispose() { cables.forEach((c) => c.geometry.dispose()); ub.dispose(); },
   };
 };
@@ -768,7 +782,7 @@ P.prism = (X, sub, K) => {
   // 2D туяа мөрдөлт хэвтээ хавтгайд: (x, y) = (дэлхийн x − C.x, C.z − дэлхийн z); призм 60°, тал S дм; дэлгэц ширээний төвөөс RS зайд
   const T = X.T, C = [-1.0, 0.73, 1.6], S = 0.6, HT = S * Math.sqrt(3) / 2, RS = 4.2, A = 60, SW = 2.0;
   const GL = { crown: ["Крон шил (n_D = 1.517)", 1.5046, 0.00420], flint: ["Хүнд флинт шил (n_D = 1.66)", 1.6200, 0.0135] };
-  const FIL = { none: ["Шүүлтүүргүй (цагаан гэрэл)", 0, "#ffffff"], r: ["Улаан шүүлтүүр (650 нм)", 650, "#ef4444"], y: ["Шар шүүлтүүр (589 нм)", 589, "#facc15"], g: ["Ногоон шүүлтүүр (530 нм)", 530, "#22c55e"], b: ["Цэнхэр шүүлтүүр (470 нм)", 470, "#3b82f6"], v: ["Ягаан шүүлтүүр (420 нм)", 420, "#8b5cf6"] };
+  const FIL = { none: ["Шүүлтүүргүй (цагаан гэрэл)", 0, "#ffffff"], r: ["Улаан шүүлтүүр (650 нм)", 650, "#ef4444"], y: ["Шар шүүлтүүр (589 нм)", 589, "#facc15"], g: ["Ногоон шүүлтүүр (530 нм)", 530, "#22c55e"], b: ["Хөх шүүлтүүр (470 нм)", 470, "#3b82f6"], v: ["Нил ягаан шүүлтүүр (420 нм)", 420, "#8b5cf6"] };
   const nOf = (l) => GL[X.p.mat][1] + GL[X.p.mat][2] / ((l / 1000) ** 2);
   const LS = []; for (let l = 400; l <= 700; l += 5) LS.push(l);
   const REP = [[690, "#ff2a2a"], [625, "#ff7a1a"], [585, "#ffd21a"], [540, "#2ee05a"], [495, "#20c8e8"], [455, "#3a5bff"], [415, "#8a3cff"]];
@@ -782,7 +796,7 @@ P.prism = (X, sub, K) => {
   const sl = holder(-5.8, 0.4); [-1, 1].forEach((s) => { const b = X.box(0.03, 0.6, 0.32, "#111827"); b.position.set(0, C[1] - 0.3, s * 0.17); sl.add(b); }); X.tag(sl, "Ангархай (нарийн завсар)");
   const ln = holder(-5.0, 0.32); const lpts = []; for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + Math.PI * i / 12; lpts.push([0.28 * Math.cos(a), 0.04 * Math.sin(a)]); }
   const lensM = X.lathe(lpts, K.glass({ c: "#dff4ff", op: 0.4 })); lensM.rotation.z = Math.PI / 2; lensM.position.y = C[1]; lensM.renderOrder = 2; ln.add(lensM);
-  const lr = new T.Mesh(new T.TorusGeometry(0.29, 0.025, 8, 28), X.mat("#1f2937", { r: 0.4 })); lr.rotation.y = Math.PI / 2; lr.position.y = C[1]; ln.add(lr); X.tag(ln, "Цуглуулагч линз — зэрэгцээ цацраг үүсгэнэ");
+  const lr = new T.Mesh(new T.TorusGeometry(0.29, 0.025, 8, 28), X.mat("#1f2937", { r: 0.4 })); lr.rotation.y = Math.PI / 2; lr.position.y = C[1]; ln.add(lr); X.tag(ln, "Цуглуулагч линз (коллиматор) — параллель цацраг үүсгэнэ");
   const fh = holder(-4.3, 0.3); const fM = K.own("#ef4444", { op: 0.55, r: 0.2 }); const fPl = X.box(0.03, 0.5, 0.5, fM); fPl.position.y = C[1] - 0.25; fPl.renderOrder = 2; fh.add(fPl); X.tag(fh, "Гэрлийн шүүлтүүр (өнгөт шил)");
   // эргэдэг ширээ (өнцгийн хуваарьтай), призм
   X.add(X.cyl(0.55, 0.6, 0.05, "#374151", { m: 0.4 }), C[0], 0, C[2]); X.add(X.cyl(0.08, 0.08, 0.36, "#9ca3af", { m: 0.85 }), C[0], 0.05, C[2]);
@@ -808,25 +822,32 @@ P.prism = (X, sub, K) => {
   const scv = K.tex(512, 256, () => {}); const scr = K.plane(SW, 1.0, scv.tex, { side: 2 }); scr.rotation.y = -Math.PI / 2; scr.position.set(RS - 0.001, C[1], 0); arm.add(scr);
   X.tag(arm, "Дэлгэц (бараан, загалмай зураастай) эргэдэг гар дээр");
   // туяа: орох цагаан туяа + 7 өнгийн төлөөлөх туяа (тус бүр 6 хүртэл хэрчим)
-  const inBeam = K.beam("#fff7e0", { r: 0.022, op: 0.85, solid: true }), inBeam0 = K.beam("#fff7e0", { r: 0.03, op: 0.7, solid: true });
+  const inBeam = K.beam("#fff7e0", { r: 0.022, op: 0.85, solid: true }), inBeam0 = K.beam("#fff7e0", { r: 0.03, op: 0.7, solid: true }), outW = K.beam("#fff7e0", { r: 0.02, op: 0.9, solid: true });
   const rays = REP.map(([, c]) => Array.from({ length: 6 }, () => K.beam(c, { r: 0.009, op: 0.95, solid: true })));
   const ov = X.overlay({ title: "Дэлгэц (томруулсан, ±2.5 см)", w: 300, h: 96 });
   const lblD = X.label("", [0, 0, 0], { cls: "big" }); X.label("Призм", [C[0], 1.55, C[2]]); X.label("Цагаан гэрэл", [-5.4, 1.25, C[2]]);
   /* ---- туяа мөрдөлт ---- */
   function tri(cx, cy, rot, flip) { const r = S / Math.sqrt(3), out = []; for (let k = 0; k < 3; k++) { const a0 = (flip ? 90 : -90) + k * 120, a = a0 * D2R, x = r * Math.cos(a), y = r * Math.sin(a); out.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); } return out; }
   let polys = [];
+  const RIN = S / (2 * Math.sqrt(3)); // призмийн төвөөс тал хүртэлх зай
   function setGeom() {
-    const phi = (X.p.i1 - 30) * D2R; polys = [tri(0, 0, phi, false)];
-    pr1.rotation.y = phi; // y-хавтгай = −z тул rotation.y = phi нь (x, y)-д цагийн зүүний эсрэг эргэлт
-    if (X.p.newton) { const t = polys[0], a = t[0], b = t[1], ex = b[0] - a[0], ey = b[1] - a[1], L0 = Math.hypot(ex, ey); let nx = ey / L0, ny = -ex / L0; const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
-      // гаргах тал: орох туяанаас хамгийн хол оройн эсрэг — призмийн баруун тал (x их)
-      const faces = [[0, 1], [1, 2], [2, 0]].map(([i, j]) => { const p = t[i], q = t[j], fx = q[0] - p[0], fy = q[1] - p[1], l = Math.hypot(fx, fy); let ux = fy / l, uy = -fx / l; const cx = (p[0] + q[0]) / 2, cy = (p[1] + q[1]) / 2; if (ux * cx + uy * cy < 0) { ux = -ux; uy = -uy; } return { ux, uy, d: ux * cx + uy * cy }; });
-      const ex2 = faces.reduce((m, f) => (f.ux > m.ux ? f : m)); const off = 2 * ex2.d + 0.06; void nx; void ny;
-      const c2 = [ex2.ux * off, ex2.uy * off]; polys.push(tri(c2[0], c2[1], phi, true)); pr2.position.set(C[0] + c2[0], 0.43, C[2] - c2[1]); pr2.rotation.y = phi + Math.PI; pr2.visible = true;
+    // Призмийн байрлал: орох (зүүн) талын дунд цэг туяаны шугам y = 0 дээр — i₁ = 25…85°-ын аль ч утгад туяа яг энэ талаар орно
+    // (төвөөр нь эргүүлбэл i₁ > 60° үед туяа өөр талаар орж, «i₁» гэсэн утга худал болно). Үүний дараа призмийг туяаны дагуу
+    // шилжүүлж, хэмжиж буй өнгийн гарах туяаг ширээний тэнхлэгээр (дэлгэцийн гарын эргэх төв) дайруулна: тэгвэл загалмай дээр
+    // тааруулсан гарын өнцөг нь хазайлтын өнцөг δ-тэй яг тэнцэнэ (параллаксын алдаагүй). Туяаны дагуух шилжилт оптикийг өөрчлөхгүй.
+    const phi = (X.p.i1 - 30) * D2R, a1 = phi + 30 * D2R; let cx = RIN * Math.cos(a1); const cy = RIN * Math.sin(a1);
+    polys = [tri(cx, cy, phi, false)];
+    const r = trace(nOf(FIL[X.p.fil][1] || 589)), sh = r.ok && Math.abs(r.dy) > 1e-3 ? r.px - r.py * r.dx / r.dy : cx; // гарах туяа y = 0-ийг огтлох цэг
+    cx -= sh; polys = [tri(cx, cy, phi, false)];
+    prM.color.copy(X.col(X.p.mat === "flint" ? "#f6efc8" : "#e8f6ff")); prM.opacity = X.p.mat === "flint" ? 0.46 : 0.38; // флинт шил бага зэрэг шаргал, нягт харагдана
+    pr1.position.set(C[0] + cx, 0.43, C[2] - cy); pr1.rotation.y = phi; // y-хавтгай = −z тул rotation.y = phi нь (x, y)-д цагийн зүүний эсрэг эргэлт
+    if (X.p.newton) { // 2-р призм: 1-рийг гарах талын цаана төвөөр нь тусгасан (талууд параллель, завсар 6 мм) — хоёул нийлээд параллель хавтан
+      const a2 = phi - 30 * D2R, off = 2 * RIN + 0.06, c2 = [cx + off * Math.cos(a2), cy + off * Math.sin(a2)];
+      polys.push(tri(c2[0], c2[1], phi, true)); pr2.position.set(C[0] + c2[0], 0.43, C[2] - c2[1]); pr2.rotation.y = phi + Math.PI; pr2.visible = true;
     } else pr2.visible = false;
   }
   function trace(n) {
-    let px = -5.8 - C[0], py = 0, dx = 1, dy = 0, inside = -1; const path = [[px, py]];
+    let px = -5.8 - C[0], py = 0, dx = 1, dy = 0, inside = -1, refl = 0; const path = [[px, py]];
     for (let ev = 0; ev < 10; ev++) {
       let best = Infinity, bn = null, bk = -1;
       polys.forEach((t, k) => { for (let e = 0; e < 3; e++) { const a = t[e], b = t[(e + 1) % 3], ex = b[0] - a[0], ey = b[1] - a[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
@@ -835,25 +856,28 @@ P.prism = (X, sub, K) => {
       if (!bn) break;
       px += dx * best; py += dy * best; path.push([px, py]);
       const ent = inside < 0, Nx = ent ? bn[0] : -bn[0], Ny = ent ? bn[1] : -bn[1], eta = ent ? 1 / n : n, ci = -(dx * Nx + dy * Ny), k2 = 1 - eta * eta * (1 - ci * ci);
-      if (k2 < 0) { dx += 2 * ci * Nx; dy += 2 * ci * Ny; continue; } // бүрэн дотоод ойлт
+      if (k2 < 0) { dx += 2 * ci * Nx; dy += 2 * ci * Ny; refl++; continue; } // бүрэн дотоод ойлт
       const f = eta * ci - Math.sqrt(k2); dx = eta * dx + f * Nx; dy = eta * dy + f * Ny; const dl = Math.hypot(dx, dy); dx /= dl; dy /= dl; inside = ent ? bk : -1;
     }
-    return { path, px, py, dx, dy, tir: inside >= 0 };
+    // ok — туяа ойлтгүйгээр, зөвхөн хугарч гарсан (1 призм: 2 гадаргуу, 2 призм: 4 гадаргуу); эс бөгөөс хазайлтын өнцөг гэж үзэхгүй
+    return { path, px, py, dx, dy, tir: inside >= 0, refl, ok: inside < 0 && refl === 0 && path.length === 1 + 2 * polys.length };
   }
   const th = () => X.p.th * D2R, U = () => [Math.cos(th()), Math.sin(th())], Wd = () => [-Math.sin(th()), Math.cos(th())];
   function hit(r) { const u = U(), w = Wd(), du = r.dx * u[0] + r.dy * u[1]; if (r.tir || du < 0.05) return null; const t = ((RS * u[0] - r.px) * u[0] + (RS * u[1] - r.py) * u[1]) / du; if (t < 0) return null;
     const hx = r.px + r.dx * t, hy = r.py + r.dy * t; return { x: hx, y: hy, s: (hx - RS * u[0]) * w[0] + (hy - RS * u[1]) * w[1] }; }
   const devOf = (r) => Math.atan2(r.dy, r.dx) / D2R;
   const tr = (l) => { const f = FIL[X.p.fil]; return f[1] ? Math.exp(-(((l - f[1]) / 11) ** 2)) : 1; };
-  let spots = [], devs = {}, dirty = true, ovKey = "";
+  let spots = [], devs = {}, dirty = true, ovKey = "", ovT = "";
   function render() {
     setGeom(); spots = []; devs = {}; arm.rotation.y = th();
-    for (const l of LS) { const r = trace(nOf(l)), h = hit(r); devs[l] = r.tir ? NaN : devOf(r); if (h && Math.abs(h.s) < SW / 2 + 0.05) spots.push([h.s, l, tr(l)]); }
-    for (const k in FIL) { const l = FIL[k][1]; if (l && devs[l] == null) { const r = trace(nOf(l)); devs[l] = r.tir ? NaN : devOf(r); } }
+    for (const l of LS) { const r = trace(nOf(l)), h = hit(r); devs[l] = r.ok ? devOf(r) : NaN; if (h && Math.abs(h.s) < SW / 2 + 0.05) spots.push([h.s, l, tr(l)]); }
+    for (const k in FIL) { const l = FIL[k][1]; if (l && devs[l] == null) { const r = trace(nOf(l)); devs[l] = r.ok ? devOf(r) : NaN; } }
     // 3D туяа
     const pin = trace(nOf(589)); inBeam0.set([-6.29, C[1], C[2]], [-4.3, C[1], C[2]]); inBeam.set([-4.3, C[1], C[2]], W(...pin.path[1] || [0, 0]), 1); inBeam.mat.color.copy(X.col(X.p.fil === "none" ? "#fff7e0" : FIL[X.p.fil][2]));
     REP.forEach(([l], i) => { const r = trace(nOf(l)), h = hit(r), op = tr(l), segs = rays[i], pts = r.path.slice(1); if (!r.tir) { if (h && Math.abs(h.s) < SW / 2) pts.push([h.x, h.y]); else pts.push([r.px + r.dx * (RS + 1.2), r.py + r.dy * (RS + 1.2)]); }
-      segs.forEach((b, k) => { if (k < pts.length - 1 && op > 0.04) b.set(W(...pts[k]), W(...pts[k + 1]), op); else b.mesh.visible = false; }); });
+      const nw = X.p.newton && !r.tir && r.path.length >= 5; // 2-р призмийн дараа өнгөнүүд нийлж цагаан (эсвэл шүүлтүүрийн өнгөтэй) нэг цацраг болно
+      segs.forEach((b, k) => { if (k < pts.length - 1 - (nw ? 1 : 0) && op > 0.04) b.set(W(...pts[k]), W(...pts[k + 1]), op); else b.mesh.visible = false; });
+      if (i === 2) { if (nw) { outW.set(W(...pts[pts.length - 2]), W(...pts[pts.length - 1]), 1); outW.mat.color.copy(X.col(X.p.fil === "none" ? "#fff7e0" : FIL[X.p.fil][2])); } else outW.mesh.visible = false; } });
     // дэлгэцийн дүрс
     const N = 512, acc = new Float32Array(N * 3), pxs = SW / N, sg = Math.max(1.4, 0.004 / pxs); let mx = 0;
     for (const [s, l, w] of spots) { if (w < 0.01) continue; const c = wl2rgb(l), p0 = (0.5 - s / SW) * N; for (let i = Math.max(0, Math.floor(p0 - 4 * sg)); i < Math.min(N, p0 + 4 * sg); i++) { const g = w * Math.exp(-(((i + 0.5 - p0) / sg) ** 2) / 2); acc[3 * i] += c[0] * g; acc[3 * i + 1] += c[1] * g; acc[3 * i + 2] += c[2] * g; } }
@@ -864,38 +888,48 @@ P.prism = (X, sub, K) => {
       for (let cm = -10; cm <= 10; cm++) { const x = w / 2 - cm / 10 / SW * w * 1; c.fillRect(x - 0.5, h - (cm % 5 ? 10 : 18), 1, cm % 5 ? 10 : 18); } });
     ovKey = ""; drawOv();
     const lf = FIL[X.p.fil][1] || 589, d = devs[lf]; lblD.pos = [C[0] + (RS + 0.2) * Math.cos(th()), C[1] + 0.85, C[2] - (RS + 0.2) * Math.sin(th())];
-    lblD.set(Number.isFinite(d) ? `δ(${lf} нм) = ${d.toFixed(2)}°  ·  гар ${X.p.th.toFixed(2)}°` : "Бүрэн дотоод ойлт — туяа гарахгүй");
+    lblD.set(Number.isFinite(d) ? (X.p.newton ? (X.p.fil === "none" ? "2 призм: дахин цагаан гэрэл" : "2 призм: туяа параллель шилжив") + ` · δ = ${Math.abs(d).toFixed(1)}°` : `δ(${lf} нм) = ${d.toFixed(2)}°  ·  гар ${X.p.th.toFixed(2)}°`) : X.p.newton ? "Туяа 2-р призмд тусахгүй — i₁-ийг өөрчил" : "Бүрэн дотоод ойлт — i₁-ийг ихэсгэ");
     dirty = false;
   }
   function drawOv() {
-    const c = ov.ctx, w = ov.W, h = ov.H, R = 0.25, N = 300; c.fillStyle = "#15171f"; c.fillRect(0, 0, w, h);
+    // Томруулсан цонх: крон шилний спектр нарийн (≈ 1 см) тул ±1.5 см, флинтэд ±4 см. Ньютоны туршилтад параллель шилжсэн цагаан зурвас
+    // загалмайгаас хол (≈ 2 см) буудаг тул цонхыг зурвас дээр төвлөрүүлнэ. Тэнхлэг: загалмайгаас хэмжсэн зай (см), их хазайлт зүүн талд.
+    const c = ov.ctx, w = ov.W, h = ov.H, R = X.p.mat === "crown" ? 0.15 : 0.4, N = 300; c.fillStyle = "#15171f"; c.fillRect(0, 0, w, h);
+    let s0 = 0; if (X.p.newton) { let sw = 0, ss = 0; for (const [s, , wt] of spots) { sw += wt; ss += wt * s; } if (sw > 0 && Math.abs(ss / sw) > R * 0.6) s0 = Math.round(ss / sw * 20) / 20; }
+    const tt = `Дэлгэц (томруулсан, ±${(R * 10).toFixed(1).replace(".0", "")} см)`; if (tt !== ovT) { ovT = tt; ov.title(tt); }
     const acc = new Float32Array(N * 3), sg = 0.0035 / (2 * R / N); let mx = 0;
-    for (const [s, l, wt] of spots) { if (wt < 0.01 || Math.abs(s) > R + 0.05) continue; const col = wl2rgb(l), p0 = (0.5 - s / (2 * R)) * N; for (let i = Math.max(0, Math.floor(p0 - 4 * sg)); i < Math.min(N, p0 + 4 * sg); i++) { const g = wt * Math.exp(-(((i + 0.5 - p0) / sg) ** 2) / 2); acc[3 * i] += col[0] * g; acc[3 * i + 1] += col[1] * g; acc[3 * i + 2] += col[2] * g; } }
+    for (const [s, l, wt] of spots) { if (wt < 0.01 || Math.abs(s - s0) > R + 0.05) continue; const col = wl2rgb(l), p0 = (0.5 - (s - s0) / (2 * R)) * N; for (let i = Math.max(0, Math.floor(p0 - 4 * sg)); i < Math.min(N, p0 + 4 * sg); i++) { const g = wt * Math.exp(-(((i + 0.5 - p0) / sg) ** 2) / 2); acc[3 * i] += col[0] * g; acc[3 * i + 1] += col[1] * g; acc[3 * i + 2] += col[2] * g; } }
     for (let i = 0; i < N * 3; i++) mx = Math.max(mx, acc[i]);
     if (mx > 0) for (let i = 0; i < N; i++) { const r = acc[3 * i] / mx, g = acc[3 * i + 1] / mx, b = acc[3 * i + 2] / mx; if (Math.max(r, g, b) < 0.02) continue; c.fillStyle = `rgb(${Math.round(255 * Math.min(1, r * 1.15))},${Math.round(255 * Math.min(1, g * 1.15))},${Math.round(255 * Math.min(1, b * 1.15))})`; c.fillRect(i, 10, 1, h - 40); }
-    c.fillStyle = "#ffffff"; c.fillRect(w / 2 - 1, 4, 2, h - 30);
-    for (let mm = -25; mm <= 25; mm++) { const x = w / 2 - mm / 100 / (2 * R) * w; c.fillStyle = "#cbd5e1"; c.fillRect(x - 0.5, h - 26, 1, mm % 10 === 0 ? 12 : mm % 5 === 0 ? 8 : 4); if (mm % 10 === 0) txt(c, String(-mm / 10), x, h - 8, 11, "#cbd5e1", "center", 700); }
-    txt(c, "см", w - 14, h - 8, 10, "#94a3b8", "center", 700);
+    const xOf = (s) => w / 2 - (s - s0) / (2 * R) * w; // s — загалмайгаас хэмжсэн зай, дм
+    if (Math.abs(s0) < R) { c.fillStyle = "#ffffff"; c.fillRect(xOf(0) - 1, 4, 2, h - 30); }
+    const m0 = Math.ceil((s0 - R) * 100), m1 = Math.floor((s0 + R) * 100), lab = R > 0.2 ? 10 : 5;
+    for (let mm = m0; mm <= m1; mm++) { const x = xOf(mm / 100); c.fillStyle = "#cbd5e1"; c.fillRect(x - 0.5, h - 26, 1, mm % 10 === 0 ? 12 : mm % 5 === 0 ? 8 : 4); if (mm % lab === 0 && x > 10 && x < w - 24) txt(c, String(mm / 10), x, h - 8, 11, "#cbd5e1", "center", 700); }
+    txt(c, "см", w - 12, h - 8, 10, "#94a3b8", "center", 700);
   }
   /* ---- хэмжилт ---- */
   let data = [], series = null, hold = 0, hT = 0;
   const curL = () => FIL[X.p.fil][1] || 589;
   const iSym = (l) => Math.asin(clamp(nOf(l) * Math.sin(A / 2 * D2R), -1, 1)) / D2R;
-  const off = () => { const l = curL(), r = trace(nOf(l)), h = hit(r); return h ? h.s : NaN; };
-  function align(quiet) { const d = devs[curL()]; if (!Number.isFinite(d)) { if (!quiet) X.note("Энэ өнцөгт туяа призмээс гарахгүй (бүрэн дотоод ойлт)", true); return false; } X.setParam("th", clamp(Math.round((d + X.noise(0.02)) / 0.05) * 0.05, 0, 80)); dirty = true; X.step(2); return true; }
+  const off = () => { const l = curL(), r = trace(nOf(l)), h = r.ok ? hit(r) : null; return h ? h.s : NaN; };
+  // Аналитик хазайлт (шалгалт, цувралын өнцөг сонгоход): δ = i₁ + i₂ − A; бүрэн дотоод ойлттой бол NaN
+  const devA = (n, i1) => { const r2 = A * D2R - Math.asin(Math.sin(i1 * D2R) / n), s2 = n * Math.sin(r2); return Math.abs(s2) >= 1 ? NaN : i1 + Math.asin(s2) / D2R - A; };
+  function align(quiet) { if (dirty) render(); const d = devs[curL()]; if (!Number.isFinite(d)) { if (!quiet) X.note(X.p.newton ? "Туяа 2-р призмийг дайрахгүй байна — i₁-ийг өөрчилнө үү" : "Энэ тусгалын өнцөгт туяа 2-р талаар гарахгүй (бүрэн дотоод ойлт) — i₁-ийг ихэсгэнэ үү", true); return false; }
+    if (d < -0.03 || d > 80) { if (!quiet) X.note("Туяа дэлгэцийн гарын хүрэх өнцгөөс (0…80°) гадна байна", true); return false; }
+    X.setParam("th", clamp(+(Math.round((d + X.noise(0.012)) / 0.05) * 0.05).toFixed(2), 0, 80)); dirty = true; X.step(2); return true; }
   function rec(quiet) {
     if (dirty) render();
     if (X.p.fil === "none") { if (!quiet) X.note("Хазайлтыг нэг өнгөөр хэмжинэ — шүүлтүүр сонгоно уу", true); return false; }
     if (X.p.newton) { if (!quiet) X.note("Хэмжилтийг нэг призмээр хийнэ — 2-р призмийг авна уу", true); return false; }
     const o = off(); if (!Number.isFinite(o) || Math.abs(o) > 0.006) { if (!quiet) X.note(Number.isFinite(o) ? `Өнгөт зураас загалмайгаас ${Math.abs(o * 100).toFixed(1)} мм зайтай — дэлгэцийг тааруулна уу («Тааруулах»)` : "Зураас дэлгэцэнд тусахгүй байна — дэлгэцийг эргүүлнэ үү", true); return false; }
-    const l = curL(), dm = X.p.th + o / RS / D2R * 0 + X.noise(0.03), atMin = Math.abs(X.p.i1 - iSym(l)) < 1.6, n = Math.sin((A + dm) / 2 * D2R) / Math.sin(A / 2 * D2R);
+    const l = curL(), dm = X.p.th + X.noise(0.03), atMin = Math.abs(X.p.i1 - iSym(l)) < 1.6, n = Math.sin((A + dm) / 2 * D2R) / Math.sin(A / 2 * D2R);
     data.push({ f: X.p.fil, l, i1: X.p.i1, d: +dm.toFixed(2), n, atMin, mat: X.p.mat });
     X.row([FIL[X.p.fil][0].split(" (")[0].replace(" шүүлтүүр", ""), String(l), X.p.i1.toFixed(1), dm.toFixed(2), atMin ? n.toFixed(4) : "—"]);
     X.step(3); replot(); analyze(); return true;
   }
   const FK = ["r", "y", "g", "b", "v"];
   function chartSet() { if (X.p.graph === "lam") X.chartCfg({ x: "Долгионы урт λ, нм", y: "Хамгийн бага хазайлт δ_min, °", type: "both", series: [{ n: "Крон шил", c: "#2563eb" }, { n: "Флинт шил", c: "#e11d48" }] });
-    else X.chartCfg({ x: "Тусгалын өнцөг i₁, °", y: "Хазайлтын өнцөг δ, °", type: "both", series: FK.map((k) => ({ n: FIL[k][0].split(" ")[0], c: FIL[k][2] === "#facc15" ? "#ca8a04" : FIL[k][2] })) }); replot(); }
+    else X.chartCfg({ x: "Тусгалын өнцөг i₁, °", y: "Хазайлтын өнцөг δ, °", type: "both", series: FK.map((k) => ({ n: FIL[k][0].split(" шүүлтүүр")[0], c: FIL[k][2] === "#facc15" ? "#ca8a04" : FIL[k][2] })) }); replot(); }
   function replot() {
     if (X.p.graph === "lam") ["crown", "flint"].forEach((m, i) => { const byL = {}; data.filter((d) => d.mat === m && d.atMin).forEach((d) => (byL[d.l] = d.d)); X.plotSet(i, Object.entries(byL).map(([l, d]) => [+l, d]).sort((a, b) => a[0] - b[0])); });
     else FK.forEach((k, i) => X.plotSet(i, data.filter((d) => d.f === k && d.mat === X.p.mat).map((d) => [d.i1, d.d]).sort((a, b) => a[0] - b[0])));
@@ -903,15 +937,15 @@ P.prism = (X, sub, K) => {
   function analyze() {
     const out = [], m = X.p.mat, mins = {}; data.filter((d) => d.mat === m && d.atMin).forEach((d) => (mins[d.l] = d));
     const ls = Object.keys(mins).map(Number).sort((a, b) => b - a);
-    if (ls.length >= 2) { out.push(`${GL[m][0].split(" (")[0]}: δ<sub>min</sub> ` + ls.map((l) => `${l} нм → ${mins[l].d.toFixed(2)}° (n = ${mins[l].n.toFixed(4)})`).join("; ") + `. Долгионы урт багасах тусам хугарлын илтгэгч n ихсэж, гэрэл илүү хазайна: улаан хамгийн бага, ягаан хамгийн их хазайдаг — <b>гэрлийн дисперс</b>`); X.step(4); }
+    if (ls.length >= 2) { out.push(`${GL[m][0].split(" (")[0]}: δ<sub>min</sub> ` + ls.map((l) => `${l} нм → ${mins[l].d.toFixed(2)}° (n = ${mins[l].n.toFixed(4)})`).join("; ") + `. Долгионы урт багасах тусам хугарлын илтгэгч n ихсэж, гэрэл илүү хазайна: улаан хамгийн бага, нил ягаан хамгийн их хазайдаг — <b>гэрлийн дисперс</b>`); X.step(4); }
     const fk = X.p.fil; const pts = data.filter((d) => d.f === fk && d.mat === m); if (new Set(pts.map((d) => d.i1)).size >= 4) { const b = pts.reduce((a, d) => (d.d < a.d ? d : a)); out.push(`${FIL[fk][0].split(" (")[0]}: хазайлт i₁ ≈ ${b.i1.toFixed(1)}° үед хамгийн бага (${b.d.toFixed(2)}°) — энэ үед туяа призмд тэгш хэмтэй (суурьтай параллель) явна; онолоор i₁ = ${iSym(FIL[fk][1]).toFixed(1)}°`); X.step(4); }
     if (out.length) X.result(out.join(". ") + ".");
   }
   return {
     title: "Гэрлийн задрал (дисперс) — шилэн призм",
     goal: "Цагаан гэрлийг шилэн призмээр өнгөт спектр болгон задлах; өнгө тус бүрийн хазайлтын өнцгийг хэмжиж хугарлын илтгэгч долгионы уртаас хамаардгийг (дисперс) тогтоох; призмийг эргүүлж хамгийн бага хазайлтыг олох; урвуу 2-р призмээр өнгөнүүдийг буцааж цагаан гэрэл болгох (Ньютоны туршилт).",
-    kit: ["Гэрлийн эх үүсвэр (улайсах чийдэн), ангархай, цуглуулагч линз", "Шилэн призм 60° (крон, флинт) — 2 ш", "Градусын хуваарьтай эргэдэг ширээ", "Эргэдэг гар дээрх бараан дэлгэц (загалмай зураастай)", "Өнгөт шүүлтүүр: улаан, шар, ногоон, цэнхэр, ягаан"],
-    theory: "<p>Призмийн гадаргуу бүр дээр гэрэл хугарна: <b>sin i = n·sin r</b>. Хоёр гадаргууг дамжсаны дараах нийт <b>хазайлт δ = i₁ + i₂ − A</b> (A = 60° — оройн өнцөг).</p><p>Шилний хугарлын илтгэгч долгионы уртаас хамаарна (<b>дисперс</b>, Кошигийн томьёо n(λ) ≈ a + b/λ²): ягаан гэрэлд n их, улаан гэрэлд n бага. Тиймээс цагаан гэрэл <b>улаан, улбар шар, шар, ногоон, цэнхэр, хөх, ягаан</b> өнгөт тасралтгүй спектр болж задарна.</p><p>Туяа призмд тэгш хэмтэй явах үед хазайлт хамгийн бага: <b>n = sin((A + δ<sub>min</sub>)/2) / sin(A/2)</b>. Урвуу байрлуулсан ижил 2-р призм задарсан өнгөнүүдийг эргүүлэн нийлүүлж цагаан гэрэл болгодог (И. Ньютон, 1666).</p>",
+    kit: ["Гэрлийн эх үүсвэр (улайсах чийдэн), ангархай, цуглуулагч линз", "Шилэн призм 60° (крон, флинт) — 2 ш", "Градусын хуваарьтай эргэдэг ширээ", "Эргэдэг гар дээрх бараан дэлгэц (загалмай зураастай)", "Өнгөт шүүлтүүр: улаан, шар, ногоон, хөх, нил ягаан"],
+    theory: "<p>Призмийн гадаргуу бүр дээр гэрэл хугарна: <b>sin i = n·sin r</b>. Хоёр гадаргууг дамжсаны дараах нийт <b>хазайлт δ = i₁ + i₂ − A</b> (A = 60° — оройн өнцөг).</p><p>Шилний хугарлын илтгэгч долгионы уртаас хамаарна (<b>дисперс</b>, Кошигийн томьёо n(λ) ≈ a + b/λ²): нил ягаан гэрэлд n их, улаан гэрэлд n бага. Тиймээс цагаан гэрэл <b>улаан, улбар шар, шар, ногоон, цэнхэр, хөх, нил ягаан</b> өнгөт тасралтгүй спектр болж задарна.</p><p>Туяа призмд тэгш хэмтэй явах үед хазайлт хамгийн бага: <b>n = sin((A + δ<sub>min</sub>)/2) / sin(A/2)</b>. Урвуу байрлуулсан ижил 2-р призм задарсан өнгөнүүдийг эргүүлэн нийлүүлж цагаан гэрэл болгодог (И. Ньютон, 1666).</p>",
     safety: "Гэрлийн эх үүсвэрийн чийдэн халуун — гараар бүү хүр. Призмийг ирмэгээс нь барьж, унагахаас болгоомжил (шил хагарч зүсэж болно). Хүчтэй гэрэл рүү шууд бүү хар.",
     steps: ["Цагаан гэрлийг призмд тусгаж дэлгэц дээрх спектрийн өнгөний дарааллыг ажиглана", "Шүүлтүүр сонгож, дэлгэцийн гарыг эргүүлэн өнгөт зураасыг загалмай дээр тааруулна", "Хазайлтын өнцгийг «Бүртгэх»", "Призмийг эргүүлж (i₁) хазайлт хамгийн бага болох байрлалыг олно; өнгө бүрээр давтана", "δ<sub>min</sub>(λ) графикаас дисперсийг дүгнэж, n-ийг тооцно", "2-р урвуу призм тавьж өнгөнүүд дахин цагаан гэрэл болохыг ажиглана"],
     params: [{ k: "mat", n: "Призмийн шил", opts: Object.entries(GL).map(([k, v]) => [k, v[0]]), v: "crown" }, { k: "fil", n: "Шүүлтүүр", opts: Object.entries(FIL).map(([k, v]) => [k, v[0]]), v: "none" },
@@ -924,13 +958,14 @@ P.prism = (X, sub, K) => {
     reset() { data = []; series = null; hold = 0; X.plotClear(); X.result(null); chartSet(); fM.color.copy(X.col(FIL[X.p.fil][2])); fh.visible = X.p.fil !== "none"; render(); X.act("ser", { disabled: false, on: false }); X.step(0); },
     onParam(k) { dirty = true;
       if (k === "fil") { fM.color.copy(X.col(FIL[X.p.fil][2])); fh.visible = X.p.fil !== "none"; if (X.p.fil !== "none") X.step(1); }
-      if (k === "newton") { if (X.p.newton) { X.setParam("th", 0); X.note("2-р призм өнгөнүүдийг нийлүүлэв — дэлгэцийг 0° руу эргүүллээ"); X.step(5); } else X.setParam("th", +(Math.round((devs[curL()] || 38.6) / 0.05) * 0.05).toFixed(2)); }
-      if (k === "graph") chartSet(); if (k === "mat") { replot(); analyze(); } if (k === "i1") X.step(3); },
+      if (k === "newton") { if (X.p.newton) { X.setParam("th", 0); X.note("2-р призм өнгөнүүдийг нийлүүлэв — дэлгэцийг 0° руу эргүүллээ"); X.step(5); } else { render(); align(true); } }
+      if (k === "graph") chartSet(); if (k === "mat") { replot(); analyze(); if (!X.p.newton) X.note("Шил солигдоход хазайлт өөрчлөгдөнө — дэлгэцийн гарыг эргүүлж («Тааруулах») спектрийг олно уу"); } if (k === "i1") X.step(3); },
     onAction(k, down) {
       if (k === "dn" || k === "up") { hold = down ? (k === "up" ? 1 : -1) : 0; hT = 0; if (down) { X.setParam("th", clamp(+(X.p.th + hold * 0.05).toFixed(2), 0, 80)); dirty = true; } return; }
       if (k === "align") align(); else if (k === "rec") rec();
       else if (k === "ser") { if (X.p.newton) { X.setParam("newton", false); dirty = true; }
-        const list = X.p.graph === "lam" ? FK.map((f) => ({ f, i: null })) : [30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80].map((i) => ({ f: X.p.fil === "none" ? "y" : X.p.fil, i }));
+        const sf = X.p.fil === "none" ? "y" : X.p.fil, nf = nOf(FIL[sf][1]); // δ(i₁) цуврал: бүрэн дотоод ойлтгүй, гар хүрэх (δ ≤ 80°) өнцгүүд
+        const list = X.p.graph === "lam" ? FK.map((f) => ({ f, i: null })) : [30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80].filter((i) => devA(nf, i) <= 79.5).map((i) => ({ f: sf, i }));
         series = { list, k: 0, w: 0, ph: 0 }; X.act("ser", { disabled: true, on: true }); }
     },
     tick(dt) {
@@ -942,7 +977,7 @@ P.prism = (X, sub, K) => {
       if (dirty) render();
     },
     read: () => { const l = curL(), d = devs[l], n = nOf(l), o = off(); return [["Тусгалын өнцөг i₁", X.p.i1.toFixed(1), "°"], [`Хазайлт δ (${l} нм)`, Number.isFinite(d) ? d.toFixed(2) : "—", "°"], ["Дэлгэцийн гар", X.p.th.toFixed(2), "°"],
-      ["Зураас — загалмайн зөрүү", Number.isFinite(o) ? (o * 100).toFixed(1) : "—", "мм"], [`n(${l} нм)`, n.toFixed(4)], ["δ улаан (700) / ягаан (400)", `${f2(devs[700])}° / ${f2(devs[400])}°`], ["Хамгийн бага хазайлтын i₁", iSym(l).toFixed(1), "°"]]; },
+      ["Зураас — загалмайн зөрүү", Number.isFinite(o) ? (Math.abs(o) < 0.0005 ? "0.0" : (o * 100).toFixed(1)) : "—", "мм"], [`n(${l} нм)`, n.toFixed(4)], ["δ улаан (700) / нил ягаан (400)", `${f2(devs[700])}° / ${f2(devs[400])}°`], ["Хамгийн бага хазайлтын i₁", iSym(l).toFixed(1), "°"]]; },
     busy: () => !!series || !!hold,
     snap: () => ({ data: data.slice(-60) }),
     load(s) { if (!s) return; data = s.data || []; replot(); analyze(); },
@@ -953,7 +988,8 @@ P.prism = (X, sub, K) => {
 P.lens = (X, sub, K) => {
   // XO — лааны байрлал (дм), AX — оптик тэнхлэгийн өндөр (дм), HO — биет (лаа + дөл) өндөр, см; DA — линзийн нээлхий, см; BT — тод дүрсийн сарнилын хязгаар, см
   const T = X.T, XO = -6.0, AX = 2.0, RTOP = 0.28, HO = 4, DA = 9, BT = 0.2, SMAX = 128, PPC = 12.8;
-  const unkP = +(12 + Math.random() * 9).toFixed(1), unkN = -(14 + Math.random() * 9).toFixed(1);
+  // Үл мэдэгдэх Y (сарниулагч): |f| ≥ 16 см — +10 см линзтэй хавсаргахад нийт F ≤ 26.7 см болж, бодит дүрс 1.28 м вандан дээр багтана (4F ≤ 128 см)
+  const unkP = +(12 + Math.random() * 9).toFixed(1), unkN = -(16 + Math.random() * 7).toFixed(1);
   const LENS = { p10: ["Цуглуулагч f = +10 см", 10], p15: ["Цуглуулагч f = +15 см", 15], p20: ["Цуглуулагч f = +20 см", 20], n10: ["Сарниулагч f = −10 см", -10], n15: ["Сарниулагч f = −15 см", -15], n20: ["Сарниулагч f = −20 см", -20], X: ["Үл мэдэгдэх линз X", unkP], Y: ["Үл мэдэгдэх линз Y", unkN] };
   const fL = () => LENS[X.p.lens][1] * (X.p.lens === "X" || X.p.lens === "Y" ? 1 : fErr[X.p.lens]);
   const fErr = {}; for (const k in LENS) fErr[k] = 1 + X.rand(-0.012, 0.012);
@@ -978,12 +1014,12 @@ P.lens = (X, sub, K) => {
   X.anim((dt, t) => { const f = 1 + 0.07 * Math.sin(t * 17) + 0.05 * Math.sin(t * 29); flame.scale.set(1, f, 1); flame.rotation.z = 0.04 * Math.sin(t * 7); });
   // линз (цуглуулагч / сарниулагч), хавсрах +10 см линз
   const cLn = carrier(0, AY - 0.6); const ring = new T.Mesh(new T.TorusGeometry(0.47, 0.04, 10, 40), X.mat("#1f2937", { r: 0.4, m: 0.3 })); ring.rotation.y = Math.PI / 2; ring.position.y = AY; cLn.add(ring);
-  const glassM = new T.MeshPhysicalMaterial({ color: X.col("#cfeeff"), roughness: 0.03, transparent: true, opacity: 0.45, clearcoat: 1, side: T.DoubleSide, depthWrite: false });
+  const glassM = new T.MeshPhysicalMaterial({ color: X.col("#8fd0f2"), roughness: 0.03, transparent: true, opacity: 0.55, clearcoat: 1, side: T.DoubleSide, depthWrite: false });
   const lensProf = (R, t0, te) => { const pts = []; for (let i = 0; i <= 12; i++) { const r = R * i / 12; pts.push([r, -(t0 + (te - t0) * (r / R) ** 2)]); } pts.push([R, te]); for (let i = 12; i >= 0; i--) { const r = R * i / 12; pts.push([r, t0 + (te - t0) * (r / R) ** 2]); } return pts; };
   const lConv = X.lathe(lensProf(0.45, 0.07, 0.008), glassM), lDiv = X.lathe(lensProf(0.45, 0.012, 0.07), glassM), lCombo = X.lathe(lensProf(0.45, 0.06, 0.006), glassM);
   [lConv, lDiv, lCombo].forEach((m) => { m.rotation.z = Math.PI / 2; m.position.y = AY; m.renderOrder = 3; cLn.add(m); }); lCombo.position.x = 0.13;
   const ring2 = new T.Mesh(new T.TorusGeometry(0.47, 0.025, 8, 36), X.mat("#475569", { r: 0.4 })); ring2.rotation.y = Math.PI / 2; ring2.position.set(0.13, AY, 0); cLn.add(ring2);
-  X.tag(cLn, "Линз (рамтай, ⌀ 9 см)");
+  X.tag(cLn, "Линз (хүрээтэй, ⌀ 9 см)");
   // дэлгэц
   const cS = carrier(2, AY - 1.1); const card = X.box(0.04, 2.1, 2.1, "#f4f4ee", { r: 0.9 }); card.position.y = AY - 1.05; cS.add(card);
   const icv = K.canvas(256, 256), ictx = icv.getContext("2d"), itex = K.ctex(icv), tcv = K.canvas(256, 256), tctx = tcv.getContext("2d");
@@ -1019,14 +1055,16 @@ P.lens = (X, sub, K) => {
   function drawRays() {
     const c = ovR.ctx, W0 = 220, H0 = ovR.H, u = dC, P0 = Pw(), F = Fe(), dp = imgD(u), s = sC, h = HO;
     const xs = [-u - 3, s + 3, 8]; if (Number.isFinite(F)) xs.push(-Math.abs(F) - 3, Math.abs(F) + 3); if (Number.isFinite(dp) && Math.abs(dp) < 250) xs.push(dp - 3, dp + 3);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), hi = Number.isFinite(dp) ? Math.min(40, Math.max(h, Math.abs(h * dp / u))) : h, ym = Math.max(DA / 2, hi) * 1.25 + 1;
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), hi = Number.isFinite(dp) && Math.abs(dp) <= 250 ? Math.min(40, Math.max(h, Math.abs(h * dp / u))) : h, ym = Math.max(DA / 2, hi) * 1.25 + 1;
     const X0 = (x) => 8 + (x - x0) / (x1 - x0) * (W0 - 16), Y0 = (y) => H0 / 2 - y / ym * (H0 / 2 - 10);
     c.save(); c.beginPath(); c.rect(0, 0, W0, H0); c.clip(); c.fillStyle = "#0b1020"; c.fillRect(0, 0, W0, H0); c.lineCap = "round";
     c.strokeStyle = "#475569"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, Y0(0)); c.lineTo(W0, Y0(0)); c.stroke();
     // дэлгэцийн байрлал
     c.strokeStyle = "rgba(226,232,240,.35)"; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(X0(s), 8); c.lineTo(X0(s), H0 - 8); c.stroke(); c.setLineDash([]);
     // линз
-    const lx = X0(0), ly = Y0(DA / 2), conv = P0 > 0; c.strokeStyle = "#7dd3fc"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(lx, ly); c.lineTo(lx, Y0(-DA / 2)); c.stroke();
+    const lx = X0(0), ly = Y0(DA / 2), conv = P0 > 0;
+    c.strokeStyle = "rgba(125,211,252,.45)"; c.lineWidth = 1; c.setLineDash([2, 3]); c.beginPath(); c.moveTo(lx, 4); c.lineTo(lx, H0 - 4); c.stroke(); c.setLineDash([]); // линзийн гол хавтгайн үргэлжлэл (байгуулалтын туяа линзийн ирмэгээс гадуур өнгөрч болно)
+    c.strokeStyle = "#7dd3fc"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(lx, ly); c.lineTo(lx, Y0(-DA / 2)); c.stroke();
     [[ly, 1], [Y0(-DA / 2), -1]].forEach(([yy, sg]) => { c.beginPath(); const d = conv ? sg : -sg; c.moveTo(lx - 6, yy + d * 6); c.lineTo(lx, yy); c.lineTo(lx + 6, yy + d * 6); c.stroke(); });
     if (Number.isFinite(F)) [-1, 1].forEach((sg) => { const fx = X0(sg * Math.abs(F)); c.fillStyle = "#f59e0b"; c.beginPath(); c.arc(fx, Y0(0), 3, 0, TAU); c.fill(); txt(c, sg < 0 ? "F" : "F′", fx, Y0(0) + 12, 11, "#f59e0b", "center", 800);
       const f2x = X0(sg * 2 * Math.abs(F)); if (f2x > 4 && f2x < W0 - 4) { c.fillStyle = "#94a3b8"; c.beginPath(); c.arc(f2x, Y0(0), 2, 0, TAU); c.fill(); txt(c, "2F", f2x, Y0(0) + 12, 10, "#94a3b8", "center", 700); } });
@@ -1039,7 +1077,7 @@ P.lens = (X, sub, K) => {
       if (Math.abs(y0) > ym * 1.2) return;
       c.strokeStyle = col; c.lineWidth = 1.6; c.beginPath(); c.moveTo(X0(-u), Y0(h)); c.lineTo(lx, Y0(y0)); const xe = x1; c.lineTo(X0(xe), Y0(y0 + mo * xe)); c.stroke();
       if (Number.isFinite(dp) && dp < 0) { c.setLineDash([3, 3]); c.globalAlpha = 0.7; c.beginPath(); c.moveTo(lx, Y0(y0)); c.lineTo(X0(x0), Y0(y0 + mo * x0)); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; } });
-    if (Number.isFinite(dp) && Math.abs(dp) < (x1 - x0) * 2) { const hy = -h * dp / u; arrow(dp, clamp(hy, -ym, ym), "#c084fc", dp < 0); txt(c, dp < 0 ? "хуурмаг дүрс" : "бодит дүрс", clamp(X0(dp), 30, W0 - 30), Y0(clamp(hy, -ym, ym)) + (hy >= 0 ? -8 : 10), 10, "#c084fc", "center", 700); }
+    if (Number.isFinite(dp) && Math.abs(dp) <= FAR && Math.abs(dp) < (x1 - x0) * 2) { const hy = -h * dp / u; arrow(dp, clamp(hy, -ym, ym), "#c084fc", dp < 0); txt(c, dp < 0 ? "хуурмаг дүрс" : "бодит дүрс", clamp(X0(dp), 42, W0 - 42), Y0(clamp(hy, -ym, ym)) + (hy >= 0 ? -8 : 10), 10, "#c084fc", "center", 700); }
     else txt(c, "Дүрс үүсэхгүй (туяа параллель)", W0 / 2, 12, 11, "#c084fc", "center", 700);
     c.restore();
   }
@@ -1058,7 +1096,9 @@ P.lens = (X, sub, K) => {
     if (vimg.visible) { vimg.scale.set(Math.max(0.12, hv * 0.26), hv * 1.04, 1); vimg.position.set(xl + dp / 10, AX + hv / 2, 0.02); }
     lblU.pos[0] = xl; lblU.pos[1] = AX + 0.75; lblU.set(`d = ${dC.toFixed(1)} см · дэлгэц ${sC.toFixed(1)} см`);
   }
-  const nature = (u) => { const dp = imgD(u); if (!Number.isFinite(dp)) return "Дүрс үүсэхгүй"; if (dp < 0) return "Хуурмаг, шулуун, " + (Math.abs(dp) / u > 1.02 ? "томорсон" : "жижгэрсэн"); const M = dp / u; return "Бодит, урвуу, " + (M > 1.05 ? "томорсон" : M < 0.95 ? "жижгэрсэн" : "ижил хэмжээтэй"); };
+  const FAR = 250; // |d′| > 2.5 м: биет фокус дээр (d ≈ F) — гарах туяа бараг параллель, дүрс «хязгааргүйд»
+  const mns = (v, d = 1) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
+  const nature = (u) => { const dp = imgD(u); if (!Number.isFinite(dp) || Math.abs(dp) > FAR) return "Дүрс үүсэхгүй (d ≈ F: туяа параллель)"; if (dp < 0) return "Хуурмаг, шулуун, " + (Math.abs(dp) / u > 1.02 ? "томорсон" : "жижгэрсэн"); const M = dp / u; return "Бодит, урвуу, " + (M > 1.05 ? "томорсон" : M < 0.95 ? "жижгэрсэн" : "ижил хэмжээтэй"); };
   const moved = () => Math.abs(dC - X.p.d) < 0.05 && Math.abs(sC - sEff()) < 0.05;
   const cfgKey = () => X.p.lens + (X.p.combo ? "+10" : ""), cfgName = (k) => LENS[k.replace("+10", "")][0].replace("Цуглуулагч ", "").replace("Сарниулагч ", "").replace("Үл мэдэгдэх линз ", "") + (k.endsWith("+10") ? " ⊕ +10" : "");
   function replot() { if (!cfgs.length) return; X.chartCfg({ series: cfgs.map((k) => ({ n: cfgName(k) })) }); cfgs.forEach((k, i) => X.plotSet(i, data.filter((d) => d.k === k && d.v > 0).map((d) => [+(100 / d.u).toFixed(3), +(100 / d.v).toFixed(3)]).sort((a, b) => a[0] - b[0]))); }
@@ -1071,7 +1111,11 @@ P.lens = (X, sub, K) => {
   function rec() {
     if (!moved()) { X.note("Линз, дэлгэц байрандаа очихыг хүлээнэ үү", true); return false; }
     const u = X.p.d, s = sEff(), dp = imgD(u), k = cfgKey();
-    if (!Number.isFinite(dp) || dp <= 0) { data.push({ k, u, v: 0 }); X.row([cfgName(k), u.toFixed(1), "—", (100 / u).toFixed(2), "—", "—", nature(u)]); X.step(4); return true; }
+    if (!Number.isFinite(dp) || Math.abs(dp) > FAR) { data.push({ k, u, v: 0 }); X.row([cfgName(k), u.toFixed(1), "∞", (100 / u).toFixed(2), "0", "—", nature(u)]); return true; }
+    if (dp <= 0) { // хуурмаг дүрс: дэлгэцээр хэмжих боломжгүй. Мэдэгдэж буй линзэд томьёогоор тооцсон утгыг хаалтанд (сөрөг d′) бичнэ; үл мэдэгдэх линзэд «—»
+      const calc = X.p.lens !== "X" && X.p.lens !== "Y"; data.push({ k, u, v: 0 });
+      X.row([cfgName(k), u.toFixed(1), calc ? `(${mns(dp)})` : "—", (100 / u).toFixed(2), calc ? `(${mns(100 / dp, 2)})` : "—", calc ? `(${(Math.abs(dp) / u).toFixed(2)})` : "—", nature(u)]);
+      X.note(calc ? "Хуурмаг дүрс дэлгэц дээр буухгүй. Хаалтан дахь d′, Γ — нимгэн линзийн томьёогоор тооцсон утга (d′ < 0)" : "Хуурмаг дүрс дэлгэц дээр буухгүй — d′-г шууд хэмжих боломжгүй"); X.step(4); return true; }
     if (blur(u, s) > BT) { X.note("Дүрс тод биш — дэлгэцийг шилжүүлж тодруулна уу («Тодруулах»)", true); return false; }
     const M = s / u * (1 + X.noise(0.015)); data.push({ k, u, v: s }); if (!cfgs.includes(k)) cfgs.push(k);
     X.row([cfgName(k), u.toFixed(1), s.toFixed(1), (100 / u).toFixed(2), (100 / s).toFixed(2), M.toFixed(2), nature(u)]);
@@ -1080,8 +1124,8 @@ P.lens = (X, sub, K) => {
   function analyze() {
     const k = cfgKey(), ds = data.filter((d) => d.k === k && d.v > 0); if (new Set(ds.map((d) => d.u)).size < 3) return;
     const f = X.linfit(ds.map((d) => [100 / d.u, 100 / d.v])); if (!f || f.b <= 0) return; X.step(5);
-    const F = 100 / f.b, lk = k.replace("+10", ""), nom = LENS[lk][1]; let h = `1/d′ – 1/d шулууны налалт ${f.a.toFixed(3)} (онол −1), огтлол D = ${f.b.toFixed(2)} дптр ⇒ <b>F = ${F.toFixed(1)} см</b>. `;
-    if (k.endsWith("+10")) { const D2 = f.b - 10, f2v = 100 / D2; h += `Линзүүдийг хавсаргахад оптик хүч нэмэгдэнэ: D = D₁ + D₂ ⇒ D₂ = ${f.b.toFixed(2)} − 10 = ${D2.toFixed(2)} дптр, <b>f₂ = ${f2v.toFixed(1)} см</b>` + (lk === "X" || lk === "Y" ? ` (жинхэнэ утга ${nom} см, зөрүү ${pct(f2v, nom)}).` : ` (нэрлэсэн ${nom} см).`) + (D2 < 0 ? " Сөрөг оптик хүч — сарниулагч линз." : ""); }
+    const F = 100 / f.b, lk = k.replace("+10", ""), nom = LENS[lk][1]; let h = `1/d′ – 1/d шулууны налалт ${mns(f.a, 3)} (онол −1), 1/d′ тэнхлэгийг огтлох цэг D = 1/F = ${f.b.toFixed(2)} дптр ⇒ <b>F = ${F.toFixed(1)} см</b>. `;
+    if (k.endsWith("+10")) { const D2 = f.b - 10, f2v = 100 / D2; h += `Нягт хавсаргасан хоёр линзийн оптик хүч нийлбэрээр тодорхойлогдоно: D = D₁ + D₂ (D₁ = +10 дптр — хавсаргасан линз) ⇒ D₂ = ${f.b.toFixed(2)} − 10 = ${mns(D2, 2)} дптр, <b>f₂ = ${mns(f2v)} см</b>` + (lk === "X" || lk === "Y" ? ` (жинхэнэ утга ${mns(nom)} см, зөрүү ${pct(f2v, nom)}).` : ` (нэрлэсэн ${mns(nom, 0)} см).`) + (D2 < 0 ? " Сөрөг оптик хүч — сарниулагч линз." : ""); }
     else h += lk === "X" || lk === "Y" ? `Үл мэдэгдэх линзийн жинхэнэ f = ${nom} см (зөрүү ${pct(F, nom)}).` : `Нэрлэсэн f = ${nom} см (зөрүү ${pct(F, nom)}).`;
     X.result(h + " d > 2F — жижгэрсэн, F < d < 2F — томорсон бодит дүрс; d < F болон сарниулагч линзэд — хуурмаг, шулуун дүрс.");
   }
@@ -1090,7 +1134,7 @@ P.lens = (X, sub, K) => {
     title: "Цуглуулагч ба сарниулагч линзээр дүрс байгуулах",
     goal: "Оптик вандан дээр лаа, линз, дэлгэцээр цуглуулагч ба сарниулагч линзийн өгөх дүрсийг судлах; гурван гол туяагаар дүрс байгуулах; нимгэн линзийн томьёо 1/F = 1/d + 1/d′, өсгөлтийг шалгах; үл мэдэгдэх линзийн фокусын зайг, мөн сарниулагч линзийнхийг цуглуулагч линзтэй хавсаргаж тодорхойлох.",
     kit: ["Оптик вандан 1.4 м (см хуваарьтай), гулсагч суурь 3 ш", "Лаа (биет, 4 см)", "Цуглуулагч линз f = +10, +15, +20 см", "Сарниулагч линз f = −10, −15, −20 см", "Үл мэдэгдэх линз X, Y", "Хавсрах цуглуулагч линз +10 см", "Цагаан дэлгэц"],
-    theory: "<p>Нимгэн линзийн томьёо: <b>1/F = 1/d + 1/d′</b> (d — биетийн зай, d′ — дүрсийн зай; бодит дүрсэд d′ &gt; 0, хуурмагт d′ &lt; 0). Цуглуулагч линзэд F &gt; 0, сарниулагч линзэд F &lt; 0. Оптик хүч <b>D = 1/F</b> (дптр, F метрээр). Өсгөлт <b>Γ = H/h = |d′|/d</b>.</p><p>Гурван гол туяа: ① гол тэнхлэгтэй параллель туяа линзийн дараа фокусыг дайрна (сарниулагч линзэд — урд фокусаас гарч буй мэт сарнина); ② оптик төвийг дайрсан туяа хугарахгүй; ③ фокус руу чиглэсэн туяа линзийн дараа тэнхлэгтэй параллель болно.</p><p>Цуглуулагч линз: d &gt; 2F — бодит, урвуу, жижгэрсэн; F &lt; d &lt; 2F — бодит, урвуу, томорсон; d &lt; F — хуурмаг, шулуун, томорсон (томруулагч шил). Сарниулагч линз үргэлж хуурмаг, шулуун, жижгэрсэн дүрс өгнө — дэлгэц дээр буухгүй.</p><p>Хавсарсан линзийн оптик хүч: <b>D = D₁ + D₂</b>. Сарниулагч линзийг +10 дптр-ийн линзтэй хавсаргаж нийт D-г хэмжээд D₂ = D − D₁-ээр олно.</p>",
+    theory: "<p>Нимгэн линзийн томьёо: <b>1/F = 1/d + 1/d′</b> (d — биетийн зай, d′ — дүрсийн зай; бодит дүрсэд d′ &gt; 0, хуурмагт d′ &lt; 0). Цуглуулагч линзэд F &gt; 0, сарниулагч линзэд F &lt; 0. Оптик хүч <b>D = 1/F</b> (дптр, F метрээр). Өсгөлт <b>Γ = H/h = |d′|/d</b>.</p><p>Гурван гол туяа: ① гол тэнхлэгтэй параллель туяа линзийн дараа фокусыг дайрна (сарниулагч линзэд — урд фокусаас гарч буй мэт сарнина); ② оптик төвийг дайрсан туяа хугарахгүй; ③ урд фокусыг дайрсан (сарниулагч линзэд — цаад фокус руу чиглэсэн) туяа линзийн дараа гол тэнхлэгтэй параллель болно.</p><p>Цуглуулагч линз: d &gt; 2F — бодит, урвуу, жижгэрсэн; F &lt; d &lt; 2F — бодит, урвуу, томорсон; d &lt; F — хуурмаг, шулуун, томорсон (томруулагч шил). Сарниулагч линз үргэлж хуурмаг, шулуун, жижгэрсэн дүрс өгнө — дэлгэц дээр буухгүй.</p><p>Хавсарсан линзийн оптик хүч: <b>D = D₁ + D₂</b>. Сарниулагч линзийг +10 дптр-ийн линзтэй хавсаргаж нийт D-г хэмжээд D₂ = D − D₁-ээр олно.</p>",
     safety: "Лааны дөлөнд үс, хувцас, цаас бүү ойртуул; лааг тогтвортой суурьтай тавина. Линзийг ирмэгээс нь барина. Линзээр нар луу бүү хар.",
     steps: ["Линзээ сонгож лаанаас d зайд байрлуулна", "Дэлгэцийг шилжүүлж лааны дүрсийг хамгийн тод болгоно («Тодруулах»)", "Туяаны зураглалаар дүрсийн шинжийг тайлбарлана", "«Бүртгэх» — d, d′, өсгөлтийг тэмдэглэж 5-аас дээш d-д давтана («Цуврал»)", "Сарниулагч линз, d &lt; F үед хуурмаг дүрсийг ажиглана (дэлгэц дээр дүрс буухгүй)", "1/d′–1/d графикаас F-ийг олно; сарниулагч линзийг +10 см линзтэй хавсаргаж түүний f-ийг тодорхойлно"],
     params: [{ k: "lens", n: "Линз", opts: Object.entries(LENS).map(([k, v]) => [k, v[0]]), v: "p15" }, { k: "combo", n: "+10 см линз хавсаргах", bool: true, v: false },
@@ -1098,7 +1142,7 @@ P.lens = (X, sub, K) => {
     actions: [{ k: "foc", n: "Тодруулах", icon: "eye", pri: true }, { k: "rec", n: "Бүртгэх", icon: "rec" }, { k: "ser", n: "Цуврал (6 байрлал)", icon: "timer" }],
     chart: { x: "1/d, м⁻¹", y: "1/d′, м⁻¹", type: "both", series: [{ n: "+15 см" }] },
     cols: ["Линз", "d, см", "d′, см", "1/d, м⁻¹", "1/d′, м⁻¹", "Өсгөлт Γ", "Дүрсийн шинж"],
-    view: { pos: [-7.4, 5.0, 10.2], target: [0.4, 1.5, -0.2] },
+    view: { pos: [-8.6, 5.4, 14.0], target: [-0.9, 1.3, 0] },
     reset() { dC = X.p.d; sC = sEff(); data = []; cfgs = []; series = null; X.plotClear(); X.result(null); X.act("ser", { disabled: false, on: false }); place(); renderScreen(); drawRays(); dirty = false; X.step(0); },
     onParam(k) { dirty = true; if ((k === "d" || k === "s") && X.p.s > SMAX - X.p.d) X.setParam("s", SMAX - X.p.d); if (k === "d") X.step(0); if (k === "s") X.step(1);
       if (k === "lens" || k === "combo") { replot(); X.result(null); analyze(); if (fL() < 0 && !X.p.combo) X.step(4); } },
@@ -1120,10 +1164,12 @@ P.lens = (X, sub, K) => {
       if (dirty && tk(dt)) { dirty = dC !== tu || sC !== ts; place(); renderScreen(); drawRays(); }
     },
     read: () => { const u = X.p.d, s = sEff(), dp = imgD(u), real = Number.isFinite(dp) && dp > 0, F = Fe(), unk = X.p.lens === "X" || X.p.lens === "Y";
-      return [["Лааны зай d", u.toFixed(1), "см"], ["Дэлгэцийн зай", s.toFixed(1), "см"], ["Фокусын зай F", unk ? "?" : Number.isFinite(F) ? F.toFixed(1) : "∞", "см"], ["Оптик хүч D", unk ? "?" : (Pw() * 100).toFixed(2), "дптр"], ["Тод байдал", real ? (sharp() * 100).toFixed(0) : "0", "%"], ["Дүрсийн шинж", nature(u)], ["Өсгөлт Γ", Number.isFinite(dp) ? (Math.abs(dp) / u).toFixed(2) : "—", "×"]]; },
+      // Үл мэдэгдэх линзэд тооцоолсон Γ-г харуулахгүй (Γ, d-ээс f шууд олдоно) — зөвхөн тод дүрстэй үед хэмжсэн Γ = d′/d
+      const far = !Number.isFinite(dp) || Math.abs(dp) > FAR, G0 = far ? "—" : unk ? (real && blur(u, s) <= BT ? (s / u).toFixed(2) : "?") : (Math.abs(dp) / u).toFixed(2);
+      return [["Лааны зай d", u.toFixed(1), "см"], ["Дэлгэцийн зай", s.toFixed(1), "см"], ["Фокусын зай F", unk ? "?" : Number.isFinite(F) ? mns(F) : "∞", "см"], ["Оптик хүч D", unk ? "?" : mns(Pw() * 100, 2), "дптр"], ["Тод байдал", real && !far ? (sharp() * 100).toFixed(0) : "0", "%"], ["Дүрсийн шинж", nature(u)], ["Өсгөлт Γ", G0, "×"]]; },
     busy: () => !!series || !moved(),
-    snap: () => ({ data: data.slice(-60), cfgs, unkP, unkN }),
-    load(s) { if (!s) return; data = s.data || []; cfgs = s.cfgs || []; if (s.unkP) LENS.X[1] = s.unkP; if (s.unkN) LENS.Y[1] = s.unkN; dirty = true; replot(); analyze(); },
+    snap: () => ({ data: data.slice(-60), cfgs, unkP: LENS.X[1], unkN: LENS.Y[1], fe: fErr }),
+    load(s) { if (!s) return; data = s.data || []; cfgs = s.cfgs || []; if (s.unkP) LENS.X[1] = s.unkP; if (s.unkN) LENS.Y[1] = s.unkN; if (s.fe) for (const k in fErr) if (Number.isFinite(s.fe[k])) fErr[k] = s.fe[k]; dirty = true; replot(); analyze(); },
   };
 };
 
