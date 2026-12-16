@@ -19,7 +19,10 @@ import (
 // (rich results) харуулахад зориулсан техникийн хэсэг. Байр суурийг ямар ч код баталгаажуулахгүй — энэ нь
 // Google-ийн шаарддаг бүх дохиог (мөлхөх боломж, бүтэцтэй өгөгдөл, canonical, гарчиг, тайлбар) бүрэн өгнө:
 //   - /robots.txt — мөлхөх дүрэм + sitemap-ийн байршил (API, хувийн медиаг хаана)
-//   - /sitemap.xml — нийтлэгдсэн сургалт, тэдгээрийн багшийн профайл, ном (lastmod, зурагтай; 1 цаг кэш)
+//   - /sitemap.xml — нүүр, /courses, /lab, /ar, хууль зүйн хуудас + нийтлэгдсэн сургалт, тэдгээрийн багшийн профайл, ном
+//     (lastmod — хичээл нэмэгдэхэд шинэчлэгдэнэ; зурагтай; 1 цаг кэш). Нимгэн хуудас орохгүй (seo_catalog.go-ийн дүрэм).
+//   - /courses каталог, /llms.txt, нүүрний серверээс гарах холбоос + FAQ (seo_catalog.go); /lab-ийн каталог (lab_catalog.go);
+//     /favicon.ico, /logo.png (favicon.go)
 //   - schema.org JSON-LD: ProfilePage + Person, Course (+ Offer, CourseInstance, хөтөлбөр), Book, BreadcrumbList,
 //     WebSite + Organization (сайтын нэр)
 //   - Google Search Console / Bing баталгаажуулах meta (GOOGLE_SITE_VERIFICATION, BING_SITE_VERIFICATION)
@@ -36,6 +39,7 @@ type sitemapCache struct {
 	mu   sync.Mutex
 	at   time.Time
 	body []byte
+	cat  siteCatalogCache // нүүр, /courses, /llms.txt-ийн каталог (seo_catalog.go)
 }
 
 // handleRobots: GET /robots.txt
@@ -46,11 +50,13 @@ func (s *Server) handleRobots(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(robotsTxt(s.cfg.PublicURL)))
 }
 
-// robotsTxt — хайлтын систем, AI хайлтын бот (Googlebot, bingbot, OAI-SearchBot, PerplexityBot, Claude-SearchBot …)
-// «*» бүлгийг дагана; /_hp/ — хуулагчийн урхи (botguard.go). Сургалтын/SEO мөлхөгч, офлайн хуулагчид бүрэн хаалттай.
+// robotsTxt — хайлтын систем, AI хайлт/туслахын мөлхөгч (Googlebot, bingbot, OAI-SearchBot, GPTBot, ClaudeBot, PerplexityBot …)
+// «*» бүлгийг дагана (сайт хайлт, AI хариултад харагдана); /_hp/ — хуулагчийн урхи, /static/lab-sim- — виртуал
+// лабораторийн хөдөлгүүрүүд (хуудас рендерлэхэд хэрэггүй, хэрэгтэй үедээ л ачаалагддаг; botguard.go). SEO хэрэгслийн
+// мөлхөгч, офлайн хуулагчид бүрэн хаалттай.
 func robotsTxt(publicURL string) string {
 	var b strings.Builder
-	b.WriteString("User-agent: *\nAllow: /\nAllow: /api/books/*/cover\nDisallow: /api/\nDisallow: /board-img/\nDisallow: " + hpPrefix + "\n\n")
+	b.WriteString("User-agent: *\nAllow: /\nAllow: /api/books/*/cover\nDisallow: /api/\nDisallow: /board-img/\nDisallow: " + hpPrefix + "\nDisallow: /static/lab-sim-\n\n")
 	for _, a := range robotsBlockAgents {
 		b.WriteString("User-agent: " + a + "\n")
 	}
@@ -91,8 +97,9 @@ func (s *Server) sitemap(ctx context.Context) ([]byte, error) {
 	}
 	base := s.cfg.PublicURL
 	type tinfo struct {
-		t    PublicTeacher
-		last time.Time
+		t         PublicTeacher
+		last      time.Time
+		indexable bool // нимгэн биш сургалт эсвэл номтой (seo_catalog.go — нимгэн хуудасны дүрэм)
 	}
 	teachers := map[string]*tinfo{}
 	var courses []smURL
@@ -104,18 +111,26 @@ func (s *Server) sitemap(ctx context.Context) ([]byte, error) {
 			ti = &tinfo{t: d.teacher}
 			teachers[c.TeacherID] = ti
 		}
-		if c.UpdatedAt.After(ti.last) {
-			ti.last = c.UpdatedAt
+		// lastmod: сургалт өөрөө эсвэл хамгийн шинэ хичээл нь (хичээл нэмэгдэхэд огноо шинэчлэгдэнэ).
+		if d.modified.After(ti.last) {
+			ti.last = d.modified
 		}
-		if c.UpdatedAt.After(newest) {
-			newest = c.UpdatedAt
+		if d.modified.After(newest) {
+			newest = d.modified
 		}
-		if c.Locked { // нууц үгтэй (ангийн дотоод) сургалтыг хайлтад санал болгохгүй
+		// Нууц үгтэй (ангийн дотоод), хичээлгүй, туршилтын (нимгэн) сургалтыг хайлтад санал болгохгүй.
+		if courseThin(c.Locked, c.LessonCount, d.descLen) {
 			continue
 		}
-		courses = append(courses, smURL{loc: base + "/c/" + c.ID, lastmod: smDate(c.UpdatedAt), freq: "weekly", prio: "0.8"})
+		ti.indexable = true
+		courses = append(courses, smURL{loc: base + "/c/" + c.ID, lastmod: smDate(d.modified), freq: "weekly", prio: "0.8"})
 	}
-	urls := []smURL{{loc: base + "/", lastmod: smDate(newest), freq: "daily", prio: "1.0"}}
+	urls := []smURL{{loc: base + "/", lastmod: smDate(newest), freq: "daily", prio: "1.0"},
+		{loc: base + "/courses", lastmod: smDate(newest), freq: "daily", prio: "0.9"},
+		{loc: base + "/lab", freq: "weekly", prio: "0.9"},
+		{loc: base + "/ar", freq: "monthly", prio: "0.5"},
+		{loc: base + "/terms", freq: "yearly", prio: "0.3"},
+		{loc: base + "/privacy", freq: "yearly", prio: "0.3"}}
 	tids := make([]string, 0, len(teachers))
 	for id := range teachers {
 		tids = append(tids, id)
@@ -124,13 +139,12 @@ func (s *Server) sitemap(ctx context.Context) ([]byte, error) {
 	var books []smURL
 	for _, id := range tids {
 		ti := teachers[id]
-		u := smURL{loc: base + "/t/" + ti.t.Username, lastmod: smDate(ti.last), freq: "weekly", prio: "0.9"}
-		if img := absURL(ti.t.AvatarURL, base); img != "" {
-			u.images = append(u.images, smImage{img, ti.t.DisplayName})
-		}
-		urls = append(urls, u)
 		if bs, err := s.store.BooksByTeacher(ctx, id, true); err == nil {
 			for i := range bs {
+				if bookThin(bs[i].Title, bs[i].Description) {
+					continue
+				}
+				ti.indexable = true
 				b := publicBook(&bs[i], false)
 				bu := smURL{loc: base + "/b/" + b.ID, lastmod: smDate(bs[i].UpdatedAt), freq: "monthly", prio: "0.6"}
 				if img := absURL(b.Cover, base); img != "" {
@@ -139,6 +153,14 @@ func (s *Server) sitemap(ctx context.Context) ([]byte, error) {
 				books = append(books, bu)
 			}
 		}
+		if profileThin(ti.t, ti.indexable) { // танилцуулгагүй, индекслэгдэх сургалт/номгүй профайл
+			continue
+		}
+		u := smURL{loc: base + "/t/" + ti.t.Username, lastmod: smDate(ti.last), freq: "weekly", prio: "0.9"}
+		if img := absURL(ti.t.AvatarURL, base); img != "" {
+			u.images = append(u.images, smImage{img, ti.t.DisplayName})
+		}
+		urls = append(urls, u)
 	}
 	urls = append(append(urls, courses...), books...)
 
@@ -330,8 +352,8 @@ func ldCourse(pc PublicCourse, base string) template.JS {
 	if !c.CreatedAt.IsZero() {
 		course["dateCreated"] = c.CreatedAt.UTC().Format(time.RFC3339)
 	}
-	if !c.UpdatedAt.IsZero() {
-		course["dateModified"] = c.UpdatedAt.UTC().Format(time.RFC3339)
+	if mod := latest(c.UpdatedAt, pc.Modified); !mod.IsZero() { // хичээл нэмэгдэхэд шинэчлэгдэнэ (sitemap lastmod-той ижил)
+		course["dateModified"] = mod.UTC().Format(time.RFC3339)
 	}
 	if !c.Locked {
 		paid := c.LessonCount - c.FreeLessonCount
@@ -379,8 +401,17 @@ func ldCourse(pc PublicCourse, base string) template.JS {
 	if len(syl) > 0 {
 		course["syllabusSections"] = syl
 	}
-	crumbs := ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{t.DisplayName, base + "/t/" + t.Username}, [2]string{c.Title, url})
+	// Замын мөр — хуудсанд харагдах breadcrumb (course.html .crumbs)-тай ижил.
+	crumbs := ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{"Сургалтууд", base + "/courses"}, [2]string{t.DisplayName, base + "/t/" + t.Username}, [2]string{c.Title, url})
 	return ldJS(map[string]any{"@context": "https://schema.org", "@graph": []any{course, crumbs}})
+}
+
+// latest — хоёр огнооны хожуу нь.
+func latest(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // ldBook — ном, өгүүлэл: Book (+ Offer), замын мөр.
@@ -423,7 +454,10 @@ func ldHome(base string) template.JS {
 		"contactPoint": []any{map[string]any{"@type": "ContactPoint", "contactType": "customer support", "areaServed": "MN", "availableLanguage": "mn",
 			"telephone": []string{"+976 9985 8233", "+976 9906 2437"}}},
 		"geo":    map[string]any{"@type": "GeoCoordinates", "latitude": 47.9165061, "longitude": 106.9281539},
-		"sameAs": []string{"https://www.facebook.com/profile.php?id=61595289405243"}}
+		"sameAs": []string{"https://www.facebook.com/profile.php?id=61595289405243"},
+		// Лого — жинхэнэ файл (favicon.go /logo.png, 512×512): хайлтын үр дүн, мэдлэгийн самбарт.
+		"logo":  map[string]any{"@type": "ImageObject", "url": base + "/logo.png", "width": 512, "height": 512},
+		"image": base + "/logo.png"}
 	return ldJS(map[string]any{"@context": "https://schema.org", "@graph": []any{site, org}})
 }
 

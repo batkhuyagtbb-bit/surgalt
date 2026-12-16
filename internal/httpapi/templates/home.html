@@ -1,13 +1,15 @@
-{{template "head" (dict "Title" "surgalt.mn — Сур, сур, бас дахин сур" "Desc" "Сур, сур, бас дахин сур — багш нар сургалтаа зарж, суралцагчид нэг дороос суралцах платформ" "URL" (printf "%s/" .PublicURL) "Page" "home")}}
+{{/* Гарчиг, тайлбар, H1 — хайлтын түлхүүр үгтэй (seo_catalog.go homeTitle, homeDesc, homeH1); уриа нь H1-ийн доорх том мөр. */}}
+{{template "head" (dict "Title" .Title "Desc" .Desc "URL" (printf "%s/" .PublicURL) "Page" "home" "CSS" "pub.css")}}
 <script type="application/ld+json">{{ldHome .PublicURL}}</script>
+<script type="application/ld+json">{{.FAQLD}}</script>
 <main>
   <section class="home-top">
     {{/* Зочинд: зүүнд уриа ба товчнууд, баруунд танилцуулга кино (intro2). Нэвтэрсэн хүнд .landing нуугдана. */}}
     <div class="home-inner home-hero">
     <div class="home-copy">
       <div class="home-intro landing">
-        <p class="eyebrow shine">Суралцахуй платформ</p>
-        <h1 class="home-title display split" data-split="1">{{splitWords "Сур, сур, бас дахин сур"}}</h1>
+        <h1 class="eyebrow shine home-h1">{{.H1}}</h1>
+        <p class="home-title display split" data-split="1">{{splitWords "Сур, сур, бас дахин сур"}}</p>
         <p class="lead">Хичээл үзэх биш, ойлгож сурах газар.</p>
         <p class="home-sub">Сургалт, ном, шууд хичээл нэг дор: суралцагч хяналттай орчинд ойлгож суралцана, багш мэдлэгээрээ орлого олно.</p>
       </div>
@@ -174,6 +176,40 @@
     <template data-step="tch" data-branch="5"><span class="ex-k">Багшийн зам · алхам 7/7</span><h3>Орлого олно</h3><p>QPay-ээр орсон орлого, үзэлт, борлуулалтаа нэг дороос харна.</p>
       <div class="ex-visual"><div class="uc-stage"><span class="u-bars"><i class="k-grow" style="--h:.35;--d:.1"></i><i class="k-grow" style="--h:.55;--d:.25"></i><i class="k-grow" style="--h:.45;--d:.4"></i><i class="k-grow" style="--h:.75;--d:.55"></i><i class="k-grow" style="--h:1;--d:.7"></i></span><span class="u-chip amber k" style="--d:1.4">₮ 2,450,000</span></div></div></template>
   </section>
+  {{/* Сургалт, багш, виртуал лабораторийн серверээс гарсан холбоосууд (seo_catalog.go): хайлтын систем нүүрнээс агуулга
+       руу HTML холбоосоор хүрнэ (JS, /api-гүй). Жагсаалт хоосон бол хэсэг гарахгүй. */}}
+  {{with .Cat}}{{if .Popular}}
+  <section class="pub-sec" id="homeCourses" aria-labelledby="hcTitle">
+    <div class="tt-head">
+      <p class="eyebrow shine">Сургалтууд</p>
+      <h2 id="hcTitle">Эрэлттэй онлайн сургалтууд</h2>
+      <p class="lead">Монгол багш нарын бэлтгэсэн цахим хичээлүүдээс сонгон суралцаарай</p>
+    </div>
+    <div class="course-grid">{{range .Popular}}{{template "pubCourseCard" .}}{{end}}
+    </div>
+    <p class="pub-more"><a class="btn btn-gold" href="/courses">Бүх сургалтыг үзэх · {{len .Courses}}</a></p>
+  </section>
+  {{if .Newest}}
+  <section class="pub-sec" aria-labelledby="hnTitle">
+    <div class="tt-head"><h2 id="hnTitle">Шинээр нэмэгдсэн сургалтууд</h2></div>
+    <div class="course-grid">{{range .Newest}}{{template "pubCourseCard" .}}{{end}}
+    </div>
+  </section>{{end}}
+  <section class="pub-sec" aria-labelledby="htTitle">
+    <div class="tt-head"><h2 id="htTitle">Багш нар</h2><p class="lead">Сургалтаа нийтэлсэн багш, сургалтын байгууллагууд</p></div>
+    {{template "pubTeachers" .TopTeachers}}
+  </section>
+  {{end}}{{end}}
+  {{with .Lab}}{{if .Labs}}
+  <section class="pub-sec" aria-labelledby="hlTitle">
+    <div class="pub-lab">
+      <p class="eyebrow shine">Виртуал лаборатори</p>
+      <h2 id="hlTitle">{{.Cats}} салбарын {{.Labs}} виртуал 3D лаборатори</h2>
+      <p>Хими, физик, биологи, инженерчлэлийн лабораторийн ажлыг хөтөч дээрээ хийж, хэмжилтээ хүснэгт, графикт буулгана. Програм суулгах, бүртгүүлэх шаардлагагүй.</p>
+      <ul class="pub-lab-cats" aria-label="Салбарууд">{{range .Names}}<li class="chip">{{.}}</li>{{end}}</ul>
+      <a class="btn btn-gold" href="/lab">Виртуал лаборатори нээх</a>
+    </div>
+  </section>{{end}}{{end}}
   {{/* Үнэ — багш, байгууллагын багц (public.go homePricing ← store.Plans, store.OrgPlans). */}}
   {{with .Pricing}}
   <section class="pr" id="pricing" aria-labelledby="prTitle">
@@ -217,6 +253,16 @@
     </ul>
   </section>
   {{end}}
+  {{/* «surgalt.mn гэж юу вэ?» — баримтын догол мөр + түгээмэл асуулт (seo_catalog.go homeAbout, homeFAQ). FAQPage JSON-LD
+       (дээрх .FAQLD) яг энэ харагдаж буй текстээс үүснэ. */}}
+  <section class="pub-sec pub-about" id="about" aria-labelledby="abTitle">
+    <h2 id="abTitle">{{.AboutQ}}</h2>
+    <p class="pub-what">{{.About}}</p>
+    <h3>Түгээмэл асуулт, хариулт</h3>
+    <div class="faq">{{range .FAQ}}
+      <details class="faq-item"><summary>{{.Q}}</summary><p>{{.A}}{{if .Link}} <a href="{{.Link}}">{{.LinkText}} →</a>{{end}}</p></details>{{end}}
+    </div>
+  </section>
   </div>
   {{/* Шилдэг багш нар — 4 зэрэглэл × 10 багш, гүйдэг карт (app.js topTeachers, /api/top-teachers). Зочин, нэвтэрсэн хүн хоёуланд. */}}
   <section class="tt" id="topTeachers" aria-labelledby="ttTitle" hidden>
@@ -255,7 +301,7 @@
     <div class="fx-cta"><b>Сургалт зохион байгуулна</b><span>Сургалтыг онлайн танхимд заана</span>
       <a class="btn btn-gold btn-sm" href="tel:+97699858233">{{icon "phone" 16}}9985 8233 — залгах</a></div>
     {{with .Contact}}<a class="fx-mail" href="mailto:{{.}}">{{.}}</a>{{end}}</div>
-  <nav class="fx-col" aria-label="Бүртгэл"><b>Бүртгэл</b><a href="/login" data-auth-hide>Нэвтрэх</a><a href="/#pricing">Үнэ</a><a href="/login?tab=register" data-auth-hide>Бүртгүүлэх</a><a href="/me" data-auth-show hidden>Миний хуудас</a></nav>
+  <nav class="fx-col" aria-label="Платформ"><b>Платформ</b><a href="/courses">Сургалтууд</a><a href="/lab">Виртуал лаборатори</a><a href="/login" data-auth-hide>Нэвтрэх</a><a href="/#pricing">Үнэ</a><a href="/login?tab=register" data-auth-hide>Бүртгүүлэх</a><a href="/me" data-auth-show hidden>Миний хуудас</a></nav>
   <nav class="fx-col" aria-label="Хууль"><b>Хууль</b><a href="/privacy">Нууцлалын бодлого</a><a href="/terms">Үйлчилгээний нөхцөл</a></nav>
   {{/* Холбоо барих — seo.go ldHome-ийн Organization (утас, хаяг, Facebook)-той ижил байлгана. Дугаарт дарвал залгана, «Viber» нь Viber-ийн чат нээнэ. */}}
   <div class="fx-col fx-contact" role="group" aria-label="Холбоо барих"><b>Холбоо барих</b>

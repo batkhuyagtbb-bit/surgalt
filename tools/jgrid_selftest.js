@@ -71,4 +71,14 @@ g.edge("rowStart"); eq(g.active().c, "name"); g.edge("last"); eq(g.active(), { r
 g.setActive("u2", "group"); g.selectRow(); eq([last.r0, last.r1, last.c0, last.c1], [1, 1, 0, 4]); g.selectCol(); eq([last.r0, last.r1, last.c0, last.c1], [0, 3, 1, 1]); g.selectAll(); eq(last.count, 20);
 g.extendTo("u4", "final"); eq(last.count, 12); g.clear(); eq(g.sel(), null);
 
+// платформын хэмжүүр: өнгө (70/40), хамтын ажиллагааны тайлбар, 8 хэмжүүр
+eq([G.band(70), G.band(69.5), G.band(40), G.band(39), G.band(0), G.band(null), G.band(undefined), G.band(NaN)], ["ok", "part", "part", "bad", "bad", "", "", ""]);
+eq(G.collabTip([71, 75, 85, 80, 88, 86, 4, 0]), "Оролцоо 71 · Хувь нэмэр 75 · Харилцаа 85 · Найзуудын үнэлгээ 80 (4 үнэлэгч) · Үнэлэгчийн хариуцлага 88 · найдвартай байдал 86%");
+eq(G.collabTip([50, -1, 38, -1, -1, 29, 0, 1]), "Оролцоо 50 · Хувь нэмэр — · Харилцаа 38 · Найзуудын үнэлгээ — · Үнэлэгчийн хариуцлага — · найдвартай байдал 29% · урьдчилсан (7 хоногоос бага) — нийт дүнд тооцогдохгүй");
+eq(G.collabTip(null), ""); eq(G.collabTip([1, 2]), "");
+const mv = [72, 44, 88, 61, 79, null, 75, 66, 50, 60, 3, 14, 100, 2];
+eq(G.dimsOf(mv), [88, 61, 79, null, 75, 66, 50, 44]); eq(G.dimsOf(undefined), []);
+eq(G.dimsTip(G.dimsOf(mv)), "Идэвх 88 · Анхаарал 61 · Ойлголт 79 · Хэрэглээ — · Үр дүн 75 · Өөрийн зохицуулалт 66 · Эргэцүүлэл 50 · Хамтын ажиллагаа 44");
+eq(G.dimsTip([62, 70, 100, -1, 100, 55, 40, 44]).split(" · ")[3], "Хэрэглээ —"); eq(G.dimsTip([]), "");
+
 console.log("jgrid selftest OK — " + n + " шалгалт");

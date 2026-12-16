@@ -19,6 +19,11 @@ import (
 // mode avg — бүх тооцсон зүйлийн энгийн дундаж; weighted — ангилал бүрийн дундаж, Σ(w·анг)/Σw (w>0, тооцсон зүйлтэй ангилал).
 // Бутархай: хөвөгч таслалын алдааг (1e-9) арилгаад cfg.round орон хүртэл (тэгээс холдуулж) тоймлоно (gradeRound).
 // val = round(pct × out_of / 100) — «Нэгдсэн хувь».
+//
+// Платформын хэмжүүр (itemMetric, cfg.metrics-д count:true оноон хэмжүүр бүр; гар дүнгийн багана нь "m:<id>"): утга нь
+// сургалтын бүх хугацааны хэмжилтээс (measure.go) хувиар. EX (Ч) — тооцохгүй. Утга байхгүй, урьдчилсан (7 хоногоос бага)
+// эсвэл хамаарахгүй бол ТООЦОХГҮЙ — хоосон дүнгийн бодлогоос үл хамааран хэзээ ч 0 болохгүй, «missing»-д ч орохгүй.
+// avg аргад бусад зүйлтэй адил нэг зүйл; weighted аргад ангилалдаа орно (ангилал байхгүй бол зөвхөн avg-д тооцогдоно).
 
 // StudentGrade — нэг суралцагчийн тооцсон дүн (journal GET: students[i].grade; marks POST: grades).
 type StudentGrade struct {
@@ -79,13 +84,15 @@ const (
 	itemLesson
 	itemNum
 	itemPass
+	itemMetric
 )
 
 // gradeItem — тооцох нэг зүйл (хичээл эсвэл гар багана).
 type gradeItem struct {
 	kind int
 	lid  string  // хичээлийн ID (хичээл)
-	mcol string  // гар дүнгийн col_id: "l:<lid>" эсвэл "c_<ID>"
+	mcol string  // гар дүнгийн col_id: "l:<lid>", "c_<ID>" эсвэл "m:<хэмжүүр>"
+	met  string  // платформын хэмжүүрийн ID (itemMetric)
 	cat  int     // cfg.Cats-ийн индекс (-1: ангилалгүй — зөвхөн avg-д тооцогдоно)
 	max  float64 // гар баганын дээд оноо
 	due  *time.Time
@@ -97,6 +104,8 @@ type gradePlan struct {
 	items []gradeItem
 	bands []store.JournalBand
 	gpa   bool
+	// metrics — тооцох платформын хэмжүүр бий: дүн хэмжилтийн gen-ээс хамаарна (кэш), суралцагчийн хэмжилт хэрэгтэй.
+	metrics bool
 }
 
 func newGradePlan(cfg *store.JournalConfig, lessons []JournalLesson) *gradePlan {
@@ -158,6 +167,13 @@ func newGradePlan(cfg *store.JournalConfig, lessons []JournalLesson) *gradePlan 
 		}
 		p.items = append(p.items, it)
 	}
+	for _, m := range cfg.EffectiveMetrics() {
+		if score, ok := store.JournalMetricKind(m.ID); !ok || !score || !m.Count {
+			continue
+		}
+		p.items = append(p.items, gradeItem{kind: itemMetric, mcol: "m:" + m.ID, met: m.ID, cat: cat(m.MetricCat())})
+		p.metrics = true
+	}
 	return p
 }
 
@@ -165,8 +181,18 @@ func newGradePlan(cfg *store.JournalConfig, lessons []JournalLesson) *gradePlan 
 func clampPct(x float64) float64 { return min(100, max(0, x)) }
 
 // item — зүйлийн хувь: counted=false бол тооцохгүй (EX, хоосон+skip, дүгнээгүй).
-func (p *gradePlan) item(it *gradeItem, cell *JournalCell, marks map[string]store.JournalMark, now time.Time, g *StudentGrade) (float64, bool) {
+func (p *gradePlan) item(it *gradeItem, cell *JournalCell, marks map[string]store.JournalMark, mrow *StudentStat, now time.Time, g *StudentGrade) (float64, bool) {
 	mk := marks[it.mcol]
+	if it.kind == itemMetric { // зөвхөн «Ч» тэмдэг хүчинтэй; утгагүй бол алгасна (хэзээ ч 0, missing биш)
+		if mk.Mark == store.JournalMarkExcused {
+			return 0, false
+		}
+		v, ok := metricGrade(mrow, it.met)
+		if !ok {
+			return 0, false
+		}
+		return clampPct(v), true
+	}
 	switch mk.Mark {
 	case store.JournalMarkExcused:
 		return 0, false
@@ -227,8 +253,14 @@ func (p *gradePlan) item(it *gradeItem, cell *JournalCell, marks map[string]stor
 	return 0, false
 }
 
-// student — нэг суралцагчийн дүн. cells — тэр суралцагчийн нүднүүд (nil байж болно), marks — гар дүн.
+// student — нэг суралцагчийн дүн платформын хэмжүүргүйгээр (хэмжүүр тооцдоггүй тохиргоо, тест).
 func (p *gradePlan) student(cells map[string]*JournalCell, marks map[string]store.JournalMark, now time.Time) *StudentGrade {
+	return p.studentM(cells, marks, nil, now)
+}
+
+// studentM — нэг суралцагчийн дүн. cells — тэр суралцагчийн нүднүүд (nil байж болно), marks — гар дүн, mrow — сургалтын
+// бүх хугацааны хэмжилт (measure.go; nil — хэмжилтгүй эсвэл хуучирсан мөр: тооцох хэмжүүрүүд алгасагдана).
+func (p *gradePlan) studentM(cells map[string]*JournalCell, marks map[string]store.JournalMark, mrow *StudentStat, now time.Time) *StudentGrade {
 	cfg := p.cfg
 	g := &StudentGrade{OutOf: cfg.OutOf, Flags: []string{}}
 	nc := len(cfg.Cats)
@@ -241,7 +273,7 @@ func (p *gradePlan) student(cells map[string]*JournalCell, marks map[string]stor
 		if it.lid != "" && cells != nil {
 			cell = cells[it.lid]
 		}
-		v, ok := p.item(it, cell, marks, now, g)
+		v, ok := p.item(it, cell, marks, mrow, now, g)
 		if !ok {
 			continue
 		}
@@ -338,10 +370,13 @@ type journalMarks struct {
 var journalMarksGen atomic.Uint64
 
 // gradeSet — нэг сургалтын бүх суралцагчийн дүн: нэгтгэл (заагч), тохиргооны ver, гар дүнгийн gen таарвал дахин ашиглана.
+// mgen — хэмжилтийн gen (measureSet.gen): зөвхөн plan.metrics үед харьцуулна — хэмжүүр тооцдоггүй тохиргоонд хэмжилт
+// шинэчлэгдэх нь дүнгийн кэшийг хөндөхгүй.
 type gradeSet struct {
 	agg    *journalAgg
 	cfgVer uint64
 	gen    uint64
+	mgen   uint64
 	plan   *gradePlan
 	by     map[string]*StudentGrade
 }

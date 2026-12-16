@@ -1,0 +1,52 @@
+{{/* Нийтийн каталогийн карт (нүүр, /courses): сургалт руу, багш руу тус тусын <a href> — мөлхөгч хоёуланг нь дагана.
+     Өгөгдөл: seo_catalog.go catCourse. */}}
+{{define "pubCourseCard"}}{{$cv := and .Cover (ne (coverKind .Cover) "embed")}}
+        <article class="course-card pub-card" style="--h:{{hue .Title}}">
+          <a class="course-art{{if $cv}} has-cv{{end}}" href="/c/{{.ID}}" tabindex="-1" aria-hidden="true">{{if $cv}}<img class="cv-img" src="{{coverSrc .Cover}}" alt="" loading="lazy" referrerpolicy="no-referrer">{{end}}</a>
+          <div class="course-body">
+            <h3><a href="/c/{{.ID}}">{{.Title}}</a></h3>
+            <p class="pub-by">Багш: <a href="/t/{{.TeacherUser}}">{{.Teacher}}</a></p>
+            {{with .Desc}}<p class="clamp muted">{{.}}</p>{{end}}
+            <div class="course-meta">
+              <span>{{.Lessons}} хичээл</span>
+              {{if .Free}}<span class="chip chip-amber">{{.Free}} үнэгүй</span>{{end}}
+              <span class="price {{if and (eq .Price 0) (eq .Paid 0)}}free{{end}}">{{.PriceLabel}}</span>
+            </div>
+          </div>
+        </article>{{end}}
+{{define "pubTeachers"}}
+      <ul class="pub-teachers">{{range .}}
+        <li><a class="pub-teacher" href="/t/{{.Username}}"><span class="avatar avatar-sm" style="--h:{{hue .Username}}">{{if .Avatar}}<img src="{{.Avatar}}" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer">{{else}}{{initials .Name}}{{end}}</span>
+          <span class="pub-teacher-t"><b>{{.Name}}</b><small>{{if .Headline}}{{.Headline}} · {{end}}{{.Courses}} сургалт</small></span></a></li>{{end}}
+      </ul>{{end}}
+{{template "head" (dict "Title" .Title "Desc" .Desc "URL" .URL "Page" "courses" "CSS" "pub.css")}}
+<script type="application/ld+json">{{.LD}}</script>
+<main class="pub">
+  <nav class="crumbs" aria-label="Замын мөр"><a href="/">surgalt.mn</a><span aria-hidden="true">›</span><span aria-current="page">Сургалтууд</span></nav>
+  <header class="pub-head">
+    <h1>Онлайн сургалтууд{{if gt .Page 1}} <small>· {{.Page}}-р хуудас</small>{{end}}</h1>
+    <p class="lead">Монгол багш нарын бэлтгэсэн {{.Total}} онлайн сургалт. Сургалтаа сонгоод хөтөлбөр, үнэгүй хичээлтэй нь танилцаарай.</p>
+  </header>
+  {{if .Courses}}
+  <div class="course-grid">{{range .Courses}}{{template "pubCourseCard" .}}{{end}}
+  </div>
+  {{else}}<p class="empty">Одоогоор нийтлэгдсэн сургалт алга.</p>{{end}}
+  {{if gt .Pages 1}}
+  <nav class="pub-pager" aria-label="Хуудаслалт">
+    {{if .Prev}}<a class="btn btn-ghost" href="{{.Prev}}" rel="prev">← Өмнөх</a>{{end}}
+    <span class="muted">{{.Page}} / {{.Pages}}</span>
+    {{if .Next}}<a class="btn btn-ghost" href="{{.Next}}" rel="next">Дараах →</a>{{end}}
+  </nav>{{end}}
+  {{if .Teachers}}
+  <section class="pub-sec" aria-labelledby="pcTeachers">
+    <h2 id="pcTeachers">Багш нар</h2>
+    {{template "pubTeachers" .Teachers}}
+  </section>{{end}}
+  {{with .Lab}}{{if .Labs}}
+  <section class="pub-sec" aria-labelledby="pcLab">
+    <h2 id="pcLab">Виртуал 3D лаборатори</h2>
+    <p class="pub-what">{{.Cats}} салбарын {{.Labs}} лабораторийн ажлыг хөтөч дээрээ хийж болно. <a href="/lab">Виртуал лаборатори нээх →</a></p>
+  </section>{{end}}{{end}}
+</main>
+<footer class="footer"><span class="slogan">Сур, сур, бас дахин сур</span><a href="/">← surgalt.mn нүүр хуудас</a><span class="footer-links"><a href="/lab">Лаборатори</a><a href="/privacy">Нууцлал</a><a href="/terms">Нөхцөл</a></span></footer>
+{{template "foot" (dict "Page" "courses")}}

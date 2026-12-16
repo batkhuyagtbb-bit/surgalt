@@ -127,7 +127,8 @@ func sortJournal(out []JournalStudent) {
 }
 
 // handleCourseJournal: GET /api/me/courses/{id}/journal?q=&group=&parent=&nogroup=1&archived=1&sort=<key>:<asc|desc>&f=…
-// sort, f (давтагдана) нь 300 мөрийн хязгаараас ӨМНӨ хэрэглэгдэнэ (journal_view.go).
+// sort, f (давтагдана) нь 300 мөрийн хязгаараас ӨМНӨ хэрэглэгдэнэ (journal_view.go). &refresh_metrics=1 — платформын
+// хэмжүүрийг (5 минут кэштэй) одоо дахин тооцно (тохиргооны хязгаарлагчаар).
 func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.requireTeacherAny(w, r)
 	if !ok {
@@ -138,9 +139,41 @@ func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	qv := r.URL.Query()
+	if qv.Get("refresh_metrics") == "1" { // зөвхөн багш (энэ зам): хэмжилтийг хүчээр шинэчлэх
+		if !s.jcfgLim.Allow(c.UID) {
+			journalTooMany(w, "хэт олон хүсэлт ирлээ — түр хүлээгээд дахин оролдоно уу", 2*time.Second)
+			return
+		}
+		s.measuresForget(course.ID)
+	}
+	// Дүнгийн тохиргоог эхэлж (хүсэлт бүрт) уншина: платформын хэмжүүр хэрэгтэй эсэхийг (аль нэг нь харагдаж эсвэл
+	// тооцогдож байгаа, эсвэл m: түлхүүрээр эрэмбэлж/шүүж байгаа) тогтоогоод журналын нэгтгэл ба хэмжилтийг зэрэг тооцно.
+	cfg, cfgVer, cfgErr := s.store.JournalConfig(ctx, course.ID)
+	if cfgErr != nil {
+		cfg, cfgVer = nil, 0
+	}
+	jsort, jconds := parseJournalSort(qv.Get("sort")), parseJournalConds(qv["f"])
+	var ms *measureSet
+	var msErr error
+	msDone := make(chan struct{})
+	needM := journalNeedsMeasures(cfg, jsort, jconds)
+	if needM {
+		go func() {
+			defer close(msDone)
+			ms, msErr = s.measuresFor(ctx, course)
+		}()
+	} else {
+		close(msDone)
+	}
 	jr, err := s.journal(ctx, course)
+	<-msDone
 	if s.storeErr(w, r, err) {
 		return
+	}
+	if msErr != nil { // хэмжилт журналыг унагахгүй: хэмжүүрийн нүд хоосон, partial:true
+		s.log.Warn("журнал: хэмжилт тооцож чадсангүй", "err", msErr, "course", course.ID)
+		ms = nil
 	}
 	// Багшийн өгсөн нэр, бүлэг, архив — 30 секундын нэгтгэлийн гадна хүсэлт бүрт (засвар бүх хуулбарт шууд харагдана).
 	metas, err := s.store.CourseStudentMetas(ctx, course.ID)
@@ -149,32 +182,35 @@ func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 	}
 	// Дүнгийн тохиргоо (хүсэлт бүрт), гар дүн (30 сек кэш), нийт дүн (нэгтгэл, тохиргооны ver, гар дүнгийн gen-ээр кэш).
 	// Уншилтын алдаа журналыг бүхэлд нь унагахгүй: лог бичиж, тохиргоогүй (config:null), гар дүнгүй (marks:{}), partial:true.
-	partial := jr.partial
-	g, cfgVer, err := s.journalGrading(ctx, course.ID, jr)
+	partial := jr.partial || msErr != nil || (ms != nil && ms.partial)
+	var g *journalGrading
+	if err = cfgErr; err == nil {
+		g, err = s.journalGrading(ctx, course.ID, jr, cfg, cfgVer, ms)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			s.storeErr(w, r, err)
 			return
 		}
 		s.log.Warn("журнал: дүнгийн тохиргоо/гар дүн уншиж чадсангүй", "err", err, "course", course.ID)
-		g, cfgVer, partial = &journalGrading{marks: map[string]map[string]store.JournalMark{}, cols: map[string]bool{}, now: time.Now()}, 0, true
+		g, cfgVer, partial = &journalGrading{marks: map[string]map[string]store.JournalMark{}, cols: map[string]bool{}, now: time.Now(),
+			ms: ms, mgen: ms.genOf(), metrics: (*store.JournalConfig)(nil).EffectiveMetrics()}, 0, true
 	}
 	g.stats = true
 	// Хуудас: нэрээр хайж, бүлэг/архиваар шүүж, эхний journalStudents-ийг (сүүлд идэвхтэй байснаас) нүднүүдийнх нь хамт.
-	qv := r.URL.Query()
 	v := journalPage(jr, metas, journalFilter{
 		q:        strings.ToLower(strings.TrimSpace(qv.Get("q"))),
 		group:    journalName(qv.Get("group")),
 		parent:   journalName(qv.Get("parent")),
 		noGroup:  qv.Get("nogroup") == "1",
 		archived: qv.Get("archived") == "1",
-		sort:     parseJournalSort(qv.Get("sort")),
-		conds:    parseJournalConds(qv["f"]),
+		sort:     jsort,
+		conds:    jconds,
 		g:        g,
 	}, journalStudents)
-	var cfg any // тохиргоогүй бол null
+	var cfgOut any // тохиргоогүй бол null
 	if g.cfg != nil {
-		cfg = g.cfg
+		cfgOut = g.cfg
 	}
 	out := map[string]any{
 		"course":         map[string]any{"id": course.ID, "title": course.Title},
@@ -185,10 +221,11 @@ func (s *Server) handleCourseJournal(w http.ResponseWriter, r *http.Request) {
 		"groups":         v.groups,
 		"ungrouped":      v.ungrouped,
 		"archived":       v.archived,
-		"config":         cfg,
+		"config":         cfgOut,
 		"config_ver":     cfgVer,
 		"marks":          v.marks,
 		"partial":        partial,
+		"metrics":        journalMetricsView(g, jr, metas, v.students, needM),
 	}
 	if v.stats != nil {
 		out["stats"] = v.stats

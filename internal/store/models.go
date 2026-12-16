@@ -733,6 +733,7 @@ type Store interface {
 	CloudStore
 	ReviewStore
 	PeerRatingStore
+	CollabStatsStore
 	BoardStore
 	AdminStore
 	CreateUser(ctx context.Context, u *User) error

@@ -545,37 +545,9 @@ func (s *Server) peerClass(ctx context.Context, course *store.Course, metas map[
 	return out, nil
 }
 
-// peerCollab — нэг суралцагчийн хамтын ажиллагааны рейтинг (аналитикт нэртэй нь).
-type peerCollab struct {
-	Name   string
-	Collab int
-}
-
-// peerCollabs — сургалтын хамтын ажиллагааны рейтинг (хосоор, бүх хичээлээр) суралцагч бүрээр (тоологдох үнэлгээгүй нь
-// орохгүй): аналитикийн «collaboration» хэмжүүрт (analytics.go). Кэштэй өгөгдлөөс; үнэлгээгүй сургалтад жагсаалт,
-// журнал уншихгүй.
-func (s *Server) peerCollabs(ctx context.Context, course *store.Course) (map[string]peerCollab, error) {
-	d, err := s.loadPeers(ctx, course)
-	if err != nil || len(d.ratings) == 0 {
-		return nil, err
-	}
-	metas, err := s.store.CourseStudentMetas(ctx, course.ID)
-	if err != nil {
-		return nil, err
-	}
-	class, err := s.peerClass(ctx, course, metas)
-	if err != nil {
-		return nil, err
-	}
-	b := liveBook(d, class, time.Now(), "")
-	out := map[string]peerCollab{}
-	for uid := range b.agg {
-		if v := b.collab(uid); v != nil {
-			out[uid] = peerCollab{Name: briefName(class[uid]), Collab: *v}
-		}
-	}
-	return out, nil
-}
+// Аналитикийн «collaboration» хэмжүүр ба журналын «Хамтын ажиллагаа» багана энэ үнэлгээг үнэлэгчийн хазайлтыг засаж
+// (adjustPeers, collab.go) «Хамтын ажиллагааны дүн»-гийн нэг хэсэг болгон хэрэглэнэ (collab_sources.go). Багшийн доорх
+// самбар (teacherView) ба бага онооны анхааруулга түүхий Bayes рейтингээрээ хэвээр.
 
 // ---- эрх ----
 
@@ -865,6 +837,7 @@ func (s *Server) handleDeletePeerRating(w http.ResponseWriter, r *http.Request) 
 	}
 	s.peers.Delete(course.ID)
 	if teacher {
+		s.measuresForget(course.ID) // багшийн үйлдэл: журналын хэмжилт шууд шинэчлэгдэнэ (суралцагчийн үйлдэл хэзээ ч үгүй)
 		s.log.Info("харилцан үнэлгээг багш устгав", "teacher", c.UID, "course", course.ID, "rater", rater, "ratee", ratee,
 			"lesson", lid, "score", score)
 	}

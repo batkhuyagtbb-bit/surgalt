@@ -64,6 +64,7 @@ func (s *Server) analyticsOwner(w http.ResponseWriter, r *http.Request, uid stri
 func (s *Server) courseEdited(ctx context.Context, course *store.Course) {
 	s.courses.Delete(course.ID)
 	s.journals.Delete(course.ID) // хичээл нуух/нээх, нэмэх, устгах нь журналд шууд тусна (30 сек кэшийг хүлээхгүй)
+	s.measuresForget(course.ID)  // … ба платформын хэмжүүрт (measure.go)
 	s.search.markDirty()
 	if u, err := s.store.UserByID(ctx, course.TeacherID); err == nil {
 		s.profiles.Delete(u.Username)

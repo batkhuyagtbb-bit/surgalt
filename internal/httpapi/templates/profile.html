@@ -15,7 +15,7 @@
           </a>{{end}}
 {{define "orgTeachers"}}{{if .}}<div class="org-teachers"><span class="muted small">Багш:</span>{{range .}}<a class="org-teacher" href="/t/{{.Username}}" title="{{.DisplayName}}{{with .Headline}} — {{.}}{{end}}"><span class="avatar avatar-xs" style="--h:{{hue .Username}}">{{if .AvatarURL}}<img src="{{.AvatarURL}}" alt="" loading="lazy">{{else}}{{initials .DisplayName}}{{end}}</span>{{.DisplayName}}</a>{{end}}</div>{{end}}{{end}}
 {{$t := .D.Teacher}}
-{{template "head" (dict "Title" (pageTitle $t.DisplayName (or $t.Headline (or (and .D.Org "Байгууллага") "Багш"))) "Desc" .D.OGDesc "Image" .D.OGImage "ImageW" 1200 "ImageH" 630 "ImageAlt" (printf "%s — surgalt.mn дээрх %s" $t.DisplayName (or (and .D.Org "байгууллагын профайл") "багшийн профайл")) "URL" (printf "%s/t/%s" .PublicURL $t.Username) "Type" "profile" "Page" "profile")}}
+{{template "head" (dict "Title" (pageTitle $t.DisplayName (or $t.Headline (or (and .D.Org "Байгууллага") "Багш"))) "Desc" .D.OGDesc "Image" .D.OGImage "ImageW" 1200 "ImageH" 630 "ImageAlt" (printf "%s — surgalt.mn дээрх %s" $t.DisplayName (or (and .D.Org "байгууллагын профайл") "багшийн профайл")) "URL" (printf "%s/t/%s" .PublicURL $t.Username) "Type" "profile" "Page" "profile" "Thin" .D.Thin)}}
 <script type="application/ld+json">{{ldProfile .D .PublicURL}}</script>
 
 {{/* Бүтэц: нүүр зураг → давхцсан зураг + нэр + үйлдлүүд → таб цэс → зүүн танилцуулга / баруун агуулга.
@@ -96,10 +96,10 @@
       </section>
 
       <section class="card pf-statcard">
-        <div class="stat"><b data-count="{{$t.StudentCount}}">0</b><span>суралцагч</span></div>
-        <div class="stat"><b data-count="{{$t.CourseCount}}">0</b><span>сургалт</span></div>
-        <div class="stat"><b data-count="{{$t.LessonCount}}">0</b><span>хичээл</span></div>
-        <div class="stat"><b data-count="{{$t.FreeLessonCount}}">0</b><span>үнэгүй хичээл</span></div>
+        <div class="stat"><b data-count="{{$t.StudentCount}}">{{$t.StudentCount}}</b><span>суралцагч</span></div>
+        <div class="stat"><b data-count="{{$t.CourseCount}}">{{$t.CourseCount}}</b><span>сургалт</span></div>
+        <div class="stat"><b data-count="{{$t.LessonCount}}">{{$t.LessonCount}}</b><span>хичээл</span></div>
+        <div class="stat"><b data-count="{{$t.FreeLessonCount}}">{{$t.FreeLessonCount}}</b><span>үнэгүй хичээл</span></div>
       </section>
 
       <section class="card pf-qr-mini">

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"surgalt/internal/store"
 )
 
@@ -74,10 +76,19 @@ type StudentStat struct {
 	BoardMsgs      int `json:"board_msgs"`       // багийн чатад бичсэн мессеж
 	BoardVoiceSec  int `json:"board_voice_sec"`  // дуут өрөөнд ярьсан хугацаа
 	BoardTeam      int `json:"board_team"`       // сүүлд байсан баг (-1 = алга)
-	CollabScore    int `json:"collab_score"`     // багаар ажилласан оноо 0-100
-	// Бүлэг чатын харилцан үнэлгээний хамтын ажиллагааны рейтинг (peer_ratings.go): хүрээний сургалтуудын нийлбэр, тоо
-	// («collaboration» хэмжүүрт самбарын оноотой дундажлагдана; JSON-д гарахгүй).
-	peerSum, peerN int
+	CollabScore    int `json:"collab_score"`     // багаар ажилласан оноо 0-100 (зөвхөн самбар — хуучин утга хэвээр)
+	// «Хамтын ажиллагааны дүн» (collab.go): 5 дэд хэмжүүрийн нийлмэл оноо — Dims[7]. CollabParts = [Оролцоо, Хувь нэмэр,
+	// Харилцаа, Найзуудын үнэлгээ, Үнэлэгчийн хариуцлага] (−1 = хамаарахгүй), түвшин, найдвартай байдал; Collab — бүтэн
+	// задаргаа, зөвхөн нэг суралцагчийн хариунд. collabRes — дотоод (жагсаалтын хариунд задаргаа гарахгүй).
+	CollabParts []int         `json:"collab_parts"`
+	CollabLevel string        `json:"collab_level"`
+	CollabConf  int           `json:"collab_conf"`
+	Collab      *CollabResult `json:"collab,omitempty"`
+	collabRes   *CollabResult
+	// LearnIndex — 8 хэмжүүрээс өгөгдөлтэйгийнх нь дундаж (3-аас цөөн бол −1): журналын «Суралцахуйн оноо».
+	LearnIndex int `json:"learn_index"`
+	// ExamAvg — шалгалт бүрийн шилдэг хувийн дундаж (−1 = шалгалт өгөөгүй): «Үр дүн» хэмжүүрт.
+	ExamAvg int `json:"exam_avg"`
 	// Мартах муруйн давталт: энэ хугацаанд болсон үе шат (1, 3, 7, 14, 30 хоног) ба тэрэнд эргэж орж давтсан нь.
 	ReviewDue  int `json:"review_due"`
 	ReviewDone int `json:"review_done"`
@@ -135,11 +146,11 @@ func pctOf(a, b int) float64 {
 //   - анхаарал: анхаарлын индекс — хичээлийн үеийн төвлөрөл (60%) + видео үзэлт (40%);
 //   - ойлголт: зөв хариултын хувь (60%) + анхны оролдлогоор зөв (40%) − таамаг (1.5 сек-ээс хурдан, ≤20);
 //   - хэрэглээ: даалгаврын үнэлгээний дундаж хувь (70%) + нээсэн даалгавраа гүйцэтгэж илгээсэн хувь (30%);
-//   - үр дүн: шалгалтын шилдэг оролдлогын хувь (60%) + хичээл дуусгалт (40%);
+//   - үр дүн: шалгалт бүрийн шилдэг хувийн дундаж (60%) + хичээл дуусгалт (40%);
 //   - өөрийн зохицуулалт: мартах муруйн дагуу давтсан (50%) + тогтмол байдал (30%) + даалгавраа хугацаандаа илгээсэн (20%);
 //   - эргэцүүлэл: эргэцүүлэл бичсэн хичээлийн хувь × үгийн тоо (дунджаар 12+ үг = дүүрэн);
-//   - хамтын ажиллагаа: самбар, багийн чат, дуут өрөөнд хамтран ажилласан оноо (collabScore) ба бүлэг чатад ангийн
-//     найзуудын өгсөн хамтын ажиллагааны рейтинг (peer collab) — байгаа нь бүрийн дундаж.
+//   - хамтын ажиллагаа: «Хамтын ажиллагааны дүн» — оролцоо, хувь нэмэр, харилцаа, найзуудын үнэлгээ, үнэлэгчийн
+//     хариуцлага гэсэн 5 талын нийлмэл оноо (collab.go; өгөгдөл хангалтгүй бол −1).
 func (st *StudentStat) dimScores() []int {
 	clamp := func(v float64) int { return max(0, min(100, int(math.Round(v)))) }
 	d := []int{-1, -1, -1, -1, -1, -1, -1, -1}
@@ -165,7 +176,7 @@ func (st *StudentStat) dimScores() []int {
 		d[2] = clamp(0.6*float64(st.QuizAccuracy) + 0.4*first - guess)
 	}
 	set(3)(wavg(dimPart{float64(st.AssignPct), 0.7, st.AssignGraded > 0}, dimPart{pctOf(st.AssignDone, st.AssignOpen), 0.3, st.AssignOpen > 0}))
-	set(4)(wavg(dimPart{float64(st.ExamBest), 0.6, st.ExamBest >= 0}, dimPart{pctOf(st.LessonsDone, st.LessonsTotal), 0.4, st.LessonsTotal > 0}))
+	set(4)(wavg(dimPart{float64(st.ExamAvg), 0.6, st.ExamAvg >= 0}, dimPart{pctOf(st.LessonsDone, st.LessonsTotal), 0.4, st.LessonsTotal > 0}))
 	set(5)(wavg(dimPart{pctOf(st.ReviewDone, st.ReviewDue), 0.5, st.ReviewDue > 0}, dimPart{float64(st.Regularity), 0.3, st.ActiveDays > 0},
 		dimPart{pctOf(st.AssignOnTime, st.AssignDone), 0.2, st.AssignDone > 0}))
 	if st.Lessons > 0 || st.Reflections > 0 {
@@ -175,9 +186,31 @@ func (st *StudentStat) dimScores() []int {
 		}
 		d[6] = clamp(float64(st.Reflections) * 100 / math.Max(1, float64(st.Lessons)) * words)
 	}
-	set(7)(wavg(dimPart{float64(st.CollabScore), 1, st.BoardDays > 0},
-		dimPart{float64(st.peerSum) / math.Max(1, float64(st.peerN)), 1, st.peerN > 0}))
+	if st.collabRes != nil && st.collabRes.Score >= 0 {
+		d[7] = clamp(float64(st.collabRes.Score))
+	}
 	return d
+}
+
+// learnIndex — «Суралцахуйн оноо» (журналын хэмжүүр): өгөгдөлтэй хэмжүүрүүдийн дундаж; 3-аас цөөн хэмжүүртэй бол −1.
+// Хуучин learn_score KPI-аас өөр (тэр нь өнөөдрийн дараалсан өдрөөс хамаардаг тул дүнд тохирохгүй). collabProv — хамтын
+// ажиллагааны оноо урьдчилсан (7 хоногоос бага): дүнд тооцогдохгүй тул энд ч 8 дахь хэмжүүрийг байхгүй гэж үзнэ —
+// баганын тоо = дүнд орох тоо.
+func learnIndex(dims []int, collabProv bool) int {
+	sum, n := 0, 0
+	for i, v := range dims {
+		if collabProv && i == 7 {
+			continue
+		}
+		if v >= 0 {
+			sum += v
+			n++
+		}
+	}
+	if n < 3 {
+		return -1
+	}
+	return int(math.Round(float64(sum) / float64(n)))
 }
 
 // avgDims — ангийн дундаж: тал бүрт өгөгдөлтэй суралцагчдын дундаж (хэн ч байхгүй бол −1).
@@ -308,6 +341,11 @@ func (st *StudentStat) finish(focusSum float64, focusN int) {
 	st.LearnScore = st.learnScore()
 	st.CollabScore = st.collabScore()
 	st.Dims = st.dimScores()
+	st.LearnIndex = learnIndex(st.Dims, st.collabRes != nil && st.collabRes.Provisional)
+	st.CollabParts, st.CollabLevel, st.CollabConf = st.collabRes.partScores(), collabLevel(collabScoreInt(st.collabRes)), 0
+	if st.collabRes != nil {
+		st.CollabConf = st.collabRes.Confidence
+	}
 	switch {
 	case st.TotalSec == 0:
 		st.Risk = "ok"
@@ -334,7 +372,27 @@ func (s *Server) buildAnalytics(ctx context.Context, teacherID, courseID, userID
 // buildAnalyticsLesson — lessonID хоосон биш бол зөвхөн тэр хичээлийн өгөгдлөөр (сесс, асуулт, эргэцүүлэл, видео, шалгалт,
 // явц): «энэ хичээл дээр анги ямар байна» гэдгийг харуулна. Хамтын ажиллагааны рейтинг сургалтын хэмжээнд хэвээр.
 func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, userID, lessonID string, days int) (*analyticsData, []store.StudySession, []store.ExamAttempt, error) {
-	since := time.Now().AddDate(0, 0, -days)
+	d, ss, atts, _, err := s.buildAnalyticsOpt(ctx, analyticsOpt{teacherID: teacherID, courseID: courseID, userID: userID, lessonID: lessonID, days: days})
+	return d, ss, atts, err
+}
+
+// analyticsOpt — нэгтгэлийн хүрээ. whole — сургалтын БҮХ хугацаа (журналын хэмжилт, measure.go): хугацааны шүүлтгүй, эх
+// өгөгдлийн хязгаар journalSourceMax (хүрвэл partial), шалгалтыг нэгтгэлээс (ExamSummaries — 5000 мөрийн хязгааргүй),
+// тогтмол байдлыг суралцагчийн өөрийн суралцсан хугацаагаар, ангийн бүх гишүүнийг (юу ч хийгээгүй ч) оруулна; өдөр
+// тутмын график, үйл явдлын лог уншихгүй.
+type analyticsOpt struct {
+	teacherID, courseID, userID, lessonID string
+	days                                  int
+	whole                                 bool
+}
+
+// buildAnalyticsOpt — partial: эх өгөгдлийн нэг нь хязгаартаа хүрсэн эсвэл хамтын ажиллагааны эх сурвалж уншигдаагүй.
+func (s *Server) buildAnalyticsOpt(ctx context.Context, o analyticsOpt) (*analyticsData, []store.StudySession, []store.ExamAttempt, bool, error) {
+	teacherID, courseID, userID, lessonID, days := o.teacherID, o.courseID, o.userID, o.lessonID, o.days
+	since, srcMax, partial := time.Now().AddDate(0, 0, -days), 20000, false
+	if o.whole {
+		since, srcMax, days = time.Time{}, journalSourceMax, 0
+	}
 	f := store.ActivityFilter{TeacherID: teacherID, CourseID: courseID, UserID: userID, LessonID: lessonID, Since: since}
 	// Багш нар өөрсдөө урьдчилан үзсэн нь тоологдохгүй: эзэмшигч ба (байгууллагын сургалтад) холбосон багш нар.
 	skip := map[string]bool{teacherID: true}
@@ -345,33 +403,38 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 			}
 		}
 	}
-	ss, err := s.store.Sessions(ctx, f, 20000)
+	ss, err := s.store.Sessions(ctx, f, srcMax)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
-	atts, err := s.store.ExamAttempts(ctx, store.ActivityFilter{TeacherID: teacherID, CourseID: courseID, UserID: userID, LessonID: lessonID, Since: since})
+	var atts []store.ExamAttempt
+	var evs []store.ActivityEvent
+	if !o.whole {
+		if atts, err = s.store.ExamAttempts(ctx, store.ActivityFilter{TeacherID: teacherID, CourseID: courseID, UserID: userID, LessonID: lessonID, Since: since}); err != nil {
+			return nil, nil, nil, false, err
+		}
+		evLimit := 100
+		if userID != "" {
+			evLimit = 500
+		}
+		if evs, err = s.store.ActivityEvents(ctx, f, evLimit); err != nil {
+			return nil, nil, nil, false, err
+		}
+	}
+	quizLogs, err := s.store.QuizLogs(ctx, f, srcMax)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
-	evLimit := 100
-	if userID != "" {
-		evLimit = 500
-	}
-	evs, err := s.store.ActivityEvents(ctx, f, evLimit)
+	refs, err := s.store.Reflections(ctx, f, srcMax)
 	if err != nil {
-		return nil, nil, nil, err
-	}
-	quizLogs, err := s.store.QuizLogs(ctx, f, 20000)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	refs, err := s.store.Reflections(ctx, f, 20000)
-	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
 	watches, err := s.store.VideoWatches(ctx, f)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
+	}
+	if o.whole && (len(ss) >= srcMax || len(quizLogs) >= srcMax || len(refs) >= srcMax) {
+		partial = true
 	}
 	if lessonID != "" { // сан шүүлтийг дэмжээгүй байсан ч зөв: энд дахин шүүнэ
 		ss = slices.DeleteFunc(ss, func(x store.StudySession) bool { return x.LessonID != lessonID })
@@ -387,7 +450,7 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 	get := func(uid, name string) *StudentStat {
 		st := by[uid]
 		if st == nil {
-			st = &StudentStat{UserID: uid, Name: name, Counts: map[string]int{}, ExamBest: -1, BoardTeam: -1}
+			st = &StudentStat{UserID: uid, Name: name, Counts: map[string]int{}, ExamBest: -1, ExamAvg: -1, BoardTeam: -1}
 			by[uid] = st
 			lessons[uid] = map[string]bool{}
 		}
@@ -397,11 +460,23 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 		return st
 	}
 	dayActive := map[string][2]int{}
-	userDays := map[string]map[string]bool{} // uid -> "2006-01-02" -> идэвхтэй байсан эсэх
+	userDays := map[string]map[string]bool{}       // uid -> "2006-01-02" -> идэвхтэй байсан эсэх
+	firstSess := map[string]map[string]time.Time{} // сургалт → суралцагч → анхны сесс (хамтын ажиллагааны «анх харагдсан»)
+	lastStudy := map[string]time.Time{}            // сургалт → ангийн сүүлд суралцсан мөч
+	mine0 := func(uid string) bool { return !skip[uid] && (userID == "" || uid == userID) }
 	for i := range ss {
 		x := &ss[i]
 		if skip[x.UserID] {
 			continue // багш өөрөө үзсэнийг тоолохгүй
+		}
+		if firstSess[x.CourseID] == nil {
+			firstSess[x.CourseID] = map[string]time.Time{}
+		}
+		if t, ok := firstSess[x.CourseID][x.UserID]; !ok || x.StartedAt.Before(t) {
+			firstSess[x.CourseID][x.UserID] = x.StartedAt
+		}
+		if x.StartedAt.After(lastStudy[x.CourseID]) {
+			lastStudy[x.CourseID] = x.StartedAt
 		}
 		st := get(x.UserID, x.UserName)
 		st.add(x)
@@ -464,22 +539,9 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 			scope[i].lessons = ls
 		}
 	}
-	s.addBoardStats(ctx, scope, teacherID, userID, since, get)
-	// Бүлэг чатын харилцан үнэлгээ: сургалт бүрийн хамтын ажиллагааны рейтинг (хугацаанаас үл хамаарна — сүүлийн үнэлгээ).
-	for i := range scope {
-		collabs, err := s.peerCollabs(ctx, &scope[i].course)
-		if err != nil {
-			s.log.Warn("харилцан үнэлгээ уншиж чадсангүй", "err", err, "course", scope[i].course.ID)
-			continue
-		}
-		for uid, pc := range collabs {
-			if skip[uid] || (userID != "" && uid != userID) {
-				continue
-			}
-			st := get(uid, pc.Name)
-			st.peerSum += pc.Collab
-			st.peerN++
-		}
+	boards, boardsOK := s.addBoardStats(ctx, scope, teacherID, userID, since, get)
+	if !boardsOK {
+		partial = true
 	}
 	for _, m := range quizMasteryFromScope(scope, userID) {
 		if skip[m.UserID] {
@@ -581,8 +643,23 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 			d = d.AddDate(0, 0, -1)
 		}
 		st.StreakDays = streak
-		st.Regularity = int(math.Min(100, math.Round(float64(len(days))*100/math.Max(1, math.Round(float64(days0)*3/7)))))
+		span := days0
+		if o.whole { // сургалтын бүх хугацаа: суралцагчийн анхны суралцсан өдрөөс СҮҮЛИЙН суралцсан өдөр хүртэл (14–365 хоног) —
+			// дууссан сургалтын дүн цаг өнгөрөхөд буурахгүй
+			lo, hi := "", ""
+			for day := range days {
+				if lo == "" || day < lo {
+					lo = day
+				}
+				hi = max(hi, day)
+			}
+			a, _ := dayNum(lo)
+			b, _ := dayNum(hi)
+			span = max(14, min(365, b-a+1))
+		}
+		st.Regularity = int(math.Min(100, math.Round(float64(len(days))*100/math.Max(1, math.Round(float64(span)*3/7)))))
 	}
+	examBest := map[[2]string]int{} // {суралцагч, шалгалт} → шилдэг хувь (exam_avg: шалгалт бүрийн шилдгийн дундаж)
 	for _, a := range atts {
 		if skip[a.UserID] {
 			continue
@@ -592,8 +669,54 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 		if a.Status == store.AttemptTerminated {
 			st.Terminated++
 		}
-		if a.Status != store.AttemptActive && a.Pct > st.ExamBest {
-			st.ExamBest = a.Pct
+		if a.Status != store.AttemptActive {
+			if a.Pct > st.ExamBest {
+				st.ExamBest = a.Pct
+			}
+			if k := [2]string{a.UserID, a.LessonID}; a.Pct > examBestOr(examBest, k) {
+				examBest[k] = a.Pct
+			}
+		}
+	}
+	if o.whole { // дууссан оролдлогуудын (суралцагч, шалгалт) нэгтгэл — нуусан хичээлийнх орохгүй
+		for _, sc := range scope {
+			vis := map[string]bool{}
+			for _, l := range sc.lessons {
+				if l.Exam != nil && !l.Hidden {
+					vis[l.ID] = true
+				}
+			}
+			if len(vis) == 0 {
+				continue
+			}
+			sums, err := s.store.ExamSummaries(ctx, sc.course.ID)
+			if err != nil {
+				s.log.Warn("хэмжилт: шалгалтын нэгтгэл уншиж чадсангүй", "err", err, "course", sc.course.ID)
+				partial = true
+				continue
+			}
+			for _, a := range sums {
+				if !mine0(a.UserID) || !vis[a.LessonID] {
+					continue
+				}
+				st := get(a.UserID, "")
+				st.ExamCount += a.Tries
+				st.Terminated += a.Terminated
+				st.ExamBest = max(st.ExamBest, a.Best)
+				if k := [2]string{a.UserID, a.LessonID}; a.Best > examBestOr(examBest, k) {
+					examBest[k] = a.Best
+				}
+			}
+		}
+	}
+	examSum, examN := map[string]int{}, map[string]int{}
+	for k, v := range examBest {
+		examSum[k[0]] += v
+		examN[k[0]]++
+	}
+	for uid, n := range examN {
+		if st := by[uid]; st != nil {
+			st.ExamAvg = int(math.Round(float64(examSum[uid]) / float64(n)))
 		}
 	}
 	// Санах ой (мартах муруй): хичээлийг анх үзсэнээс 1, 3, 7, 14, 30 хоногийн дараа («давтаарай» сануулга очих үе)
@@ -624,7 +747,8 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 	// Хэрэглээ: даалгаврын гүйцэтгэл (нээсэн/илгээсэн, багшийн үнэлгээ = оноо/дээд оноо, хугацаандаа эсэх);
 	// Үр дүн: оролцсон сургалт бүрийн нээлттэй хичээлээс «дууслаа» гэж тэмдэглэсэн нь.
 	assignSum := map[string]float64{}
-	mine := func(uid string) bool { return !skip[uid] && (userID == "" || uid == userID) }
+	subsBy := map[string][]store.Submission{} // хичээл → хариунууд (хамтын ажиллагааны «бие биенээ үнэлэх» хэсэгт дахин уншихгүй)
+	mine := mine0
 	for _, sc := range scope {
 		total := 0
 		for _, l := range sc.lessons {
@@ -650,7 +774,10 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 			if l.Assignment == nil || l.Hidden {
 				continue
 			}
-			subs, _ := s.store.Submissions(ctx, l.ID)
+			subs, serr := s.store.Submissions(ctx, l.ID)
+			if serr == nil {
+				subsBy[l.ID] = subs
+			}
 			opened := map[string]bool{}
 			for uid, byLesson := range sc.progress {
 				if p, ok := byLesson[l.ID]; ok && !p.ViewedAt.IsZero() {
@@ -688,6 +815,44 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 	for uid, sum := range assignSum {
 		if st := by[uid]; st != nil && st.AssignGraded > 0 {
 			st.AssignPct = int(math.Round(sum / float64(st.AssignGraded)))
+		}
+	}
+	// Хамтын ажиллагааны дүн: сургалт бүрээр тооцож (collab_sources.go), хэд хэдэн сургалттай бол дундажлана. Тайлангийн
+	// цонхонд шинэ мөр зөвхөн энэ хугацаанд хамтын ажиллагааны ул мөртэй суралцагчид нээгдэнэ; бүх хугацааны хэмжилтэд
+	// ангийн бүх гишүүн орно (анги сувгийг ашигласан бол юу ч хийгээгүй суралцагч 0 авна — боломжийг харгалзсан тэг).
+	chatOn, commentsOn := s.collabChannels(ctx, scope, since)
+	couts := make([]*collabOut, len(scope))
+	cg, cctx := errgroup.WithContext(ctx)
+	cg.SetLimit(4)
+	nowC := time.Now()
+	for i := range scope {
+		cg.Go(func() error {
+			cid := scope[i].course.ID
+			couts[i] = s.collabCourse(cctx, &collabReq{sc: &scope[i], since: since, days: days, board: boards[cid], first: firstSess[cid],
+				lastStudy: lastStudy[cid], subs: subsBy, chat: chatOn[cid], comments: commentsOn[cid], members: o.whole, now: nowC})
+			return nil
+		})
+	}
+	_ = cg.Wait()
+	collabBy := map[string][]*CollabResult{}
+	for _, co := range couts {
+		if co == nil {
+			continue
+		}
+		partial = partial || co.partial
+		for uid, res := range co.res {
+			if !mine0(uid) || (by[uid] == nil && !o.whole && !co.evidence[uid]) {
+				continue
+			}
+			get(uid, co.names[uid])
+			collabBy[uid] = append(collabBy[uid], res)
+		}
+	}
+	for uid, rs := range collabBy {
+		st := by[uid]
+		st.collabRes = mergeCollab(rs)
+		if userID != "" {
+			st.Collab = st.collabRes
 		}
 	}
 	out := &analyticsData{Students: []*StudentStat{}, Daily: []map[string]any{}, Events: []store.ActivityEvent{}}
@@ -766,7 +931,58 @@ func (s *Server) buildAnalyticsLesson(ctx context.Context, teacherID, courseID, 
 		"quiz_lessons": qLessons, "quiz_mastered": qMastered, "rank_dist": rankDist, "top_rank": topRank, "cheated_lessons": cheated,
 		"board_students": boardN, "collab_score": collab / max(boardN, 1), "board_ops": boardOps, "board_msgs": boardMsgs,
 		"board_voice_sec": boardVoice, "board_active_sec": boardActive, "risk": riskN, "dims": avgDims(out.Students)}
-	return out, ss, atts, nil
+	out.Totals["collab_avg"], out.Totals["collab_parts_avg"], out.Totals["collab_dist"] = collabAvg(out.Students)
+	return out, ss, atts, partial, nil
+}
+
+// examBestOr — тэмдэглэгдээгүй бол −1 (0 хувь ч «шилдэг» болж чадна).
+func examBestOr(m map[[2]string]int, k [2]string) int {
+	if v, ok := m[k]; ok {
+		return v
+	}
+	return -1
+}
+
+// collabChannels — хүрээний сургалт бүрт бүлэг чат, хэлэлцүүлгийг унших шаардлагатай эсэх (хоёр хөнгөн асуулгаар): бүлэг
+// чаттай бөгөөд хугацаанд мессежтэй; хичээлүүд нь сэтгэгдэлтэй. Хоосон сургалтуудад сувгийн уншилт хийгдэхгүй. Шалгаж
+// чадаагүй бол бүгдийг уншина.
+func (s *Server) collabChannels(ctx context.Context, scope []scopedCourse, since time.Time) (chat, comments map[string]bool) {
+	chat, comments = map[string]bool{}, map[string]bool{}
+	var cids, lids []string
+	lessonCourse := map[string]string{}
+	for i := range scope {
+		cids = append(cids, scope[i].course.ID)
+		for _, l := range scope[i].lessons {
+			lids = append(lids, l.ID)
+			lessonCourse[l.ID] = scope[i].course.ID
+		}
+	}
+	if len(cids) == 0 {
+		return chat, comments
+	}
+	if convs, err := s.store.GroupConversationsByCourses(ctx, cids); err != nil {
+		for _, cid := range cids {
+			chat[cid] = true
+		}
+	} else {
+		for _, cv := range convs {
+			if since.IsZero() || !cv.LastMessageAt.Before(since) {
+				chat[cv.CourseID] = true
+			}
+		}
+	}
+	if counts, err := s.store.CommentCounts(ctx, lids); err != nil {
+		for _, cid := range cids {
+			comments[cid] = true
+		}
+	} else {
+		for lid, n := range counts {
+			if n > 0 {
+				comments[lessonCourse[lid]] = true
+			}
+		}
+	}
+	return chat, comments
 }
 
 // quizMasteryRow — нэг суралцагчийн нэг асуулттай хичээл дэх байдал (багшийн статистик, суралцагчийн дэлгэрэнгүйд).
@@ -1135,7 +1351,14 @@ func (s *Server) handleAnalyticsExport(w http.ResponseWriter, r *http.Request) {
 		"Хамгаалалтын зөрчил", "Таб шилжсэн", "Хуулах", "Автоматаар зогссон", "Хичээл", "Шалгалтын шилдэг %", "Хаагдсан шалгалт",
 		"Асуултад зөв хариулсан %", "Дундаж хариулах хугацаа (сек)", "Таамагласан хариулт", "Асуултыг бүрэн эзэмшсэн хичээл", "Асуулттай хичээл", "Эхний оролдлогоор зөв %", "Эргэцүүлэл бичсэн тоо", "Видео үзэлтийн бүрэн байдал %",
 		"Суралцсан өдөр", "Суралцахуйн оноо", "Эрэмбэ", "Эрэмбийн оноо", "Эрэмбэгүй хичээл", "Эрсдэл", "Сүүлд",
-		"Самбар дээр (мин)", "Самбарт идэвхтэй (мин)", "Самбарын засвар", "Багийн чат", "Ярьсан (мин)", "Хамтын ажлын оноо"})
+		"Самбар дээр (мин)", "Самбарт идэвхтэй (мин)", "Самбарын засвар", "Багийн чат", "Ярьсан (мин)", "Хамтын ажлын оноо",
+		"Хамтын ажиллагааны дүн", "Оролцоо", "Хувь нэмэр", "Харилцаа ба харилцан дэмжлэг", "Найзуудын үнэлгээ", "Үнэлэгчийн хариуцлага", "Найдвартай байдал %"})
+	csvScore := func(v int) string { // −1 (өгөгдөлгүй) → хоосон нүд
+		if v < 0 {
+			return ""
+		}
+		return strconv.Itoa(v)
+	}
 	risk := map[string]string{"ok": "Хэвийн", "watch": "Анхаарах", "risk": "Эрсдэлтэй"}
 	for _, st := range data.Students {
 		best := ""
@@ -1151,7 +1374,9 @@ func (s *Server) handleAnalyticsExport(w http.ResponseWriter, r *http.Request) {
 			strconv.Itoa(st.Counts["auto_block"]), strconv.Itoa(st.Lessons), best, strconv.Itoa(st.Terminated),
 			accuracy, strconv.Itoa(st.QuizAvgMs / 1000), strconv.Itoa(st.QuizGuesses), strconv.Itoa(st.QuizMastered), strconv.Itoa(st.QuizLessons), strconv.Itoa(st.QuizFirstTry), strconv.Itoa(st.Reflections), strconv.Itoa(st.VideoCoverage),
 			strconv.Itoa(st.StreakDays), strconv.Itoa(st.LearnScore), st.Rank.Name, strconv.Itoa(st.Rank.Points), strconv.Itoa(st.Rank.Cheated), risk[st.Risk], st.LastAt.Local().Format("2006-01-02 15:04"),
-			strconv.Itoa(st.BoardSec / 60), strconv.Itoa(st.BoardActiveSec / 60), strconv.Itoa(st.BoardOps), strconv.Itoa(st.BoardMsgs), strconv.Itoa(st.BoardVoiceSec / 60), strconv.Itoa(st.CollabScore)})
+			strconv.Itoa(st.BoardSec / 60), strconv.Itoa(st.BoardActiveSec / 60), strconv.Itoa(st.BoardOps), strconv.Itoa(st.BoardMsgs), strconv.Itoa(st.BoardVoiceSec / 60), strconv.Itoa(st.CollabScore),
+			csvScore(collabScoreInt(st.collabRes)), csvScore(st.CollabParts[0]), csvScore(st.CollabParts[1]), csvScore(st.CollabParts[2]), csvScore(st.CollabParts[3]),
+			csvScore(st.CollabParts[4]), csvScore(collabConfOr(st.collabRes))})
 	}
 	if q.Get("student") != "" { // суралцагчийн дэлгэрэнгүй: сесс, шалгалт, лог
 		_ = cw.Write(nil)

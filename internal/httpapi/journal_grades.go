@@ -61,38 +61,64 @@ func (s *Server) journalMarksFor(ctx context.Context, courseID string) (*journal
 }
 
 // courseGrades — бүх суралцагчийн нийт дүн (тохиргоо асаалттай үед л; эс бөгөөс nil). Нэгтгэл (заагч), тохиргооны ver,
-// гар дүнгийн gen таарвал кэшээс.
-func (s *Server) courseGrades(courseID string, jr *journalAgg, cfg *store.JournalConfig, cfgVer uint64, mk *journalMarks, now time.Time) *gradeSet {
+// гар дүнгийн gen (ба платформын хэмжүүр тооцдог бол хэмжилтийн gen) таарвал кэшээс. ms — сургалтын хэмжилт (nil байж
+// болно: тооцох хэмжүүрүүд алгасагдана).
+func (s *Server) courseGrades(courseID string, jr *journalAgg, cfg *store.JournalConfig, cfgVer uint64, mk *journalMarks, ms *measureSet, now time.Time) *gradeSet {
 	if cfg == nil || !cfg.On {
 		return nil
 	}
-	if gs, ok := s.grades.Peek(courseID); ok && gs.agg == jr && gs.cfgVer == cfgVer && gs.gen == mk.gen {
+	mgen := ms.genOf()
+	if gs, ok := s.grades.Peek(courseID); ok && gs.agg == jr && gs.cfgVer == cfgVer && gs.gen == mk.gen && (!gs.plan.metrics || gs.mgen == mgen) {
 		return gs
 	}
 	plan := newGradePlan(cfg, jr.lessons)
 	by := make(map[string]*StudentGrade, len(jr.students))
 	for i := range jr.students {
 		uid := jr.students[i].UserID
-		by[uid] = plan.student(jr.cells[uid], mk.by[uid], now)
+		by[uid] = plan.studentM(jr.cells[uid], mk.by[uid], ms.stat(uid), now)
 	}
-	gs := &gradeSet{agg: jr, cfgVer: cfgVer, gen: mk.gen, plan: plan, by: by}
+	gs := &gradeSet{agg: jr, cfgVer: cfgVer, gen: mk.gen, mgen: mgen, plan: plan, by: by}
 	s.grades.Set(courseID, gs)
 	return gs
 }
 
-// journalGrading — хүсэлтийн дүнгийн нөхцөл: тохиргоо (хүсэлт бүрт уншина), гар дүн, нийт дүн.
-func (s *Server) journalGrading(ctx context.Context, courseID string, jr *journalAgg) (*journalGrading, uint64, error) {
-	cfg, ver, err := s.store.JournalConfig(ctx, courseID)
-	if err != nil {
-		return nil, 0, err
+// journalCountsMetric — тохиргоо асаалттай бөгөөд платформын хэмжүүрийг нийт дүнд тооцдог эсэх.
+func journalCountsMetric(cfg *store.JournalConfig) bool {
+	if cfg == nil || !cfg.On {
+		return false
 	}
+	for _, m := range cfg.EffectiveMetrics() {
+		if m.Count {
+			return true
+		}
+	}
+	return false
+}
+
+// countedMeasures — өгөгдсөн тохиргоонуудын аль нэг нь хэмжүүр тооцдог бол сургалтын хэмжилт (5 минут кэштэй); үгүй бол,
+// эсвэл хэмжилт тооцогдоогүй бол nil (тооцох хэмжүүрүүд алгасагдана — хэзээ ч 0 болохгүй).
+func (s *Server) countedMeasures(ctx context.Context, course *store.Course, cfgs ...*store.JournalConfig) *measureSet {
+	if !slices.ContainsFunc(cfgs, journalCountsMetric) {
+		return nil
+	}
+	ms, err := s.measuresFor(ctx, course)
+	if err != nil {
+		s.log.Warn("журнал: хэмжилт тооцож чадсангүй", "err", err, "course", course.ID)
+		return nil
+	}
+	return ms
+}
+
+// journalGrading — хүсэлтийн дүнгийн нөхцөл: тохиргоо (дуудагч хүсэлт бүрт уншина), гар дүн, хэмжилт, нийт дүн.
+func (s *Server) journalGrading(ctx context.Context, courseID string, jr *journalAgg, cfg *store.JournalConfig, ver uint64, ms *measureSet) (*journalGrading, error) {
 	mk, err := s.journalMarksFor(ctx, courseID)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	now := time.Now()
-	g := &journalGrading{cfg: cfg, marks: mk.by, now: now, cols: map[string]bool{}, cfgVer: ver, gen: mk.gen}
-	g.grades = s.courseGrades(courseID, jr, cfg, ver, mk, now)
+	g := &journalGrading{cfg: cfg, marks: mk.by, now: now, cols: map[string]bool{}, cfgVer: ver, gen: mk.gen, ms: ms, mgen: ms.genOf(),
+		metrics: cfg.EffectiveMetrics()}
+	g.grades = s.courseGrades(courseID, jr, cfg, ver, mk, ms, now)
 	if s.jstats != nil {
 		g.memo, _ = s.jstats.Peek(courseID)
 		g.memoSet = func(m *journalStatsMemo) { s.jstats.Set(courseID, m) }
@@ -107,7 +133,29 @@ func (s *Server) journalGrading(ctx context.Context, courseID string, jr *journa
 			}
 		}
 	}
-	return g, ver, nil
+	for _, id := range store.JournalMetricIDs() { // хэмжүүрийн нүдний «Ч» тэмдэг
+		g.cols["m:"+id] = true
+	}
+	return g, nil
+}
+
+// keepJournalMetrics — "metrics" түлхүүргүй (nil) ирсэн тохиргоо хадгалсан хэмжүүрийн жагсаалтыг хэвээр авч явна: хуучин
+// клиент (вэб, мобайл) дүнгийн тохиргоо хадгалахад багшийн сонгосон хэмжүүрүүд алдагдахгүй. Жагсаалтын ангилал шинэ
+// тохиргоонд байхгүй болсон бол анхдагч ангилал руу буцаана (хадгалалт алдаа өгөхгүй). Тодорхой [] — анхдагч руу буцаана.
+func keepJournalMetrics(cur, next *store.JournalConfig) {
+	if next.Metrics != nil || cur == nil || len(cur.Metrics) == 0 {
+		return
+	}
+	cats := make(map[string]bool, len(next.Cats))
+	for _, c := range next.Cats {
+		cats[c.ID] = true
+	}
+	next.Metrics = append([]store.JournalMetric{}, cur.Metrics...)
+	for i := range next.Metrics {
+		if next.Metrics[i].Cat != "" && !cats[next.Metrics[i].Cat] {
+			next.Metrics[i].Cat = ""
+		}
+	}
 }
 
 // Нэрийн шалгалтын мессежүүд (journalText).
@@ -294,6 +342,10 @@ func (s *Server) handleJournalConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "багана эсвэл ангилал хэт олон байна", "field": "cols"})
 		return
 	}
+	if len(next.Metrics) > store.JournalMaxMetrics {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "платформын хэмжүүр хэт олон байна", "field": "metrics"})
+		return
+	}
 	if field, msg := cleanJournalConfig(next); msg != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": msg, "field": field})
 		return
@@ -311,6 +363,7 @@ func (s *Server) handleJournalConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		err = store.ErrConflict // хуучин тохиргоонд үндэслэсэн — 409 (клиент шинэ тохиргоон дээр дахин оролдоно)
 	} else {
+		keepJournalMetrics(cur, next)
 		pruneJournalTombstones(next, func() map[string]bool {
 			has := map[string]bool{}
 			mk, err := s.journalMarksFor(ctx, course.ID)
@@ -393,7 +446,8 @@ func (s *Server) journalConfigDryRun(w http.ResponseWriter, r *http.Request, cou
 		return
 	}
 	now := time.Now()
-	old := s.courseGrades(course.ID, jr, cur, curVer, mk, now)
+	ms := s.countedMeasures(ctx, course, cur, next)
+	old := s.courseGrades(course.ID, jr, cur, curVer, mk, ms, now)
 	var plan *gradePlan
 	if next.On {
 		plan = newGradePlan(next, jr.lessons)
@@ -411,7 +465,7 @@ func (s *Server) journalConfigDryRun(w http.ResponseWriter, r *http.Request, cou
 			from = old.by[js.UserID].label()
 		}
 		if plan != nil {
-			to = plan.student(jr.cells[js.UserID], mk.by[js.UserID], now).label()
+			to = plan.studentM(jr.cells[js.UserID], mk.by[js.UserID], ms.stat(js.UserID), now).label()
 		}
 		if (from == nil) == (to == nil) && (from == nil || *from == *to) {
 			continue
@@ -425,7 +479,7 @@ func (s *Server) journalConfigDryRun(w http.ResponseWriter, r *http.Request, cou
 			changes = append(changes, journalChange{UserID: js.UserID, Name: name, From: from, To: to})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"changes": changes, "count": count})
+	writeJSON(w, http.StatusOK, map[string]any{"changes": changes, "count": count, "warnings": metricWarnings(next, jr.lessons, ms)})
 }
 
 // journalMarkOut — marks POST хариуны хадгалсан нүд (v: null = утгагүй, m: "" | "EX" | "AB").
@@ -545,6 +599,16 @@ func (s *Server) handleJournalMarks(w http.ResponseWriter, r *http.Request) {
 				reject(e.UID, e.Col, "платформын нүдэнд зөвхөн «Ч» эсвэл «Т» тэмдэг тавина")
 				continue
 			}
+		} else if mid, isMetric := strings.CutPrefix(e.Col, "m:"); isMetric {
+			// Платформын хэмжүүрийн нүд: утгыг систем тооцдог — зөвхөн чөлөөлөх («Ч») тэмдэг тавих, арилгах боломжтой.
+			if _, ok := store.JournalMetricKind(mid); !ok {
+				reject(e.UID, e.Col, "багана олдсонгүй — хуудсаа сэргээнэ үү")
+				continue
+			}
+			if len(e.V) > 0 || (e.M != nil && *e.M != "" && *e.M != store.JournalMarkExcused) {
+				reject(e.UID, e.Col, msgMetricMark)
+				continue
+			}
 		} else if col = cols[e.Col]; col == nil {
 			reject(e.UID, e.Col, "багана олдсонгүй эсвэл устгагдсан — хуудсаа сэргээнэ үү")
 			continue
@@ -636,10 +700,11 @@ func (s *Server) handleJournalMarks(w http.ResponseWriter, r *http.Request) {
 			s.log.Warn("журнал: гар дүн дахин уншиж чадсангүй", "err", err, "course", course.ID)
 		} else {
 			plan := newGradePlan(cfg, jr.lessons)
+			ms := s.countedMeasures(ctx, course, cfg)
 			now := time.Now()
 			gr := make(map[string]*StudentGrade, len(touched))
 			for uid := range touched {
-				gr[uid] = plan.student(jr.cells[uid], mk.by[uid], now)
+				gr[uid] = plan.studentM(jr.cells[uid], mk.by[uid], ms.stat(uid), now)
 			}
 			out["grades"] = gr
 		}

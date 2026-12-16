@@ -90,6 +90,17 @@ class SurgaltApi {
 
   Future<void> unlock(String id, String code) => client.post('/api/courses/${_e(id)}/unlock', body: {'code': code.trim()});
 
+  /// Суралцагчийн өөрийн хэмжилт («Миний хамтын ажиллагаа»). Хуучин сервер (404) бол null — карт нуугдана.
+  /// Бусад алдаа (403 багш/гишүүн биш, 503 тооцоолж байна) шидэгдэнэ.
+  Future<MyMeasure?> myMeasure(String courseId) async {
+    try {
+      return MyMeasure.fromJson(asMap(await client.get('/api/courses/${_e(courseId)}/my-measure')));
+    } on ApiException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
   // ---------- Хичээл ----------
 
   Future<Lesson> lesson(String courseId, String lessonId) async => Lesson.fromJson(asMap(await client.get(

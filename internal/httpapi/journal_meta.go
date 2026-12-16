@@ -238,6 +238,9 @@ func (s *Server) handleJournalStudent(w http.ResponseWriter, r *http.Request) {
 		metas = map[string]store.CourseStudentMeta{}
 	}
 	metas[uid] = *cur
+	if in.Archived != nil { // архив нь ангийн бүрэлдэхүүнийг (харилцан үнэлгээ, хамтын ажиллагаа) өөрчилнө
+		s.measuresForget(course.ID)
+	}
 	if account == "" {
 		account = "Суралцагч"
 	}
@@ -500,7 +503,8 @@ const (
 // эзэмшигчийн хяналтын нэгтгэл, хичээл бүрийн хориг, дараалсан нээлт, үүлэн үгийн нэгтгэл, санах ойн самбар.
 func (s *Server) resetForget(course *store.Course, lessons []store.Lesson, uid string) {
 	s.journals.Delete(course.ID)
-	s.jmarks.Delete(course.ID) // устгал суралцагчийн гар дүнг ч арилгана
+	s.measuresForget(course.ID) // платформын хэмжүүр (measure.go)
+	s.jmarks.Delete(course.ID)  // устгал суралцагчийн гар дүнг ч арилгана
 	s.courses.Delete(course.ID)
 	s.analyticsForget(course)
 	for i := range lessons {

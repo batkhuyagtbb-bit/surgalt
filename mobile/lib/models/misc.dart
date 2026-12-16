@@ -360,6 +360,7 @@ class Journal {
     this.groups = const [],
     this.ungrouped = 0,
     this.archived = 0,
+    this.metrics,
   });
   factory Journal.fromJson(Json j) {
     final cells = <String, Map<String, JournalCell>>{};
@@ -394,6 +395,7 @@ class Journal {
       groups: asList(j['groups'], JournalGroup.fromJson),
       ungrouped: asInt(j['ungrouped']),
       archived: asInt(j['archived']),
+      metrics: JournalMetrics.maybe(j['metrics']),
     );
   }
   final String courseTitle;
@@ -425,6 +427,191 @@ class Journal {
   bool get capped => studentsTotal > students.length;
 
   JournalMark? mark(String uid, String col) => marks[uid]?[col];
+
+  /// Платформын хэмжүүрүүд (`metrics`); хуучин сервер өгөхгүй — тэр үед null, хэмжүүрийн багана гарахгүй.
+  final JournalMetrics? metrics;
+
+  /// Эрэмбэ/шүүлтэд хэрэглэх утга (серверийнхтэй адил): утгагүй, «Ч» тэмдэгтэй, хэмжилт ачаалаагүй эсвэл суралцагч
+  /// хэмжилтэд байхгүй бол null (үргэлж төгсгөлд).
+  double? metricSortVal(String uid, String id) {
+    if (mark(uid, 'm:$id')?.excused ?? false) return null;
+    return metrics?.value(uid, id);
+  }
+}
+
+/// Хэмжүүрийн каталогийн нэг мөр (`metrics.defs[i]`) — тохиргоотой нь нэгтгэсэн.
+class JournalMetricDef {
+  JournalMetricDef({
+    required this.id,
+    required this.title,
+    required this.short,
+    required this.kind,
+    required this.unit,
+    this.hint = '',
+    this.show = false,
+    this.count = false,
+    this.cat = '',
+    this.applicable = true,
+  });
+  factory JournalMetricDef.fromJson(Json j) => JournalMetricDef(
+        id: asString(j['id']),
+        title: asString(j['title']),
+        short: asString(j['short']),
+        kind: asString(j['kind'], 'score'),
+        unit: asString(j['unit'], 'pct'),
+        hint: asString(j['hint']),
+        show: asBool(j['show']),
+        count: asBool(j['count']),
+        cat: asString(j['cat']),
+        applicable: asBool(j['applicable'], true),
+      );
+  final String id;
+  final String title;
+  final String short;
+
+  /// score | info
+  final String kind;
+
+  /// pct | days | count
+  final String unit;
+  final String hint;
+  final bool show;
+  final bool count;
+  final String cat;
+
+  /// false — зөвхөн `collab`-д: сургалтад хэмжих хамтын үйл ажиллагаа алга.
+  final bool applicable;
+
+  bool get isScore => kind == 'score';
+  bool get isPct => unit == 'pct';
+  String get head => short.isNotEmpty ? short : title;
+
+  /// Баганы/эрэмбийн түлхүүр.
+  String get key => 'm:$id';
+}
+
+/// Хамтын ажиллагааны задаргаа (`metrics.collab[uid]`): [Оролцоо, Хувь нэмэр, Харилцаа, Найзуудын үнэлгээ,
+/// Үнэлэгчийн хариуцлага, найдвартай байдал, үнэлэгчийн тоо, урьдчилсан (0|1)]. −1 — хамаарахгүй.
+class JournalCollabRow {
+  JournalCollabRow({required this.parts, required this.confidence, required this.raters, required this.provisional});
+
+  /// Хоосон эсвэл 5-аас цөөн элементтэй бол null.
+  static JournalCollabRow? maybe(Object? v) {
+    if (v is! List || v.length < 5) return null;
+    int at(int i) => i < v.length ? asInt(v[i], -1) : -1;
+    return JournalCollabRow(
+      parts: [for (var i = 0; i < 5; i++) at(i)],
+      confidence: at(5),
+      raters: v.length > 6 ? asInt(v[6]) : 0,
+      provisional: v.length > 7 && asInt(v[7]) == 1,
+    );
+  }
+
+  /// 5 хэсгийн оноо (−1 — хамаарахгүй).
+  final List<int> parts;
+
+  /// Найдвартай байдал 0–100 (−1 — мэдэгдэхгүй).
+  final int confidence;
+  final int raters;
+
+  /// Хэмжсэн хугацаа 7 хоногоос бага: харагдана, дүнд тооцогдохгүй.
+  final bool provisional;
+}
+
+/// Анхааруулга (давхар тооцоо г.м.) — `metrics.warnings[i]`.
+class JournalMetricWarning {
+  JournalMetricWarning({required this.code, required this.level, required this.ids, required this.text});
+  factory JournalMetricWarning.fromJson(Json j) => JournalMetricWarning(
+        code: asString(j['code']),
+        level: asString(j['level']),
+        ids: asStringList(j['ids']),
+        text: asString(j['text']),
+      );
+  final String code;
+  final String level;
+  final List<String> ids;
+  final String text;
+}
+
+/// Хамтын ажиллагааны 5 хэсгийн нэр (CONTRACT §5.2) — `collab` задаргааны дарааллаар.
+const collabPartTitles = ['Оролцоо', 'Хувь нэмэр', 'Харилцаа ба харилцан дэмжлэг', 'Найзуудын үнэлгээ', 'Үнэлэгчийн хариуцлага'];
+
+/// «Суралцахуйн оноо»-г бүрдүүлэх 8 хэмжүүрийн каталогийн id (8 дахь нь хамтын ажиллагаа).
+const learnDimIds = ['activity', 'attention', 'understanding', 'application', 'outcome', 'self_regulation', 'reflection', 'collab'];
+
+/// Найдвартай байдлын үг (CONTRACT §5.2): ≥ 70 Найдвартай · 40–69 Дунд · < 40 Урьдчилсан.
+String collabConfLabel(int conf) => conf >= 70 ? 'Найдвартай' : (conf >= 40 ? 'Дунд' : 'Урьдчилсан');
+
+const msgCollabNothing = 'Энэ сургалтад хамтын ажиллагааг хэмжих үйл ажиллагаа алга';
+
+/// Журналын `metrics` (CONTRACT §2.4). Бүх талбар заавал биш — дутуу ирсэн ч задарна.
+class JournalMetrics {
+  JournalMetrics({
+    required this.defs,
+    required this.vals,
+    required this.collab,
+    this.loaded = false,
+    this.wanted = false,
+    this.partial = false,
+    this.builtAt,
+    this.warnings = const [],
+    this.collabNote = '',
+  });
+
+  static JournalMetrics? maybe(Object? v) => v is Map ? JournalMetrics.fromJson(asMap(v)) : null;
+
+  factory JournalMetrics.fromJson(Json j) {
+    final vals = <String, List<double?>>{};
+    asMap(j['vals']).forEach((uid, row) {
+      if (row is List) vals[uid] = [for (final x in row) _numOrNull(x)];
+    });
+    final collab = <String, JournalCollabRow>{};
+    asMap(j['collab']).forEach((uid, row) {
+      final r = JournalCollabRow.maybe(row);
+      if (r != null) collab[uid] = r;
+    });
+    return JournalMetrics(
+      defs: asList(j['defs'], JournalMetricDef.fromJson).where((d) => d.id.isNotEmpty).toList(),
+      vals: vals,
+      collab: collab,
+      loaded: asBool(j['loaded'], vals.isNotEmpty),
+      wanted: asBool(j['wanted']),
+      partial: asBool(j['partial']),
+      builtAt: asDate(j['built_at']),
+      warnings: asList(j['warnings'], JournalMetricWarning.fromJson),
+      collabNote: asString(j['collab_note']),
+    );
+  }
+
+  /// Каталогийн дарааллаар (vals-ийн индекс үүнтэй таарна) — серверийн defs-ийн дарааллыг хадгална.
+  final List<JournalMetricDef> defs;
+
+  /// uid → defs-тэй зэрэгцсэн утгууд (null — хоосон нүд). Суралцагч байхгүй бол бүх нүд «—».
+  final Map<String, List<double?>> vals;
+  final Map<String, JournalCollabRow> collab;
+  final bool loaded;
+  final bool wanted;
+  final bool partial;
+  final DateTime? builtAt;
+  final List<JournalMetricWarning> warnings;
+  final String collabNote;
+
+  /// Багшийн «харуулах» гэж сонгосон хэмжүүрүүд (каталогийн дарааллаар).
+  List<JournalMetricDef> get shown => [for (final d in defs) if (d.show) d];
+
+  JournalMetricDef? def(String id) {
+    for (final d in defs) {
+      if (d.id == id) return d;
+    }
+    return null;
+  }
+
+  double? value(String uid, String id) {
+    final row = vals[uid];
+    if (row == null) return null;
+    final i = defs.indexWhere((d) => d.id == id);
+    return i >= 0 && i < row.length ? row[i] : null;
+  }
 }
 
 /// Сургалтын бүлэг ба архивлаагүй суралцагчийн тоо.
@@ -943,3 +1130,113 @@ class NotesStatsSummary {
   final int cardReviewers;
   final int studentsTotal;
 }
+
+/// «Миний хамтын ажиллагаа» картын нэг хэсэг: зөвхөн 4 шатлалт [band] (0 — хамаарахгүй, «—»). [score] нь зөвхөн
+/// «Найзуудын үнэлгээ»-д ирдэг өдрийн snapshot (5-д бүхэлчилсэн) эсвэл null; [note] — «Хангалттай үнэлгээ …».
+class MyCollabPart {
+  MyCollabPart({required this.id, required this.title, required this.band, this.score, this.note = ''});
+  factory MyCollabPart.fromJson(Json j) {
+    final id = asString(j['id']);
+    return MyCollabPart(
+      id: id,
+      title: asString(j['title']),
+      band: asInt(j['band']).clamp(0, 4),
+      // Нарийн оноо суралцагчид зөвхөн «Найзуудын үнэлгээ»-нд (өдрийн snapshot) ирнэ — бусдыг хэзээ ч уншихгүй.
+      score: id == 'peer' && j['score'] is num ? asInt(j['score']) : null,
+      note: asString(j['note']),
+    );
+  }
+  final String id;
+  final String title;
+  final int band;
+  final int? score;
+  final String note;
+}
+
+/// Суралцагчийн өөрийн хэмжилт (GET /api/courses/{id}/my-measure, CONTRACT §7). Сервер үнэлэгчийн тоо, нэр,
+/// тэмдэглэгээ, шууд үнэлгээ өгдөггүй — модель ч тэдгээрийг уншдаггүй.
+class MyMeasure {
+  MyMeasure({
+    required this.applicable,
+    required this.score,
+    required this.level,
+    required this.levelLabel,
+    required this.confidence,
+    required this.provisional,
+    required this.parts,
+    required this.tips,
+    required this.note,
+    required this.dims,
+    required this.dimNames,
+    required this.learnIndex,
+  });
+  factory MyMeasure.fromJson(Json j) {
+    final c = asMap(j['collab']);
+    final level = asString(c['level'], 'none');
+    return MyMeasure(
+      applicable: asBool(c['applicable']),
+      score: c['score'] is num ? asInt(c['score']) : null,
+      level: level,
+      levelLabel: asString(c['level_label']).isNotEmpty ? asString(c['level_label']) : (collabLevelLabels[level] ?? ''),
+      confidence: asString(c['confidence']),
+      provisional: asBool(c['provisional']),
+      parts: asList(c['parts'], MyCollabPart.fromJson),
+      tips: [
+        for (final t in asList(c['tips'], (t) => asString(t['text'])))
+          if (t.isNotEmpty) t,
+      ].take(2).toList(),
+      note: asString(c['note']),
+      dims: j['dims'] is List ? asIntList(j['dims']) : const <int>[],
+      dimNames: asStringList(j['dim_names']),
+      learnIndex: asInt(j['learn_index'], -1),
+    );
+  }
+
+  /// false — сургалтад хэмжих хамтын үйл ажиллагаа алга (эсвэл хариу хоосон): зөвхөн [note] ба өөрийн 8 хэмжүүр.
+  final bool applicable;
+
+  /// 5-ын үржвэр эсвэл null («Өгөгдөл хангалтгүй»); «≈ 45» гэж харуулна.
+  final int? score;
+  final String level;
+  final String levelLabel;
+
+  /// Зөвхөн үг: Найдвартай / Дунд / Урьдчилсан.
+  final String confidence;
+  final bool provisional;
+  final List<MyCollabPart> parts;
+
+  /// 0–2 зөвлөмжийн бичвэр.
+  final List<String> tips;
+  final String note;
+
+  /// Өөрийн 8 хэмжүүр (−1 — өгөгдөлгүй), [dimNames]-тэй зэрэгцэнэ.
+  final List<int> dims;
+  final List<String> dimNames;
+  final int learnIndex;
+
+  /// Карт харагдах эсэх: хэмжих зүйлтэй, эсвэл хэмжих хамтын үйл ажиллагаагүй ч өөрийн 8 хэмжүүрт өгөгдөл бий (вэбтэй адил —
+  /// тайлбар ба 8 хэмжүүрийг харуулна).
+  bool get visible => applicable || dims.any((v) => v >= 0);
+}
+
+/// Түвшний нэр (CONTRACT §5.2).
+const collabLevelLabels = {
+  'lead': 'Тэргүүлэгч',
+  'active': 'Идэвхтэй',
+  'growing': 'Хөгжиж буй',
+  'attention': 'Анхаарах',
+  'none': 'Өгөгдөл хангалтгүй',
+};
+
+/// 8 хэмжүүрийн нэр (`dim_names` → каталогийн гарчиг).
+const measureDimTitles = {
+  'activity': 'Идэвх',
+  'attention': 'Анхаарал',
+  'understanding': 'Ойлголт',
+  'application': 'Хэрэглээ',
+  'outcome': 'Үр дүн',
+  'self_regulation': 'Өөрийн зохицуулалт',
+  'reflection': 'Эргэцүүлэл',
+  'collaboration': 'Хамтын ажиллагаа',
+  'collab': 'Хамтын ажиллагаа',
+};

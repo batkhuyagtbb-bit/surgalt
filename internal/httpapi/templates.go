@@ -177,6 +177,7 @@ func parseTemplates() *template.Template {
 		// SEO (seo.go): бүтэцтэй өгөгдөл, гарчиг, тайлбар, баталгаажуулах код.
 		"ldProfile": ldProfile, "ldCourse": ldCourse, "ldBook": ldBook, "ldHome": ldHome,
 		"metaDesc": metaDesc, "courseDesc": courseDesc, "pageTitle": pageTitle, "abs": absURL,
+		"thinCourse": thinCourse, "thinBook": thinBook, // нимгэн хуудас → noindex (seo_catalog.go)
 		"courseOGv": func(pc PublicCourse) string { return courseOGVersion(&pc) },
 		"gsv":       func() string { return siteVerifyGoogle }, "bsv": func() string { return siteVerifyBing },
 		"site": func() string { return siteURL }, "fbapp": func() string { return siteFBApp },

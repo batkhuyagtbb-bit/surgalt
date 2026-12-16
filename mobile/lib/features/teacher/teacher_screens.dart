@@ -189,6 +189,14 @@ const _journalSorts = <(String, String)>[
   ('final:asc', 'Нийт ↑'),
 ];
 
+/// Платформын хэмжүүрээр эрэмбэлэх (CONTRACT §2.2) — зөвхөн сервер `metrics` өгсөн үед (хуучин сервер үл тоодог).
+const _metricSorts = <(String, String)>[
+  ('m:learn:desc', 'Суралцахуйн оноо ↓'),
+  ('m:learn:asc', 'Суралцахуйн оноо ↑'),
+  ('m:collab:desc', 'Хамтын ажиллагаа ↓'),
+  ('m:collab:asc', 'Хамтын ажиллагаа ↑'),
+];
+
 class _JournalScreenState extends State<JournalScreen> {
   final _q = TextEditingController();
   final _key = GlobalKey<LoadViewState<Journal>>();
@@ -298,7 +306,10 @@ class _JournalScreenState extends State<JournalScreen> {
   Widget _controls(Journal j) {
     final on = j.gradingOn;
     final outOf = j.config?.outOf;
-    final sorts = [for (final s in _journalSorts) if (on || !s.$1.startsWith('final')) s];
+    final sorts = [
+      for (final s in _journalSorts) if (on || !s.$1.startsWith('final')) s,
+      if (j.metrics != null) ..._metricSorts,
+    ];
     final sortName = sorts.firstWhere((s) => s.$1 == _sort, orElse: () => sorts.first).$2;
     void set(VoidCallback f) {
       setState(f);
@@ -452,19 +463,38 @@ class _OutOfDialogState extends State<_OutOfDialog> {
   }
 }
 
-/// Хүснэгтийн нэг багана: хичээл ([lesson], [n] — дугаар) эсвэл багшийн гар багана ([col]).
+/// Хүснэгтийн нэг багана: хичээл ([lesson], [n] — дугаар), багшийн гар багана ([col]) эсвэл платформын хэмжүүр
+/// ([metric] — зөвхөн харах).
 class _JCol {
-  _JCol.lesson(JournalLesson this.lesson, this.n) : col = null;
+  _JCol.lesson(JournalLesson this.lesson, this.n)
+      : col = null,
+        metric = null;
   _JCol.manual(JournalCol this.col)
       : lesson = null,
+        metric = null,
+        n = 0;
+  _JCol.metric(JournalMetricDef this.metric)
+      : lesson = null,
+        col = null,
         n = 0;
   final JournalLesson? lesson;
   final JournalCol? col;
+  final JournalMetricDef? metric;
   final int n;
 
-  /// Гар дүнгийн түлхүүр (marks): `l:<lessonID>` эсвэл `c_…`.
-  String get markKey => lesson != null ? 'l:${lesson!.id}' : col!.id;
-  String get title => lesson?.title ?? col!.title;
+  /// Гар дүнгийн түлхүүр (marks): `l:<lessonID>`, `c_…` эсвэл `m:<id>`.
+  String get markKey => lesson != null ? 'l:${lesson!.id}' : (col != null ? col!.id : metric!.key);
+  String get title => lesson?.title ?? col?.title ?? metric!.title;
+}
+
+/// Хэмжүүрийн нүдний өнгө (CONTRACT §2.4): 70-аас дээш — ногоон, 40–69 — шар, 40-өөс доош — улаан.
+Color metricColor(double v) => v >= 70 ? Brand.success : (v >= 40 ? Brand.amberInk : Brand.danger);
+
+/// Хэмжүүрийн утга: хувь, өдөр, тоо — бүхэл.
+String fmtMetric(JournalMetricDef d, double v, {bool unit = false}) {
+  final s = fmtScore(v, 1);
+  if (!unit) return s;
+  return switch (d.unit) { 'pct' => '$s%', 'days' => '$s өдөр', _ => s };
 }
 
 /// Нүдний харагдац: текст, өнгө, тайлбар.
@@ -509,6 +539,18 @@ class _JournalTable extends StatelessWidget {
         if (x == null || y == null) return x == y ? 0 : (x == null ? 1 : -1); // хоосон нь үргэлж төгсгөлд
         return desc ? y.compareTo(x) : x.compareTo(y);
       });
+    } else if (sort.startsWith('m:') && j.metrics != null) {
+      final p = sort.split(':'); // m:<id>:asc|desc
+      final id = p.length > 1 ? p[1] : '';
+      final desc = sort.endsWith(':desc');
+      final pos = {for (var i = 0; i < list.length; i++) list[i].userId: i};
+      list.sort((a, b) {
+        final x = j.metricSortVal(a.userId, id), y = j.metricSortVal(b.userId, id);
+        final c = (x == null || y == null)
+            ? (x == y ? 0 : (x == null ? 1 : -1)) // хоосон нь үргэлж төгсгөлд
+            : (desc ? y.compareTo(x) : x.compareTo(y));
+        return c != 0 ? c : pos[a.userId]!.compareTo(pos[b.userId]!);
+      });
     }
     return list;
   }
@@ -539,6 +581,8 @@ class _JournalTable extends StatelessWidget {
       ],
       for (final c in manual)
         if (!ids.contains(c.after)) _JCol.manual(c),
+      // Платформын хэмжүүр: гар баганын ард (вэбийн «Хэмжүүр» бүлэгтэй адил), зөвхөн «харуулах» гэсэн нь.
+      for (final d in j.metrics?.shown ?? const <JournalMetricDef>[]) _JCol.metric(d),
     ];
     final nameW = on ? 124.0 : 150.0;
     const finW = 68.0, letW = 56.0, statW = 64.0, cellW = 56.0, rowH = 48.0, bandH = 30.0;
@@ -569,12 +613,18 @@ class _JournalTable extends StatelessWidget {
         );
 
     String colHead(_JCol c) {
+      if (c.metric != null) return c.metric!.head;
       final l = c.lesson;
       if (l == null) return c.col!.head;
       return l.isExam ? '${c.n}\nШ' : (l.isAssignment ? '${c.n}\nД' : '${c.n}');
     }
 
     String colTip(_JCol c) {
+      final m = c.metric;
+      if (m != null) {
+        final note = !m.applicable ? (j.metrics!.collabNote.isNotEmpty ? j.metrics!.collabNote : msgCollabNothing) : '';
+        return [m.title, if (m.hint.isNotEmpty) m.hint, if (note.isNotEmpty) note].join(' — ');
+      }
       final l = c.lesson;
       if (l == null) return '${c.col!.title} (гар дүн${c.col!.isPass ? '' : ', дээд оноо ${fmtScore(c.col!.max)}'})';
       return l.isExam ? '${l.title} (шалгалт, %)' : (l.isAssignment ? '${l.title} (даалгавар, оноо)' : l.title);
@@ -589,7 +639,9 @@ class _JournalTable extends StatelessWidget {
       headCell('Дууссан', statW),
       headCell(on ? 'Идэвх (оноо)' : 'Дундаж', statW, tip: 'Хичээлүүдийн идэвхийн дундаж оноо'),
       headCell('Хугацаа', statW, tip: 'Нийт идэвхтэй хугацаа'),
-      for (final c in cols) headCell(colHead(c), cellW, tip: colTip(c), color: c.col != null ? Brand.amberInk : null),
+      for (final c in cols)
+        headCell(colHead(c), cellW,
+            tip: colTip(c), color: c.col != null ? Brand.amberInk : (c.metric != null ? cs.tertiary : null)),
     ]);
 
     Widget leftRow(JournalStudent s) {
@@ -717,6 +769,7 @@ class _JournalTable extends StatelessWidget {
   /// Нүд — вэбийн журналын тэмдэглэгээгээр: шалгалт — шилдэг %, даалгавар — оноо (дүгнээгүй бол ✓), хичээл — оноо
   /// (⛔ — тооцогдоогүй), гар багана — утга; багшийн тэмдэг Ч (чөлөөтэй) / Т (тасалсан) нь бүгдийг дарна.
   _CellLook _cellLook(ColorScheme cs, _JCol c, JournalStudent s) {
+    if (c.metric != null) return _metricLook(cs, c.metric!, s);
     final muted = cs.onSurfaceVariant;
     final mark = j.mark(s.userId, c.markKey);
     if (mark != null && mark.excused) return (text: 'Ч', color: muted, tip: 'Чөлөөтэй — нийт дүнд тооцохгүй', bold: true);
@@ -769,7 +822,80 @@ class _JournalTable extends StatelessWidget {
     );
   }
 
-  void _sheet(BuildContext context, String title, String subtitle, List<(String, String)> rows) {
+  /// Хэмжүүрийн нүд: «Ч» тэмдэг; утгагүй, хамаарахгүй бол «—»; урьдчилсан хамтын ажиллагаа — тоо, бүдэг (дүнд тооцогдохгүй); эс бөгөөс тоо
+  /// 70 / 40 босгоор өнгөтэй (зөвхөн хувиар хэмжигдэх нь).
+  _CellLook _metricLook(ColorScheme cs, JournalMetricDef d, JournalStudent s) {
+    final muted = cs.onSurfaceVariant;
+    final ms = j.metrics!;
+    if (j.mark(s.userId, d.key)?.excused ?? false) {
+      return (text: 'Ч', color: muted, tip: 'Чөлөөтэй — нийт дүнд тооцохгүй', bold: true);
+    }
+    if (!d.applicable) {
+      return (text: '—', color: muted, tip: ms.collabNote.isNotEmpty ? ms.collabNote : msgCollabNothing, bold: false);
+    }
+    final v = ms.value(s.userId, d.id);
+    if (v == null) {
+      return (
+        text: '—',
+        color: muted,
+        tip: ms.loaded ? 'Өгөгдөл хангалтгүй' : 'Хэмжилт тооцоолж байна — хэдэн секундийн дараа дахин оролдоно уу',
+        bold: false,
+      );
+    }
+    // Урьдчилсан хамтын ажиллагаа: тоо нь харагдана (CONTRACT §2.4, вэбтэй адил), өнгөгүй, тод бус — дүнд тооцогдохгүй.
+    if (d.id == 'collab' && (ms.collab[s.userId]?.provisional ?? false)) {
+      return (text: fmtMetric(d, v), color: muted, tip: 'Урьдчилсан (7 хоногоос бага): ${fmtMetric(d, v)} — дүнд тооцохгүй', bold: false);
+    }
+    return (
+      text: fmtMetric(d, v),
+      color: d.isPct && d.id != 'violations' ? metricColor(v) : null,
+      tip: '${d.title}: ${fmtMetric(d, v, unit: true)}',
+      bold: true,
+    );
+  }
+
+  /// Хэмжүүрийн нүдийг дарахад: хамтын ажиллагаа — 5 хэсэг, найдвартай байдал, үнэлэгчийн тоо; «Суралцахуйн оноо» —
+  /// 8 хэмжүүр; бусад — утга ба бүтэн нэр. Тохиргоо (харуулах, дүнд тооцох) — вэбээр.
+  void _showMetric(BuildContext context, JournalMetricDef d, JournalStudent s) {
+    final ms = j.metrics!;
+    final rows = <(String, String)>[];
+    if (j.mark(s.userId, d.key)?.excused ?? false) rows.add(('Тэмдэг', 'Ч — чөлөөтэй (нийт дүнд тооцохгүй)'));
+    String val(String id) {
+      final def = ms.def(id);
+      final v = ms.value(s.userId, id);
+      if (def == null || v == null || !def.applicable) return '—';
+      final prov = id == 'collab' && (ms.collab[s.userId]?.provisional ?? false);
+      return '${fmtMetric(def, v, unit: true)}${prov ? ' (урьдчилсан — дүнд тооцохгүй)' : ''}';
+    }
+
+    rows.add((d.title, val(d.id)));
+    if (d.id == 'collab') {
+      final r = ms.collab[s.userId];
+      if (!d.applicable) {
+        rows.add(('Тайлбар', ms.collabNote.isNotEmpty ? ms.collabNote : msgCollabNothing));
+      } else if (r != null) {
+        for (var i = 0; i < collabPartTitles.length; i++) {
+          final p = r.parts[i];
+          final peer = i == 3 && r.raters > 0 ? ' (${r.raters} үнэлэгч)' : '';
+          rows.add((collabPartTitles[i], '${p < 0 ? '—' : '$p'}$peer'));
+        }
+        if (r.confidence >= 0) rows.add(('Найдвартай байдал', '${r.confidence}% — ${collabConfLabel(r.confidence)}'));
+        if (r.provisional) rows.add(('Төлөв', 'Урьдчилсан (7 хоногоос бага)'));
+      }
+    } else if (d.id == 'learn') {
+      for (final id in learnDimIds) {
+        final def = ms.def(id);
+        if (def != null) rows.add((def.title, val(id)));
+      }
+    }
+    if (d.hint.isNotEmpty) rows.add(('Тайлбар', d.hint));
+    final g = s.grade;
+    if (g != null) rows.addAll(_gradeRows(g));
+    _sheet(context, s.name, 'Платформын хэмжүүр · ${d.title}', rows,
+        note: 'Хэмжүүр харуулах, нуух, дүнд тооцох тохиргоо — вэбээр.');
+  }
+
+  void _sheet(BuildContext context, String title, String subtitle, List<(String, String)> rows, {String note = ''}) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -794,6 +920,10 @@ class _JournalTable extends StatelessWidget {
                       Expanded(flex: 6, child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600))),
                     ]),
                   ),
+                if (note.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(note, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+                ],
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () {
@@ -836,6 +966,7 @@ class _JournalTable extends StatelessWidget {
 
   /// Нүдийг дарахад: дэлгэрэнгүй (зөвхөн харах).
   void _showCell(BuildContext context, _JCol c, JournalStudent s) {
+    if (c.metric != null) return _showMetric(context, c.metric!, s);
     final rows = <(String, String)>[];
     final mark = j.mark(s.userId, c.markKey);
     if (mark != null && mark.excused) rows.add(('Тэмдэг', 'Ч — чөлөөтэй (нийт дүнд тооцохгүй)'));

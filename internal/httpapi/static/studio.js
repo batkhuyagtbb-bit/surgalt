@@ -2287,6 +2287,7 @@ async function courseEditor(id) {
         <label class="pp-pick">Хичээл<select id="ppLesson"><option value="">Бүх хичээл</option>${sorted.map((l) => `<option value="${esc(l.id)}" ${l.id === ppLesson ? "selected" : ""}>${String(l.position).padStart(2, "0")}. ${esc(l.title)}</option>`).join("")}</select></label>
         <label class="pp-pick">Хугацаа<select id="ppDays">${[7, 30, 90].map((n) => `<option value="${n}" ${n === ppDays ? "selected" : ""}>${n} хоног</option>`).join("")}</select></label></div>
       ${t.dims?.some((v) => v >= 0) ? `<section class="anx-card"><div class="anx-card-head"><h3>${ico("target", 18)}Суралцахуйн 8 хэмжүүр — ${ppLesson ? "энэ хичээл дээр" : "ангийн дүр зураг"}</h3><span class="muted small">${t.students ?? list.length} суралцагчийн дундаж</span></div>${dimsBlock(t.dims, null)}</section>` : `<p class="muted">${ppLesson ? "Энэ хичээл дээр" : "Энэ хугацаанд"} суралцсан бүртгэл алга.</p>`}
+      ${collabDistCard(t)}
       <section class="anx-card"><div class="an-table-wrap"><table class="tbl an-table anx-table"><thead><tr><th>Суралцагч</th><th>Идэвхтэй</th><th>Анхаарал</th><th>Суралцахуй</th><th>Зөрчил</th></tr></thead><tbody>
         ${list.map((x) => `<tr class="an-row" data-pp-uid="${esc(x.user_id)}" tabindex="0"><td><b>${esc(x.name)}</b></td><td data-label="Идэвхтэй">${mins(x.active_sec)}</td><td data-label="Анхаарал">${pbar(x.attention)}</td><td data-label="Суралцахуй">${pbar(x.learn_score)}</td><td data-label="Зөрчил">${x.violations || 0}</td></tr>`).join("") || `<tr><td colspan="5"><p class="muted">Суралцагч алга.</p></td></tr>`}
       </tbody></table></div></section>`;
@@ -2298,6 +2299,7 @@ async function courseEditor(id) {
     document.body.insertAdjacentHTML("beforeend", `<div class="modal" id="ppModal"><div class="modal-card" style="width:min(820px,100%)"><button class="icon-btn modal-x" data-close aria-label="Хаах">${ico("x", 18)}</button>
       <h3 class="h3">${esc(x.name)}</h3><p class="muted small">Будсан хэсэг — ${esc(x.name)}, тасархай шугам — ангийн дундаж${ppLesson ? " (сонгосон хичээл дээр)" : ""}.</p>
       ${dimsBlock(x.dims, ppDims, x.name) || `<p class="muted">Энэ суралцагчид өгөгдөл алга.</p>`}
+      ${x.collab ? `<h4>Хамтын ажиллагаа</h4>${collabCardHTML(x.collab)}` : ""}
       <p style="margin:12px 0 0"><a class="link" href="#analytics">Бүх дэлгэрэнгүйг «Хяналт ба статистик»-аас харах ${ico("chevron", 14)}</a></p></div></div>`);
     const m = $("#ppModal"); SG.openModal(m);
     m.addEventListener("click", (e) => { if (e.target.closest("[data-close], a") || e.target === m) m.remove(); });
@@ -2378,6 +2380,7 @@ async function courseEditor(id) {
     if (o && typeof o === "object") jrSF = { sort: typeof o.sort === "string" ? o.sort : "", f: Array.isArray(o.f) ? o.f.filter((x) => typeof x === "string").slice(0, 20) : [], stat: typeof o.stat === "string" ? o.stat : "done" };
     else if (localStorage.getItem("sg_jr_sort") === "name") jrSF.sort = "name:asc"; // хуучин «А–Я» сонголт
   } catch {}
+  let jrMRef = false, jrMRetry = 0, jrMRT = 0; // хэмжилтийг дахин тооцуулах (refresh_metrics=1); тооцоолж байх үед автоматаар дахин ачаалах тоо
   const jrSFSave = () => { try { localStorage.setItem(JR_SF_KEY, JSON.stringify(jrSF)); } catch {} };
   const jrPass = () => jrConf.cfg?.pass ?? 60; // тэнцэх босго (хувь)
   const dur2 =(s) => !s ? "0" : s < 60 ? s + " сек" : s < 3600 ? Math.round(s / 60) + " мин" : Math.floor(s / 3600) + " ц " + Math.round((s % 3600) / 60) + " мин";
@@ -2416,6 +2419,7 @@ async function courseEditor(id) {
     if (p.archived) u.set("archived", "1");
     if (p.none) u.set("nogroup", "1"); else if (p.group) u.set("group", p.group); else if (p.parent) u.set("parent", p.parent);
     if (p.q) u.set("q", p.q);
+    if (jrMRef) { u.set("refresh_metrics", "1"); jrMRef = false; } // «Хэмжилт шинэчлэх» — зөвхөн дараагийн нэг хүсэлтэд
     if (p.sf) { if (jrSF.sort) u.set("sort", jrSF.sort); for (const f of jrSF.f) u.append("f", f); } // сервер талын эрэмбэ, шүүлт (300 мөрийн хязгаараас өмнө)
     const s = u.toString(); return `/api/me/courses/${c.id}/journal${s ? "?" + s : ""}`;
   };
@@ -2442,6 +2446,17 @@ async function courseEditor(id) {
   const jrManCols = () => (jrConf.cfg?.cols || []).filter((x) => !x.deleted);
   const jrNum = (n, d = 2) => (G ? G.fmtNum(n, d) : String(n ?? ""));
   const jrPos = (l) => String(l.position).padStart(2, "0");
+  /* Платформын хэмжүүр (measure.go, CONTRACT §2): jr.metrics — {defs (14, каталогийн дарааллаар, show/count/cat), vals: uid → [14],
+     collab: uid → [P,C,I,R,E, найдвартай байдал, үнэлэгч, урьдчилсан], loaded, wanted, partial, built_at, warnings, collab_note}.
+     Нүд зөвхөн уншина; «Ч» (EX) тэмдэг л тавина (marks["m:<id>"]). Хуучин сервер metrics өгөхгүй бол бүх хэсэг нуугдана. */
+  const jrMet = () => jr?.metrics || jrAll?.metrics || null;
+  const jrMetDefs = () => jrMet()?.defs || [];
+  const jrMV = (uid) => { for (const d of [jr, jrAll, jrArc]) { const v = d?.metrics?.vals?.[uid]; if (v) return v; } return null; };
+  const jrMC = (uid) => { for (const d of [jr, jrAll, jrArc]) { const v = d?.metrics?.collab?.[uid]; if (v) return v; } return null; };
+  const JR_MUNIT = { pct: "%", days: "өдөр", count: "тоо" }; // CSV-ийн гарчигт
+  const JR_MGROUPS = [["Нэгдсэн", ["learn", "collab"]], ["8 хэмжүүр", ["activity", "attention", "understanding", "application", "outcome", "self_regulation", "reflection"]], ["Зуршил ба шударга байдал", ["regularity", "streak", "days", "integrity", "violations"]]];
+  const JR_MCAT = { collab: "Хамтын ажиллагаа", learn: "Суралцахуй" }; // анхдагч ангиллын санал болгох нэр (CONTRACT §1)
+  const jrMetCatDef = (id) => (id === "collab" ? "collab" : "learn");
   // Баганууд дэлгэцийн дарааллаар: нэр, бүлэг, хичээлүүд (гар багана «after» хичээлийнхээ ард, эс бөгөөс төгсгөлд), дууссан, идэвх,
   // эрэмбэ, дүн асаалттай бол «Нийт %», «Үнэлгээ» (үсэгтэй хуваарьт), «Нэгдсэн /X» (баруун талд наалдана).
   // key — эрэмбэ/шүүлтийн түлхүүр (сервертэй ижил: l:<хичээл>, c:<багана>), mid — гар дүнгийн col_id.
@@ -2452,6 +2467,7 @@ async function courseEditor(id) {
     const mc = (x, sec) => ({ key: "c:" + x.id, t: "man", col: x, mid: x.id, sec });
     for (const l of L) { out.push({ key: "l:" + l.id, t: "les", l, mid: "l:" + l.id, sec: l.section || "" }); for (const x of man) if (x.after === l.id) out.push(mc(x, l.section || "")); }
     for (const x of man) if (!x.after || !ids.has(x.after)) out.push(mc(x, ""));
+    jrMetDefs().forEach((d, i) => { if (d.show) out.push({ key: "m:" + d.id, t: "met", d, i, mid: "m:" + d.id, sec: "Хэмжүүр" }); }); // гар баганын ард, «Дууссан»-аас өмнө
     out.push({ key: "done", t: "sum" }, { key: "avg", t: "sum" }, { key: "rank", t: "sum" });
     if (jrOn()) { out.push({ key: "final", t: "fin" }); if (jrHasLetter()) out.push({ key: "letter", t: "fin" }); out.push({ key: "val", t: "fin" }); }
     jrColsMemo = { jr, cfg: jrConf.cfg, cols: out };
@@ -2460,13 +2476,15 @@ async function courseEditor(id) {
   const jrColBy = (key) => jrCols().find((x) => x.key === key) || null;
   const jrSortKey = (col) => (col.key === "letter" || col.key === "val" ? "final" : col.key); // үнэлгээ, нэгдсэн — нийт хувийн дарааллаар
   const jrOutOfTxt = () => jrNum(jrConf.cfg?.out_of ?? 100, 1);
-  const jrColLabel = (col) => !col ? "?" : col.t === "les" ? jrPos(col.l) : col.t === "man" ? col.col.short || col.col.title
+  const jrColLabel = (col) => !col ? "?" : col.t === "les" ? jrPos(col.l) : col.t === "man" ? col.col.short || col.col.title : col.t === "met" ? col.d.short || col.d.title
     : { name: "Суралцагч", group: "Бүлэг", done: "Дууссан", avg: jrOn() ? "Идэвх" : "Дундаж", rank: "Эрэмбэ", final: "Нийт %", letter: "Үнэлгээ", val: "Нэгдсэн /" + jrOutOfTxt() }[col.key];
   const jrColTitle = (col) => col.t === "les" ? `${jrPos(col.l)} · ${col.l.title}${col.l.hidden ? " (хаалттай)" : ""}` : col.t === "man" ? `${col.col.title} — гар дүн${col.col.kind === "pass" ? " (тэнцсэн/тэнцээгүй)" : `, дээд оноо ${jrNum(col.col.max)}`}${col.col.date ? " · " + col.col.date : ""}`
+    : col.t === "met" ? `${col.d.title} — платформын хэмжүүр: ${col.d.hint || ""}${col.d.kind === "info" ? " · зөвхөн мэдээлэл" : col.d.count ? " · нийт дүнд тооцно" : ""}${col.d.id === "collab" && col.d.applicable === false ? " · " + (jrMet()?.collab_note || "Энэ сургалтад хамтын ажиллагааг хэмжих үйл ажиллагаа алга") : ""}`
     : { name: "Суралцагч", group: "Бүлэг", done: "Дууссан хичээл", avg: "Идэвхийн дундаж оноо (хичээл бүрийн эрэмбийн оноо)", rank: "Эрэмбэ", final: "Нийт хувь (0–100)", letter: "Үнэлгээ", val: `Нэгдсэн хувь: нийт хувийг ${jrOutOfTxt()} хуваарьт шилжүүлсэн дүн` }[col.key];
   // Нүдний тоон утга (эрэмбэ, шүүлт, статистик, хуулахад) — сервертэй ижил: Т (AB) = 0, Ч (EX) = хоосон.
   const jrVal = (col, s) => {
     switch (col.key) { case "done": return s.done ?? 0; case "avg": return s.avg ?? 0; case "rank": return +s.rank?.points || 0; case "final": case "letter": return s.grade?.pct ?? null; case "val": return s.grade?.val ?? null; }
+    if (col.t === "met") { if (jrMk(s.user_id, col.mid)?.m === "EX") return null; const v = jrMV(s.user_id)?.[col.i]; return typeof v === "number" ? v : null; } // Ч — хоосон (сервертэй адил)
     if (col.t !== "les" && col.t !== "man") return null;
     const mk = jrMk(s.user_id, col.mid);
     if (mk?.m === "AB") return 0;
@@ -2478,13 +2496,14 @@ async function courseEditor(id) {
     return x.viewed ? x.pts : null;
   };
   // Утгыг хувь болгоно («тэнцсэн» тоолоход); тэнцэх ойлголтгүй багана бол null.
-  const jrPctOf = (col, v) => col.key === "avg" ? v : col.t === "les" ? (col.l.kind === "assignment" ? (v / (col.l.max > 0 ? col.l.max : 100)) * 100 : v) : col.t === "man" ? (col.col.kind === "pass" ? v * 100 : (v / col.col.max) * 100) : null;
+  const jrPctOf = (col, v) => col.key === "avg" ? v : col.t === "met" ? (col.d.kind === "score" ? v : null) : col.t === "les" ? (col.l.kind === "assignment" ? (v / (col.l.max > 0 ? col.l.max : 100)) * 100 : v) : col.t === "man" ? (col.col.kind === "pass" ? v * 100 : (v / col.col.max) * 100) : null;
   // Хуулах, CSV-д гарах түүхий утга: тоо — тоогоор (78, «78%» биш), тэмдэг — Ч/Т, бусад — текст.
   const jrRaw = (col, s) => {
     if (col.key === "name") return s.name || "";
     if (col.key === "group") return s.group || "";
     if (col.key === "letter") return s.grade?.letter || "";
     if (col.key === "rank") return s.rank?.name || "";
+    if (col.t === "met") return jrMk(s.user_id, col.mid)?.m === "EX" ? "Ч" : jrVal(col, s) ?? "";
     if (col.t === "les" || col.t === "man") {
       const mk = jrMk(s.user_id, col.mid);
       if (mk?.m === "EX") return "Ч";
@@ -2496,8 +2515,32 @@ async function courseEditor(id) {
   const jrBand = (g) => { const ch = (g.letter || "")[0]; return "ABCDF".includes(ch) && ch ? "jr-g" + ch : g.pass ? "jr-gA" : "jr-gF"; };
   const jrFlags = (g) => (g?.flags || []).map((f) => { const [k, n] = f.split(":"); return k === "ungraded" ? `дүгнээгүй даалгавар ${+n}` : k === "missing" ? `оруулаагүй (0 гэж тооцсон эсвэл хугацаа өнгөрсөн) ${+n}` : ""; }).filter(Boolean).join(" · ");
   // Нүдний харагдац: [текст, класс, тайлбар]. Тэмдэг (Ч/Т) ямар ч утгыг дарж харагдана.
+  // Хэмжүүрийн нүд хоосон («—») байгаа шалтгаан.
+  const jrMetWhy = (col, uid) => {
+    const M = jrMet();
+    if (!M?.loaded) return "Хэмжилт тооцоолж байна — хэдэн секундийн дараа «Хэмжилт шинэчлэх» дарна уу";
+    if (!jrMV(uid)) return "Энэ суралцагчийн хэмжилт алга (суралцсан бүртгэлгүй эсвэл өгөгдөл нь устгагдсан)";
+    if (col.d.id === "collab" && col.d.applicable === false) return M.collab_note || "Энэ сургалтад хамтын ажиллагааг хэмжих үйл ажиллагаа алга";
+    if (col.d.id === "integrity") return "Үнэлэгдсэн хичээл алга";
+    if (col.d.kind === "info") return "Суралцсан бүртгэл алга";
+    return "Өгөгдөл хангалтгүй";
+  };
+  // Хэмжүүрийн нүдний тайлбар: хамтын ажиллагаа — 5 хэсэг, суралцахуйн оноо — 8 хэмжүүр, бусад — томьёо.
+  const jrMetTip = (col, uid) => {
+    const id = col.d.id, tip = id === "collab" ? G.collabTip(jrMC(uid)) : id === "learn" ? G.dimsTip(G.dimsOf(jrMV(uid))) : "";
+    return `${col.d.title}${tip ? ": " + tip : col.d.hint ? " — " + col.d.hint : ""}`;
+  };
+  const jrMetProv = (col, uid) => col.d.id === "collab" && jrMC(uid)?.[7] === 1;
   const jrCellView = (col, s) => {
     const uid = s.user_id;
+    if (col.t === "met") {
+      const mk = jrMk(uid, col.mid), cf = jrConfl[uid + "|" + col.mid], st = (jrPend.has(uid + "|" + col.mid) ? " jr-saving" : "") + (cf != null ? " jr-conf" : ""), v = jrMV(uid)?.[col.i];
+      if (mk?.m === "EX") return ["Ч", "jr-x" + st, `Чөлөөтэй — нийт дүнд тооцохгүй${typeof v === "number" ? ` (хэмжүүр ${jrNum(v)})` : ""}`];
+      if (typeof v !== "number") return ["—", "jr-na" + st, jrMetWhy(col, uid)];
+      const prov = jrMetProv(col, uid), u = col.d.unit;
+      // Урьдчилсан хамтын ажиллагаа: тоо нь харагдана (CONTRACT §2.4), тайлбарын төгсгөлд collabTip «урьдчилсан … тооцогдохгүй» гэж нэмнэ.
+      return [jrNum(v), (u === "pct" ? G.band(v) : "") + (prov ? " jr-prov" : "") + st, jrMetTip(col, uid) + (u === "days" ? ` · ${jrNum(v)} өдөр` : "")];
+    }
     if (col.t === "les" || col.t === "man") {
       const mk = jrMk(uid, col.mid), cf = jrConfl[uid + "|" + col.mid], st = (jrPend.has(uid + "|" + col.mid) ? " jr-saving" : "") + (cf != null ? " jr-conf" : ""), ct = cf != null ? `Өөр багш өөрчилсөн: ${cf || "өөр багш"}` : "";
       if (mk?.m === "EX") return ["Ч", "jr-x" + st, ct || "Чөлөөтэй — нийт дүнд тооцохгүй"];
@@ -2518,7 +2561,7 @@ async function courseEditor(id) {
     }
     return ["", "", ""];
   };
-  const JR_BASE = { les: "jr-c", man: "jr-c jr-man", sum: "jr-sum", fin: "jr-sum jr-tot" };
+  const JR_BASE = { les: "jr-c", man: "jr-c jr-man", met: "jr-c jr-met", sum: "jr-sum", fin: "jr-sum jr-tot" };
   const jrTdClass = (col, k) => (col.key === "rank" ? "jr-rank" : col.key === "val" ? "jr-sum jr-tot jr-fin" : JR_BASE[col.t]) + (k ? " " + k : "");
   const jrTdHTML = (col, s) => { const [t, k, tip] = jrCellView(col, s); return `<td class="${jrTdClass(col, k)}" data-c="${esc(col.key)}"${col.t === "les" ? ` data-lid="${esc(col.l.id)}"` : ""} tabindex="-1"${tip ? ` title="${esc(tip)}"` : ""}>${esc(t)}</td>`; };
   // Эрэмбэ/шүүлт: "fail" | "ungraded" | "missing" | "empty:<key>" | "lt:<key>:<n>" | "gte:<key>:<n>" (сервертэй ижил бичлэг).
@@ -2643,7 +2686,7 @@ async function courseEditor(id) {
       if (mode === "done") {
         if (!S.length) return "";
         if (col.t === "les") { const l = col.l, n = S.filter((s) => { const x = C[s.user_id]?.[l.id]; return l.kind === "exam" ? x?.exam?.passed : l.kind === "assignment" ? x?.asg : x?.done; }).length; return n + "/" + S.length; }
-        if (col.t === "man") return S.filter((s) => jrVal(col, s) != null).length + "/" + S.length;
+        if (col.t === "man" || col.t === "met") return S.filter((s) => jrVal(col, s) != null).length + "/" + S.length;
         return "";
       }
       if (col.key === "letter" && mode !== "pass") return "";
@@ -2717,18 +2760,19 @@ async function courseEditor(id) {
     }
     const nRecent = V.filter((s) => s.recent).length;
     // Толгой: бүлгийн (section) мөр (гар багана «after» хичээлийнхээ бүлэгт), багана бүрт цэс (эрэмбэ, шүүлт).
-    const mid = cols.filter((x) => x.t === "les" || x.t === "man"), tail = cols.filter((x) => x.t === "sum" || x.t === "fin");
+    const mid = cols.filter((x) => x.t === "les" || x.t === "man" || x.t === "met"), tail = cols.filter((x) => x.t === "sum" || x.t === "fin");
     const secs = []; for (const x of mid) { const k = x.sec || "", last = secs[secs.length - 1]; if (last && last.name === k) last.n++; else secs.push({ name: k, n: 1 }); }
     const hasSecs = secs.some((x) => x.name), rs = hasSecs ? ` rowspan="2"` : "";
+    const noLesSecs = !mid.some((x) => x.t !== "met" && x.sec); // бүлэггүй сургалт: зөвхөн «Хэмжүүр» бүлэг бий болсон бол хичээлийн бүлгийг «Хичээл» гэнэ
     const sm = /^(.*):(asc|desc)$/.exec(jrSF.sort), sKey = sm ? sm[1] : jrSF.sort, sDesc = !!sm && sm[2] === "desc";
     const fKeys = new Set(conds.map((x) => x.key || (x.op === "ungraded" ? "" : "final")));
     const th = (col, span2) => {
       const sorted = !!sKey && (col.key === sKey || (sKey === "final" && col.t === "fin")), filt = fKeys.has(col.key) || (col.t === "fin" && fKeys.has("final"));
-      const cls = (col.t === "name" ? "jr-name" : col.t === "group" ? "jr-gh" : col.t === "les" ? "jr-l" + (col.l.hidden ? " is-hidden" : "") : col.t === "man" ? "jr-l jr-man" : col.key === "val" ? "jr-fin" : "") + (filt ? " jr-hf" : "");
+      const cls = (col.t === "name" ? "jr-name" : col.t === "group" ? "jr-gh" : col.t === "les" ? "jr-l" + (col.l.hidden ? " is-hidden" : "") : col.t === "man" ? "jr-l jr-man" : col.t === "met" ? "jr-l jr-met" + (col.d.count ? " jr-mcnt" : "") : col.key === "val" ? "jr-fin" : "") + (filt ? " jr-hf" : "");
       const lb = col.t === "les" ? jrPos(col.l) + (col.l.kind === "exam" ? `<i>${ico("exam", 14)}</i>` : col.l.kind === "assignment" ? "<i>📎</i>" : "") : esc(jrColLabel(col));
       return `<th class="${cls}" data-jr-col="${esc(col.key)}"${span2 ? rs : ""}${sorted ? ` aria-sort="${sDesc ? "descending" : "ascending"}"` : ""} title="${esc(jrColTitle(col))} — дарж эрэмбэлэх, шүүх"><span class="jr-hl">${lb}</span><button type="button" class="jr-hb" data-jr-menu tabindex="-1" aria-haspopup="menu" aria-label="${esc(jrColLabel(col))} — эрэмбэлэх, шүүх">${sorted ? (sDesc ? "▼" : "▲") : "▾"}</button></th>`;
     };
-    const head = `<thead>${hasSecs ? `<tr class="jr-secs">${th(cols[0], true)}${th(cols[1], true)}${secs.map((x) => `<th colspan="${x.n}" title="${esc(x.name || "Бүлэггүй")}">${esc(x.name || "—")}</th>`).join("")}${tail.map((x) => th(x, true)).join("")}</tr>` : ""}
+    const head = `<thead>${hasSecs ? `<tr class="jr-secs">${th(cols[0], true)}${th(cols[1], true)}${secs.map((x) => `<th colspan="${x.n}" title="${esc(x.name || "Бүлэггүй")}">${esc(x.name || (noLesSecs ? "Хичээл" : "—"))}</th>`).join("")}${tail.map((x) => th(x, true)).join("")}</tr>` : ""}
       <tr>${hasSecs ? "" : th(cols[0]) + th(cols[1])}${mid.map((x) => th(x)).join("")}${hasSecs ? "" : tail.map((x) => th(x)).join("")}</tr></thead>`;
     // Тоо: бүлэг/архивын тоолол (бүх суралцагчаар) байвал түүгээр; хуудас хязгаарлагдсан бол хэлнэ.
     const gc = jrView.group && jrGroups().find((g) => jrLow(g.name) === jrLow(jrView.group));
@@ -2739,17 +2783,24 @@ async function courseEditor(id) {
     const cfg = jrConf.cfg, uni = cfg?.on ? jrNum(cfg.out_of, 1) : "";
     const sortLb = sKey ? `${jrColLabel(sKey === "final" ? { key: "final" } : jrColBy(sKey))} ${sDesc ? "↓" : "↑"}` : "";
     const chips = jrSFActive() ? `<div class="jr-filters" role="group" aria-label="Идэвхтэй эрэмбэ, шүүлт">${sKey ? `<button type="button" class="jr-fchip" data-jr-sortdel title="Эрэмбийг арилгах">Эрэмбэ: ${esc(sortLb)} <b aria-hidden="true">✕</b></button>` : ""}${jrSF.f.map((f, i) => `<button type="button" class="jr-fchip" data-jr-fdel="${i}" title="Шүүлтийг арилгах">${esc(jrCondLabel(f))} <b aria-hidden="true">✕</b></button>`).join("")}${jrSF.f.length ? `<button type="button" class="jr-fclear" data-jr-fclear>Шүүлт арилгах</button><span class="muted small">${nFilt} суралцагч тохирлоо</span>` : ""}</div>` : "";
-    const tools = jrConf.has ? `<button class="btn btn-glass btn-sm" data-jr-addcol title="Гар дүнгийн багана нэмэх (ам шалгалт, ирц, цаасан даалгавар…)">${ico("plus", 15)}Багана</button><button class="btn btn-glass btn-sm" data-jr-grading title="Нийт дүнг хэрхэн тооцох: арга, жин, хуваарь">${ico("gear", 15)}${cfg ? "Дүнгийн тохиргоо" : "Нийт дүн тооцох"}</button>` : "";
+    // Платформын хэмжүүрийн мөр: хэзээ тооцсон, гараар шинэчлэх; давхар тооцооны сануулга (зөвхөн дүн асаалттай үед сервер өгнө).
+    const M = jrMet(), mWait = !!(M?.wanted && !M.loaded), mws = M?.warnings || [];
+    const mbar = M && jrConf.has && (M.wanted || cols.some((x) => x.t === "met")) ? `<div class="jr-mbar"><span class="muted small">${ico("target", 14)}Платформын хэмжүүр · ${M.loaded && M.built_at ? `тооцсон ${esc(fmtDate(M.built_at))}` : "тооцоолж байна…"} · 5 минут тутам шинэчлэгдэнэ${M.loaded && M.partial ? " · <b class=\"jr-warn\">хязгаарт хүрсэн тул дутуу</b>" : ""}</span><button type="button" class="btn btn-ghost btn-sm" data-jr-mref title="Хэмжилтийг яг одоо дахин тооцуулах">↻ Хэмжилт шинэчлэх</button></div>
+      ${mws.length ? `<div class="jr-mwarn" role="status"><b>⚠ Давхар тооцоо</b><span>${esc(mws[0].text)}${mws.length > 1 ? ` <small>(+${mws.length - 1} сануулга)</small>` : ""}</span><button type="button" class="btn btn-glass btn-sm" data-jr-grading>Дүнгийн тохиргоо</button></div>` : ""}` : "";
+    if (mWait && jrMRetry < 3) { clearTimeout(jrMRT); jrMRT = setTimeout(() => { jrMRetry++; if (!jrEd && !jrQBusy && $("#journal")) loadJournal(); }, 6000); } // сервер ар талд тооцоолсоор (CONTRACT §8)
+    else if (!mWait) jrMRetry = 0;
+    const tools = jrConf.has ? `<button class="btn btn-glass btn-sm" data-jr-addcol aria-haspopup="menu" title="Платформын хэмжүүрийг харуулах/нуух, гар дүнгийн багана нэмэх (ам шалгалт, ирц, цаасан даалгавар…)">${ico("plus", 15)}Багана</button><button class="btn btn-glass btn-sm" data-jr-grading title="Нийт дүнг хэрхэн тооцох: арга, жин, хуваарь">${ico("gear", 15)}${cfg ? "Дүнгийн тохиргоо" : "Нийт дүн тооцох"}</button>` : "";
     box.innerHTML = `<div class="jr-head"><div><h2>Журнал</h2><span class="muted small">${tot} ${what}${more ? ` (сүүлд идэвхтэй ${V.length}-г харуулж байна — бусдыг нэрээр хайна уу)` : ""}${nRecent ? ` · <b class="jr-live-n"><i class="jr-live"></i>${nRecent} идэвхтэй</b>` : ""} · ${L.length} хичээл</span></div>
         ${jrConf.has ? `<label class="jr-uni${cfg?.on ? " on" : ""}" title="Бүх хичээлийн дунджийг энэ хуваарьт шилжүүлж «Нэгдсэн» баганад тооцно. Жишээ: 70 гэвэл 80%-ийн дундаж 56 болно. Хоосон орхивол тооцохгүй."><span>Нэгдсэн хувь</span><span class="jr-uni-in"><input data-jr-outof inputmode="decimal" autocomplete="off" maxlength="6" placeholder="—" value="${esc(uni)}" aria-label="Нэгдсэн хувь" aria-describedby="jrUniErr"><i aria-hidden="true">%</i></span></label>` : ""}
         <div class="jr-sort" role="group" aria-label="Эрэмбэлэх"><button type="button" data-jr-sort="active" aria-pressed="${!jrSF.sort}">${ico("chart", 14)}Идэвхээр</button><button type="button" data-jr-sort="name" aria-pressed="${jrSF.sort === "name:asc"}">А–Я</button></div>
         <label class="rail-search jr-search">${ico("search", 15)}<input type="search" placeholder="Нэрээр шүүх…" value="${esc(q)}" aria-label="Нэрээр шүүх"></label>
         ${tools}<button class="btn btn-glass btn-sm" data-jr-csv>${ico("files", 15)}Excel</button></div>
       <p class="form-error jr-uni-err" id="jrUniErr" role="alert" hidden></p>
-      ${jr.partial || jrAll?.partial ? `<p class="jr-partial" role="status">⚠ Өгөгдөл бүрэн ачаалагдаагүй — дүн буруу байж болно. Түр хүлээгээд хуудсаа сэргээнэ үү.</p>` : ""}
+      ${jr.partial || jrAll?.partial ? `<p class="jr-partial" role="status">⚠ ${mWait ? "Платформын хэмжүүр тооцоологдож байна — хэдэн секундийн дараа автоматаар шинэчлэгдэнэ." : "Өгөгдөл бүрэн ачаалагдаагүй — дүн буруу байж болно. Түр хүлээгээд хуудсаа сэргээнэ үү."}</p>` : ""}
+      ${mbar}
       ${jrChipsHTML()}${chips}
       ${jrView.archived ? `<p class="muted small jr-note">Архивласан суралцагч үндсэн журналд харагдахгүй ч өгөгдөл нь хадгалагдсан хэвээр. Нэр дээр нь дарж журналд сэргээнэ${shared ? "" : " эсвэл суралцахуйн өгөгдлийг нь бүрмөсөн устгана"}.</p>` : ""}
-      <div class="jr-legend"><span class="jr-c ok">68</span>дууссан<span class="jr-c part">24</span>үзэж байна<span class="jr-c bad">40%</span>тэнцээгүй<span class="jr-c wait">✓</span>дүгнээгүй<span class="jr-c disq">⛔</span>хуулах оролдлого${jrConf.has ? `<span class="jr-c jr-x">Ч</span>чөлөөтэй<span class="jr-c jr-x jr-xb">Т</span>тасалсан` : ""}</div>
+      <div class="jr-legend"><span class="jr-c ok">68</span>дууссан<span class="jr-c part">24</span>үзэж байна<span class="jr-c bad">40%</span>тэнцээгүй<span class="jr-c wait">✓</span>дүгнээгүй<span class="jr-c disq">⛔</span>хуулах оролдлого${jrConf.has ? `<span class="jr-c jr-x">Ч</span>чөлөөтэй<span class="jr-c jr-x jr-xb">Т</span>тасалсан` : ""}${cols.some((x) => x.t === "met") ? `<span class="jr-c jr-met ok">78</span>хэмжүүр 70+<span class="jr-c jr-met jr-prov">44</span>урьдчилсан<span class="jr-c jr-met jr-na">—</span>өгөгдөлгүй` : ""}</div>
       <datalist id="jrGroups">${jrGroupOpts()}</datalist>
       ${S.length ? `<div class="jr-wrap"><table class="jr-t${jrOn() ? " jr-on" : ""}">${head}<tbody>${rows.join("")}</tbody><tfoot>${jrFootHTML(S)}</tfoot></table></div>
       <div class="jr-status"><span data-jr-selinfo aria-live="polite">${JR_HINT}</span><span class="jr-savest" data-jr-savest aria-live="polite"></span></div>` : `<div class="empty">${conds.length && !ql ? "Шүүлтэд тохирох суралцагч алга." : jrEmpty(ql)}</div>`}`;
@@ -2873,7 +2924,7 @@ async function courseEditor(id) {
     const rec = []; let batch = jrBat[jrBat.length - 1];
     for (const x of cells) {
       const cur = jrMk(x.uid, x.mid) || {}, before = { v: cur.v ?? null, m: cur.m || "" };
-      const after = { v: x.mid.startsWith("l:") ? null : x.v === undefined ? before.v : x.v, m: x.m === undefined ? before.m : x.m };
+      const after = { v: (x.mid.startsWith("l:") || x.mid.startsWith("m:")) ? null : x.v === undefined ? before.v : x.v, m: x.m === undefined ? before.m : x.m };
       if (before.v === after.v && before.m === after.m) continue;
       const k = x.uid + "|" + x.mid;
       if (!batch || batch.src !== src || batch.cells.size >= 2000) jrBat.push((batch = { src, cells: new Map(), t: Date.now() }));
@@ -2900,7 +2951,7 @@ async function courseEditor(id) {
     const edits = [];
     for (const o of list) {
       const mk = jrMk(o.uid, o.col) || {}, v = mk.v ?? null, m = mk.m || "", e = { uid: o.uid, col: o.col, base: mk.ver || 0 };
-      if (!o.col.startsWith("l:") && v !== o.before.v) e.v = v;
+      if (!o.col.startsWith("l:") && !o.col.startsWith("m:") && v !== o.before.v) e.v = v;
       if (m !== o.before.m) e.m = m;
       if ("v" in e || "m" in e) edits.push(e); // буцаад анхны утгаа авсан нүдийг илгээхгүй
     }
@@ -2963,6 +3014,7 @@ async function courseEditor(id) {
     const t = jrNorm(raw), low = t.toLowerCase();
     if (!t) return { v: null, m: "" };
     if (low === "ч" || low === "ex") return { m: "EX" };
+    if (col.t === "met") return low === "т" || low === "ab" ? { err: JR_MET_ONLY_EX, why: "«Т» — хэмжүүрийн нүдэнд болохгүй" } : { ro: true };
     if (low === "т" || low === "ab") return { m: "AB" };
     if (col.t === "les") return { ro: true };
     if (col.col.kind === "pass") {
@@ -2980,9 +3032,11 @@ async function courseEditor(id) {
   const jrAsgInline = (col, uid) => col?.t === "les" && col.l.kind === "assignment" && !col.l.rubric && !!jrCellsOf(uid)[col.l.id]?.asg && !jrMk(uid, col.mid)?.m;
   const jrEdKind = (kind) => (kind === "alias" || kind === "group" ? kind : jrColBy(kind)?.t === "man" ? "mark" : "asg");
   // Сонголт дахь дүнгийн (хичээл, гар багана) нүднүүд.
-  const jrSelCells = () => { const s = jrGrid?.sel(), out = []; if (!s) return out; const cs = s.cols.map(jrColBy).filter((x) => x && (x.t === "les" || x.t === "man")); for (const uid of s.rows) for (const col of cs) out.push({ uid, col }); return out; };
+  const jrSelCells = () => { const s = jrGrid?.sel(), out = []; if (!s) return out; const cs = s.cols.map(jrColBy).filter((x) => x && (x.t === "les" || x.t === "man" || x.t === "met")); for (const uid of s.rows) for (const col of cs) out.push({ uid, col }); return out; };
+  const JR_MET_ONLY_EX = "Хэмжүүрийн нүдэнд зөвхөн «Ч» (чөлөөлөх) тэмдэг тавина";
   const jrSetMark = (m) => {
-    const cells = jrSelCells(); if (!cells.length) return;
+    const all = jrSelCells(), cells = m === "AB" ? all.filter((x) => x.col.t !== "met") : all; // хэмжүүрийн нүдэнд «Т» тавихгүй (CONTRACT §4.2)
+    if (!cells.length) { if (all.length) toast(JR_MET_ONLY_EX, true); return; }
     const off = cells.length === 1 && jrMk(cells[0].uid, cells[0].col.mid)?.m === m; // нэг нүдэнд дахин дарвал арилна
     const n = jrApply("grid", cells.map(({ uid, col }) => ({ uid, mid: col.mid, m: off ? "" : m })));
     if (n > 1) toast(`${n} нүдэнд «${m === "EX" ? "Ч" : "Т"}» тэмдэг тавилаа — буцаах бол энд дарна уу`, false, () => jrUndoDo(false));
@@ -2997,7 +3051,7 @@ async function courseEditor(id) {
     const s = jrGrid?.sel(); if (!s || s.rows.length < 2) return toast("Доош бөглөхийн тулд хэд хэдэн мөр сонгоно уу (Shift+↓)");
     const out = [];
     for (const col of s.cols.map(jrColBy)) {
-      if (!col || (col.t !== "les" && col.t !== "man")) continue;
+      if (!col || (col.t !== "les" && col.t !== "man" && col.t !== "met")) continue;
       const src = jrMk(s.rows[0], col.mid) || {};
       for (const uid of s.rows.slice(1)) out.push({ uid, mid: col.mid, v: src.v ?? null, m: src.m || "" });
     }
@@ -3007,7 +3061,7 @@ async function courseEditor(id) {
   // Хуулах: тоог түүхийгээр (78, «78%» биш) TSV + HTML хүснэгтээр — Excel-д шууд тоо болж бууна.
   const jrCopyRows = (heads) => {
     const s = jrGrid?.sel(); if (!s) return null;
-    const cs = s.cols.map(jrColBy).filter(Boolean), rows = heads ? [cs.map((x) => (x.t === "les" ? `${jrPos(x.l)} ${x.l.title}` : x.t === "man" ? x.col.title : jrColLabel(x)))] : [];
+    const cs = s.cols.map(jrColBy).filter(Boolean), rows = heads ? [cs.map((x) => (x.t === "les" ? `${jrPos(x.l)} ${x.l.title}` : x.t === "man" ? x.col.title : x.t === "met" ? x.d.title : jrColLabel(x)))] : [];
     for (const uid of s.rows) { const st = jrFind(uid); if (st) rows.push(cs.map((x) => jrRaw(x, st))); }
     return rows;
   };
@@ -3032,11 +3086,11 @@ async function courseEditor(id) {
       const uid = jrRowKeys[r0 + i], col = cols[c0 + j], s = uid && jrFind(uid);
       if (!s || !col) { ro++; return; }
       if (col.t === "group") { const g = jrNorm(raw).slice(0, 40); if (g === (s.group || "")) same++; else if (groups.length < 50) groups.push({ uid, group: g }); else ro++; return; }
-      if (col.t !== "les" && col.t !== "man") { ro++; return; }
+      if (col.t !== "les" && col.t !== "man" && col.t !== "met") { ro++; return; }
       const r = jrParseMark(col, raw), cur = jrMk(uid, col.mid) || {};
       if (r.ro) { ro++; return; }
       if (r.err) { bad.push(r.why); return; }
-      const v = col.t === "les" ? null : r.v === undefined ? cur.v ?? null : r.v, m = r.m === undefined ? cur.m || "" : r.m;
+      const v = col.t === "les" || col.t === "met" ? null : r.v === undefined ? cur.v ?? null : r.v, m = r.m === undefined ? cur.m || "" : r.m;
       if (v === (cur.v ?? null) && m === (cur.m || "")) { same++; return; }
       ok.push({ uid, mid: col.mid, v, m });
     }));
@@ -3049,7 +3103,7 @@ async function courseEditor(id) {
     if (total === 1) { if (bad.length) return toast(`Буулгасангүй: ${bad[0]}`, true); if (ro) return toast("Энэ нүдэнд бичих боломжгүй", true); if (n) run(); return; }
     const m = jrModal(`<span class="eyebrow">Буулгах</span><h3 class="h3">${total} нүд буулгах гэж байна</h3>
       <p class="jr-paste-sum"><b>${n} нүд шинэчлэгдэнэ</b>${bad.length ? ` · <span class="an-bad">${bad.length} алдаатай (${esc(bad[0])}${bad.length > 1 ? " …" : ""})</span>` : ""}${ro ? ` · ${ro} бичих боломжгүй` : ""}${same ? ` · ${same} өөрчлөгдөхгүй` : ""}</p>
-      <p class="muted small">Идэвхтэй нүднээс баруун, доош байрлалаар буулгана. Гар баганад оноо эсвэл Ч/Т, хичээлийн нүдэнд зөвхөн Ч/Т, «Бүлэг» баганад 50 хүртэл мөр бичигдэнэ. Алдаатай, бичих боломжгүй нүдийг алгасна.</p>
+      <p class="muted small">Идэвхтэй нүднээс баруун, доош байрлалаар буулгана. Гар баганад оноо эсвэл Ч/Т, хичээлийн нүдэнд зөвхөн Ч/Т, платформын хэмжүүрийн нүдэнд зөвхөн Ч, «Бүлэг» баганад 50 хүртэл мөр бичигдэнэ. Алдаатай, бичих боломжгүй нүдийг алгасна.</p>
       <div class="jr-acts jr-acts-end"><button type="button" class="btn btn-ghost btn-sm" data-close>Болих</button><button type="button" class="btn btn-gold btn-sm" data-jr-paste-go${n ? "" : " disabled"}>Хэрэглэх</button></div>`, 520);
     $("[data-jr-paste-go]", m).addEventListener("click", () => { jrClose(m); run(); });
     $(n ? "[data-jr-paste-go]" : "[data-close]", m).focus();
@@ -3161,6 +3215,7 @@ async function courseEditor(id) {
     if (col.t === "name") return detail ? jrStudentModal(uid, true) : jrEdit(uid, "alias");
     if (col.t === "group") return jrEdit(uid, "group");
     if (col.t === "man") return jrEdit(uid, col.key);
+    if (col.t === "met") return jrMetCellMenu(uid, col);
     if (col.t === "les") return !detail && jrAsgInline(col, uid) ? jrEdit(uid, col.key) : jrCellModal(uid, col.l.id);
     if (col.t === "fin") return jrGradeModal(uid);
     return jrStudentModal(uid);
@@ -3206,7 +3261,7 @@ async function courseEditor(id) {
     if (k === "Delete" || k === "Backspace") { jrClearSel(); return hit(); }
     if (k === "?") { jrHelp(); return hit(); }
     if (k.length === 1 && !e.repeat) {
-      const low = k.toLowerCase(), grade = col.t === "les" || col.t === "man";
+      const low = k.toLowerCase(), grade = col.t === "les" || col.t === "man" || col.t === "met";
       if (grade && jrConf.has && (low === "ч" || low === "т")) { jrSetMark(low === "ч" ? "EX" : "AB"); return hit(); }
       if (col.t === "group") { jrEdit(uid, "group", { value: k, s0: 1, s1: 1 }); return hit(); } // бүлгийн нүдэнд шууд бичиж эхэлнэ (Excel шиг)
       if (col.t === "man" || (/\d/.test(k) && jrAsgInline(col, uid))) { jrEdit(uid, key, { value: k, s0: 1, s1: 1 }); return hit(); }
@@ -3236,6 +3291,12 @@ async function courseEditor(id) {
     if (e.shiftKey && jrGrid.active()) { e.preventDefault(); jrGrid.extendTo(uid, key, { scroll: false }); return; }
     jrGrid.setActive(uid, key, { focus: false, scroll: false });
     if (cell.tagName === "TD") { jrDragSel = true; window.addEventListener("mouseup", () => { jrDragSel = false; }, { once: true }); }
+  };
+  // Хэмжүүрийн нүдэн дээр баруун товч — нүдний цэс («Яаж бодогдсон бэ?», «Чөлөөлөх (Ч)»).
+  const onJrCtx = (e) => {
+    const td = jr && e.target.closest?.("#journal tbody tr[data-uid] > td[data-c^='m:']"); if (!td) return;
+    const col = jrColBy(td.dataset.c); if (!col || col.t !== "met") return;
+    e.preventDefault(); jrGrid?.setActive(td.parentElement.dataset.uid, col.key, { focus: false, scroll: false }); jrMetCellMenu(td.parentElement.dataset.uid, col);
   };
   const onJrMouseOver = (e) => {
     if (!jrDragSel || !(e.buttons & 1) || jrEd) return;
@@ -3342,6 +3403,7 @@ async function courseEditor(id) {
             <label class="check"><input type="radio" name="mode" value="weighted"${st.mode === "weighted" ? " checked" : ""}> Ангиллын жинтэй</label></fieldset></div>
         <div class="jr-gsec" data-jr-cats></div>
         <div class="jr-gsec" data-jr-lc></div>
+        <div class="jr-gsec jr-msec" data-jr-met hidden></div>
         <div class="jr-gsec"><h4>Дүнгийн хуваарь</h4><div class="jr-meta-f jr-g3"><label>Хуваарь<select name="preset">${scales.map(([v, t]) => opt(v, t, st.scale?.preset || "pct")).join("")}</select></label>
           <label>Тэнцэх босго, %<input name="pass" inputmode="decimal" maxlength="5" value="${esc(jrNum(st.pass))}" autocomplete="off"></label>
           <label>Бутархайн орон<select name="round">${[0, 1, 2].map((v) => opt(String(v), String(v), String(st.round ?? 1))).join("")}</select></label></div></div>
@@ -3350,7 +3412,7 @@ async function courseEditor(id) {
         <p class="form-error" role="alert"></p>
         <div class="jr-acts jr-acts-end" data-jr-step1><button type="button" class="btn btn-ghost btn-sm" data-close>Болих</button><button class="btn btn-gold btn-sm">Хадгалах</button></div>
         <div class="jr-dry" data-jr-dry hidden></div></form>`, 720);
-    const f = $("form", m), F = f.elements, err = $(".form-error", f), catsBox = $("[data-jr-cats]", f), lcBox = $("[data-jr-lc]", f), dry = $("[data-jr-dry]", f), step1 = $("[data-jr-step1]", f);
+    const f = $("form", m), F = f.elements, err = $(".form-error", f), catsBox = $("[data-jr-cats]", f), lcBox = $("[data-jr-lc]", f), metBox = $("[data-jr-met]", f), dry = $("[data-jr-dry]", f), step1 = $("[data-jr-step1]", f);
     const mode = () => (F.mode.value === "weighted" ? "weighted" : "avg");
     const draw = () => {
       const w = mode() === "weighted", sum = st.cats.reduce((a, k) => a + (+k.w || 0), 0);
@@ -3361,6 +3423,99 @@ async function courseEditor(id) {
       lcBox.innerHTML = `<h4>${w ? "Хичээл → ангилал" : "Нийт дүнд тооцох хичээл"}</h4><div class="jr-lc">${L.map((l) => { const v = st.lesson_cat[l.id], def = st.cats.find((k) => k.id === kindCat[l.kind]);
         return `<label class="jr-lc-r${w ? "" : " check"}">${w ? "" : `<input type="checkbox" data-lc="${esc(l.id)}"${v === "" ? "" : " checked"}>`}<span>${jrPos(l)} · ${esc(l.title)} <small class="muted">${kindName[l.kind] || ""}</small></span>${w ? `<select data-lc="${esc(l.id)}" aria-label="${esc(l.title)} — ангилал">${opt("__d", `Анхдагч (${def ? def.name : "ангилалгүй"})`, v === undefined ? "__d" : "")}${st.cats.map((k) => opt(k.id, k.name, v)).join("")}${opt("__x", "Тооцохгүй", v === "" ? "__x" : "")}</select>` : ""}</label>`; }).join("") || `<p class="muted small">Хичээл алга.</p>`}</div>
         ${jrManCols().length ? `<p class="muted small">Гар баганууд (${jrManCols().map((x) => esc(x.short || x.title)).join(", ")}) үргэлж тооцогдоно — ангиллыг нь баганын цэснээс «Багана засах»-аар солино.</p>` : ""}`;
+      drawMet();
+    };
+    /* «Платформын хэмжүүр»: Харуулах / Дүнд тооцох / Ангилал (жинтэй аргад). Мэдээллийн хэмжүүрийг тооцохгүй. Засварлах бүрт
+       dry_run-аар серверийн давхар тооцооны сануулгыг авна (хадгалалтыг хорихгүй); тодорхой засвартай сануулгад «Засах». */
+    const MD = jrMetDefs(), mById = new Map(MD.map((d) => [d.id, d]));
+    const catIds = () => new Set(st.cats.map((k) => k.id));
+    st.mets = MD.map((d) => ({ id: d.id, show: !!d.show, count: d.kind === "score" && !!d.count, cat: d.cat && catIds().has(d.cat) ? d.cat : "" }));
+    const metOf = (id) => st.mets.find((x) => x.id === id);
+    let mws = [], mwSeq = 0, mwT = 0, mwBusy = false;
+    const drawMet = () => {
+      metBox.hidden = !MD.length; if (!MD.length) return;
+      const w = mode() === "weighted";
+      const row = (x) => { const d = mById.get(x.id), info = d.kind === "info", dc = st.cats.find((k) => k.id === jrMetCatDef(x.id));
+        return `<div class="jr-mrow${w ? " w" : ""}"><span class="jr-mname"><b>${esc(d.title)}</b><small class="muted">${esc(d.hint || "")}</small></span>
+          <label class="check"><input type="checkbox" data-ms="${esc(x.id)}"${x.show ? " checked" : ""}> Харуулах</label>
+          <label class="check"${info ? ` title="Зөвхөн мэдээллийн зориулалттай — нийт дүнд тооцох боломжгүй"` : ""}><input type="checkbox" data-mc="${esc(x.id)}"${x.count && !info ? " checked" : ""}${info ? " disabled" : ""}> Дүнд тооцох</label>
+          ${w && !info ? `<select data-mk="${esc(x.id)}" aria-label="${esc(d.title)} — ангилал"${x.count ? "" : " disabled"}>${opt("", `Анхдагч (${dc ? dc.name : JR_MCAT[jrMetCatDef(x.id)] + " — алга"})`, x.cat)}${st.cats.map((k) => opt(k.id, k.name, x.cat)).join("")}</select>` : w ? `<span></span>` : ""}</div>`; };
+      metBox.innerHTML = `<h4>Платформын хэмжүүр</h4>
+        <p class="jr-mrule"><b>Нэгдсэн оноо ЭСВЭЛ тусдаа хэмжүүрийг тооцно — хоёуланг нь биш.</b> «Суралцахуйн оноо» нь 8 хэмжүүрийн дундаж; «Үр дүн», «Хэрэглээ» нь шалгалт, даалгаврын оноог аль хэдийн агуулдаг.</p>
+        <div class="jr-mlist">${JR_MGROUPS.map(([g, ids]) => `<b class="jr-mgrp">${g}</b>` + ids.map(metOf).filter(Boolean).map(row).join("")).join("")}</div>
+        <p class="muted small">Хоосон, урьдчилсан, «Ч» тэмдэгтэй хэмжүүр нийт дүнд 0 болж орохгүй — тооцоонд орохгүй. ${w ? "Хэмжүүр өөрийн ангилалдаа (анхдагч: «Хамтын ажиллагаа» эсвэл «Суралцахуй») жинтэй орно." : "Тооцох хэмжүүр бүр нэг багана болж энгийн дунджид орно."}</p>
+        <div class="jr-acts"><button type="button" class="btn btn-glass btn-sm" data-met-preset>Зөвлөмжийн тохиргоо</button><small class="muted">Жинтэй: Шалгалт 40 · Даалгавар 30 · Гар дүн 10 · Хичээл (идэвх) 10 · Хамтын ажиллагаа 10; зөвхөн «Хамтын ажиллагаа»-г тооцно, 8 хэмжүүр харагдана.</small></div>
+        <div class="jr-mws" data-jr-mws aria-live="polite"></div>`;
+      drawMws();
+    };
+    const MW_FIX = { outcome_with_exams: "uncount", application_with_asg: "uncount", collab_not_applicable: "uncount", metric_cat_missing: "cat" };
+    const drawMws = () => {
+      const box = $("[data-jr-mws]", metBox); if (!box) return;
+      box.innerHTML = mws.length ? `<b class="jr-mws-h">Сануулга${mwBusy ? " · шалгаж байна…" : ""}</b><ul>${mws.map((x) => {
+        const ids = (x.ids || []).join(","), fx = x.code === "learn_with_dims" ? `<button type="button" class="btn btn-ghost btn-sm" data-mfix="nolearn">Засах: нэгдсэн оноог тооцохгүй</button><button type="button" class="btn btn-ghost btn-sm" data-mfix="nodims">Засах: тусдаа хэмжүүрийг тооцохгүй</button>`
+          : MW_FIX[x.code] === "uncount" ? `<button type="button" class="btn btn-ghost btn-sm" data-mfix="uncount:${esc(ids)}">Засах: тооцохгүй болгох</button>`
+          : MW_FIX[x.code] === "cat" ? `<button type="button" class="btn btn-ghost btn-sm" data-mfix="cat:${esc(ids)}">Засах: ангилалд 10 жин өгөх</button>` : "";
+        return `<li class="jr-mw-${esc(x.level || "info")}"><span>${esc(x.text)}</span>${fx ? `<span class="jr-acts">${fx}</span>` : ""}</li>`; }).join("")}</ul>` : mwBusy ? `<small class="muted">Давхар тооцоог шалгаж байна…</small>` : "";
+    };
+    // Одоогийн маягтаар dry_run (хадгалахгүй) — зөвхөн сануулгыг авна. Хэт олон хүсэлт (429) бол чимээгүй алгасна.
+    const chk = (now) => {
+      if (!MD.length) return;
+      clearTimeout(mwT);
+      mwT = setTimeout(async () => {
+        if (!m.isConnected || !dry.hidden) return;
+        pull();
+        const raw = F.out_of.value.trim(), n = raw ? G.parseNum(raw) : null, p = G.parseNum(F.pass.value);
+        if ((raw && (n == null || n <= 0 || n > 100)) || p == null || p < 0 || p > 100 || st.cats.some((k) => !(k.w >= 0 && k.w <= 100))) return;
+        const k = ++mwSeq; mwBusy = true; drawMws();
+        try { const r = await jrCfgPut(mutFor(n == null ? null : Math.round(n * 10) / 10, p), true); if (k === mwSeq) mws = r.warnings || []; }
+        catch { /* 429, сүлжээ — дараагийн засвараар дахин */ }
+        finally { if (k === mwSeq) { mwBusy = false; drawMws(); } }
+      }, now ? 0 : 1000); // dry_run нь тохиргоо хадгалахтай нэг хязгаарлагчийг (2 с тутам 1, 20 нөөц) хуваалцана — ойр ойрхон бүү илгээ
+    };
+    const pullMet = () => {
+      $$("[data-ms]", metBox).forEach((el) => { const x = metOf(el.dataset.ms); if (x) x.show = el.checked; });
+      $$("[data-mc]", metBox).forEach((el) => { const x = metOf(el.dataset.mc); if (x) x.count = !el.disabled && el.checked; });
+      $$("[data-mk]", metBox).forEach((el) => { const x = metOf(el.dataset.mk); if (x) x.cat = el.value; });
+    };
+    // Жинтэй аргад тооцох болгосон хэмжүүрийн ангилал алга бол 0 жинтэй анхдагч ангилал нэмнэ (CONTRACT §1 — клиент нэмнэ).
+    const autoCats = new Set(); // ensureCats нэмсэн 0 жинтэй ангилал — хэрэглэгдэхгүй бол хадгалахгүй
+    const ensureCats = () => {
+      if (mode() !== "weighted") return false;
+      let ch = false;
+      for (const x of st.mets) { if (!x.count) continue; const id = x.cat || jrMetCatDef(x.id); if (!st.cats.some((k) => k.id === id) && st.cats.length < 12) { st.cats.push({ id, name: JR_MCAT[id] || "Хэмжүүр", w: 0 }); autoCats.add(id); ch = true; } }
+      return ch;
+    };
+    const metFix = (a) => {
+      pull();
+      if (a === "nolearn") { const x = metOf("learn"); if (x) x.count = false; }
+      else if (a === "nodims") { for (const x of st.mets) if (x.id !== "learn" && mById.get(x.id)?.kind === "score") x.count = false; }
+      else if (a.startsWith("uncount:")) { for (const id of a.slice(8).split(",")) { const x = metOf(id); if (x) x.count = false; } }
+      else if (a.startsWith("cat:")) {
+        for (const id of a.slice(4).split(",")) {
+          const x = metOf(id); if (!x) continue; const cid = x.cat || jrMetCatDef(id), k = st.cats.find((y) => y.id === cid);
+          if (k) { if (!(k.w > 0)) k.w = 10; } else if (st.cats.length < 12) st.cats.push({ id: cid, name: JR_MCAT[cid] || "Хэмжүүр", w: 10 });
+        }
+      }
+      draw(); chk(true);
+    };
+    // «Зөвлөмжийн тохиргоо» (SPEC §4.8): жинтэй; Шалгалт 40, Даалгавар 30, Гар дүн 10, Хичээл (идэвх) 10, Хамтын ажиллагаа 10;
+    // зөвхөн «Хамтын ажиллагаа» тооцогдоно, суралцахуйн оноо ба 8 хэмжүүр харагдана. Одоогийн жинг дарах бол асууна.
+    const JR_PRESET = [{ id: "exam", name: "Шалгалт", w: 40 }, { id: "asg", name: "Даалгавар", w: 30 }, { id: "manual", name: "Гар дүн", w: 10 }, { id: "lesson", name: "Хичээл (идэвх)", w: 10 }, { id: "collab", name: "Хамтын ажиллагаа", w: 10 }];
+    const metPreset = () => {
+      pull();
+      const same = st.mode === "weighted" && JR_PRESET.every((d) => st.cats.find((k) => k.id === d.id)?.w === d.w) && st.cats.every((k) => JR_PRESET.some((d) => d.id === k.id) || !(k.w > 0));
+      // Тооцох арга (энгийн дундаж → жинтэй), жин, тооцох хэмжүүр өөрчлөгдөх, эсвэл «Нэгдсэн хувь» хоосон (нийт дүн унтраатай)
+      // бол асууна — багш юу өөрчлөгдөхийг мэдэж байж зөвшөөрнө.
+      const turnOn = !F.out_of.value.trim();
+      const sameMets = st.mets.every((x) => x.count === (x.id === "collab"));
+      if ((!same || !sameMets || turnOn) && !confirm("Зөвлөмжийн тохиргоог тавих уу?\n• Тооцох арга — ангиллын жинтэй: Шалгалт 40 · Даалгавар 30 · Гар дүн 10 · Хичээл (идэвх) 10 · Хамтын ажиллагаа 10 (бусад ангиллын жин 0).\n• Дүнд зөвхөн «Хамтын ажиллагаа» тооцогдоно; «Суралцахуйн оноо» ба 8 хэмжүүрийн багана журналд харагдана.\n" + (turnOn ? "• «Нэгдсэн хувь» хоосон байгаа тул 100 болгож нийт дүнг асаана.\n" : "") + "(«Хадгалах» дарах хүртэл хадгалагдахгүй.)")) return;
+      F.mode.value = "weighted"; st.mode = "weighted";
+      for (const d of JR_PRESET) { const k = st.cats.find((y) => y.id === d.id); if (k) k.w = d.w; else st.cats.push({ ...d }); }
+      for (const k of st.cats) if (!JR_PRESET.some((d) => d.id === k.id)) k.w = 0;
+      for (const x of st.mets) { const d = mById.get(x.id); if (d.kind !== "score") continue; x.show = true; x.count = x.id === "collab"; if (x.id === "collab") x.cat = "collab"; }
+      if (turnOn) F.out_of.value = "100"; // нийт дүн тооцогдохын тулд (асуултад дурдсан)
+      draw(); chk(true);
+      toast("Зөвлөмжийн тохиргоог тавилаа" + (turnOn ? " («Нэгдсэн хувь» 100 — нийт дүн асна)" : "") + " — шалгаад «Хадгалах» дарна уу");
     };
     // Маягтаас st руу (дахин зурахын өмнө, хадгалахын өмнө).
     const pull = () => {
@@ -3371,26 +3526,38 @@ async function courseEditor(id) {
         if (el.type === "checkbox") { if (!el.checked) st.lesson_cat[lid] = ""; else if (st.lesson_cat[lid] === "") delete st.lesson_cat[lid]; }
         else if (el.value === "__d") delete st.lesson_cat[lid]; else st.lesson_cat[lid] = el.value === "__x" ? "" : el.value;
       });
+      pullMet();
     };
-    draw();
-    f.addEventListener("change", (e) => { if (e.target.name === "mode") { pull(); draw(); } else if (e.target.matches("[data-cw]")) { pull(); const k = document.activeElement; draw(); if (k?.matches?.("[data-cw],[data-cn]")) $(`.jr-cat[data-i="${k.closest(".jr-cat")?.dataset.i}"] ${k.matches("[data-cw]") ? "[data-cw]" : "[data-cn]"}`, catsBox)?.focus(); } });
+    draw(); chk(true);
+    f.addEventListener("change", (e) => {
+      if (e.target.closest?.("[data-jr-met]")) { pull(); if (e.target.matches("[data-mc]")) { ensureCats(); const id = e.target.dataset.mc; draw(); $(`[data-mc="${CSS.escape(id)}"]`, metBox)?.focus(); } }
+      else if (e.target.name === "mode") ensureCats();
+      chk();
+    });
+    f.addEventListener("change", (e) => { if (e.target.name === "mode") { pull(); ensureCats(); draw(); } else if (e.target.matches("[data-cw]")) { pull(); const k = document.activeElement; draw(); if (k?.matches?.("[data-cw],[data-cn]")) $(`.jr-cat[data-i="${k.closest(".jr-cat")?.dataset.i}"] ${k.matches("[data-cw]") ? "[data-cw]" : "[data-cn]"}`, catsBox)?.focus(); } });
     f.addEventListener("click", (e) => {
       const del = e.target.closest("[data-cat-del]");
       if (del) { pull(); const [k] = st.cats.splice(+del.closest(".jr-cat").dataset.i, 1); for (const lid in st.lesson_cat) if (st.lesson_cat[lid] === k.id) delete st.lesson_cat[lid]; return draw(); }
       if (e.target.closest("[data-cat-add]")) { pull(); st.cats.push({ id: "k" + Math.random().toString(36).slice(2, 8), name: "Шинэ ангилал", w: 0 }); draw(); const i = $$("[data-cn]", catsBox).pop(); i?.focus(); i?.select(); return; }
       if (e.target.closest("[data-cat-preset]")) { pull(); for (const d of JR_CATS) { const k = st.cats.find((y) => y.id === d.id); if (k) k.w = d.w; else st.cats.push({ ...d }); } for (const k of st.cats) if (!JR_CATS.some((d) => d.id === k.id)) k.w = 0; return draw(); }
+      if (e.target.closest("[data-met-preset]")) return metPreset();
+      const fx = e.target.closest("[data-mfix]"); if (fx) return metFix(fx.dataset.mfix);
+      if (e.target.closest("[data-cat-del], [data-cat-add], [data-cat-preset]")) chk();
       if (e.target.closest("[data-jr-dry-back]")) { dry.hidden = true; step1.hidden = false; return; }
       if (e.target.closest("[data-jr-dry-go]")) return save(e.target.closest("button"));
     });
     let outOf = null, pass = 60;
-    const mut = (c2) => {
+    const mut = (c2) => mutFor(outOf, pass)(c2);
+    const mutFor = (outOf, pass) => (c2) => {
       c2.on = outOf != null; if (outOf != null) c2.out_of = outOf;
-      c2.mode = st.mode; c2.cats = st.cats.map((k) => ({ id: k.id, name: k.name, w: k.w }));
+      const used = (id) => st.mets.some((x) => x.count && (x.cat || jrMetCatDef(x.id)) === id);
+      c2.mode = st.mode; c2.cats = st.cats.filter((k) => !(autoCats.has(k.id) && !(k.w > 0) && !used(k.id))).map((k) => ({ id: k.id, name: k.name, w: k.w }));
       const ids = new Set(c2.cats.map((k) => k.id));
       c2.lesson_cat = {}; for (const lid in st.lesson_cat) if (st.lesson_cat[lid] === "" || ids.has(st.lesson_cat[lid])) c2.lesson_cat[lid] = st.lesson_cat[lid];
       for (const x of c2.cols || []) if (x.cat && !ids.has(x.cat)) x.cat = "";
       c2.scale = F.preset.value === "custom" ? { preset: "custom", bands: c2.scale?.bands || st.scale?.bands || [] } : { preset: F.preset.value };
       c2.pass = pass; c2.missing = F.missing.value; c2.round = +F.round.value || 0;
+      if (MD.length) c2.metrics = st.mets.map((x) => { const y = { id: x.id, show: !!x.show, count: mById.get(x.id)?.kind === "score" && !!x.count }; if (x.cat && ids.has(x.cat)) y.cat = x.cat; return y; });
     };
     const save = async (b) => {
       b.disabled = true; err.textContent = "";
@@ -3462,15 +3629,8 @@ async function courseEditor(id) {
     if (col.t === "les" && col.l.kind === "assignment") h += "<hr>" + it("grade", "Хариунуудыг дүгнэх…");
     if (col.t === "man") h += "<hr>" + it("coledit", "Багана засах…") + it("coldel", "Багана устгах");
     if (col.t === "fin") h += "<hr>" + it("grading", "Дүнгийн тохиргоо…");
-    const m = document.createElement("div"); m.className = "jr-menu"; m.dataset.key = key; m.setAttribute("role", "menu"); m.setAttribute("aria-label", "Баганын цэс"); m.innerHTML = h;
-    document.body.append(m);
-    const place = () => { const r = anchor.getBoundingClientRect(), w = m.offsetWidth; m.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)) + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px"; };
-    place();
-    const out = (ev) => { if (!m.contains(ev.target) && !ev.target.closest?.("thead th[data-jr-col]")) jrColMenuClose(); };
-    const onScroll = (ev) => { if (!m.contains(ev.target)) jrColMenuClose(); };
-    m._kill = () => { m.remove(); document.removeEventListener("pointerdown", out, true); removeEventListener("scroll", onScroll, true); removeEventListener("resize", place); };
-    setTimeout(() => { if (jrMenuEl === m) { document.addEventListener("pointerdown", out, true); addEventListener("scroll", onScroll, true); addEventListener("resize", place); } }, 0);
-    jrMenuEl = m;
+    if (col.t === "met") h += "<hr>" + it("mhow", "Яаж бодогдсон бэ?") + it("mhide", "Баганыг нуух") + it("mcols", "Платформын хэмжүүр сонгох…");
+    const m = jrPopup(anchor, key, h, "Баганын цэс");
     const done = () => { jrColMenuClose(); jrSFChanged(); jrGrid?.focus(); };
     const run = (a) => {
       if (a.startsWith("sort:")) { const v = sk + a.slice(4); jrSF.sort = jrSF.sort === v ? "" : v; return done(); }
@@ -3480,19 +3640,147 @@ async function courseEditor(id) {
       if (a === "coledit") return jrColModal(col.col);
       if (a === "coldel") return jrColDel(col.col);
       if (a === "grading") return jrGradingModal();
+      if (a === "mhow") return jrMetHow(col.d);
+      if (a === "mhide") return jrMetSave({ [col.d.id]: false });
+      if (a === "mcols") return jrColsMenu($("#journal [data-jr-addcol]") || anchor);
     };
-    m.addEventListener("click", (ev) => { const b = ev.target.closest("[data-act]"); if (b) run(b.dataset.act); });
-    m.addEventListener("keydown", (ev) => {
+    jrPopupKeys(m, run, () => {
       const items = $$("button, input", m), i = items.indexOf(document.activeElement);
-      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); jrColMenuClose(true); }
-      else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); items[(i + (ev.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
-      else if (ev.key === "Enter" && ev.target.matches("input[data-n]")) {
+      return { items, i };
+    }, (ev) => {
+      if (ev.key === "Enter" && ev.target.matches("input[data-n]")) {
         ev.preventDefault();
-        const n = G.parseNum(ev.target.value); if (n == null) return ev.target.select();
-        const op = ev.target.dataset.n; jrSF.f = [...jrSF.f.filter((y) => !y.startsWith(`${op}:${sk}:`)), `${op}:${sk}:${n}`].slice(-20); done();
-      } else if (ev.key === "Tab") { jrColMenuClose(true); }
+        const n = G.parseNum(ev.target.value); if (n == null) { ev.target.select(); return true; }
+        const op = ev.target.dataset.n; jrSF.f = [...jrSF.f.filter((y) => !y.startsWith(`${op}:${sk}:`)), `${op}:${sk}:${n}`].slice(-20); done(); return true;
+      }
+      return false;
     });
     $("button", m)?.focus();
+  };
+  // Цэсний цонх (.jr-menu): толгой, нүд, «Багана» товчны доор. Гадна дарах, гүйлгэх, Esc — хаагдана. key — нээсэн газрын түлхүүр.
+  const jrPopup = (anchor, key, h, label, cls = "") => {
+    const m = document.createElement("div"); m.className = "jr-menu" + (cls ? " " + cls : ""); m.dataset.key = key; m.setAttribute("role", "menu"); m.setAttribute("aria-label", label); m.innerHTML = h;
+    document.body.append(m);
+    const place = () => { const r = anchor.getBoundingClientRect(), w = m.offsetWidth; m.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)) + "px"; m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px"; };
+    place();
+    const out = (ev) => { if (!m.contains(ev.target) && !ev.target.closest?.("thead th[data-jr-col]") && !anchor.contains(ev.target)) jrColMenuClose(); };
+    const onScroll = (ev) => { if (!m.contains(ev.target)) jrColMenuClose(); };
+    m._kill = () => { m.remove(); m._onKill?.(); document.removeEventListener("pointerdown", out, true); removeEventListener("scroll", onScroll, true); removeEventListener("resize", place); };
+    setTimeout(() => { if (jrMenuEl === m) { document.addEventListener("pointerdown", out, true); addEventListener("scroll", onScroll, true); addEventListener("resize", place); } }, 0);
+    jrMenuEl = m;
+    return m;
+  };
+  // Цэсний гар, хулгана: [data-act] дарахад run; сум — шилжих; Esc/Tab — хаах; extra(ev) — нэмэлт товч (true бол боловсруулсан).
+  const jrPopupKeys = (m, run, nav, extra) => {
+    m.addEventListener("click", (ev) => { const b = ev.target.closest("[data-act]"); if (b) run(b.dataset.act, b); });
+    m.addEventListener("keydown", (ev) => {
+      const { items, i } = nav();
+      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); jrColMenuClose(true); }
+      else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); items[(i + (ev.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+      else if (extra && extra(ev)) return;
+      else if (ev.key === "Tab") { jrColMenuClose(true); }
+    });
+  };
+
+  /* ---- Платформын хэмжүүр: «Багана» цэс (бүлэглэсэн жагсаалт), нүдний цэс, «Яаж бодогдсон бэ?», «Бүрэн хэмжилт» ---- */
+  // Харуулах эсэхийг хадгална (PUT …/journal/config, metrics — 14-үүлээ; тохиргоогүй бол дүн унтраатай анхдагчаар үүснэ — CONTRACT §3).
+  // Суурь нь ИЛГЭЭХ гэж буй тохиргооны metrics (409-ийн дараа серверийн шинэ тохиргоо) — журналын хуучирсан defs биш: өөр багшийн
+  // «дүнд тооцох»/ангиллын өөрчлөлтийг дарж бичихгүй. metrics түлхүүргүй бол серверийн анхдагч (learn, collab харагдана, юу ч тооцохгүй).
+  const jrMetList = (cfg, show = {}, defs = jrMetDefs()) => {
+    const ids = new Set((cfg.cats || []).map((k) => k.id)), cur = Array.isArray(cfg.metrics) && cfg.metrics.length ? new Map(cfg.metrics.map((m) => [m.id, m])) : null;
+    return defs.map((d) => {
+      const m = cur ? cur.get(d.id) : null, base = cur ? !!m?.show : d.id === "learn" || d.id === "collab";
+      const x = { id: d.id, show: d.id in show ? !!show[d.id] : base, count: d.kind === "score" && !!m?.count };
+      if (m?.cat && ids.has(m.cat)) x.cat = m.cat;
+      return x;
+    });
+  };
+  const jrMetSave = async (show) => {
+    if (!jrMetDefs().length) return;
+    try {
+      await jrCfgPut((cfg) => { cfg.metrics = jrMetList(cfg, show); });
+      const on = Object.values(show).filter(Boolean).length, off = Object.keys(show).length - on;
+      toast(on && !off ? `${on} хэмжүүр журналд нэмэгдлээ ✓` : off && !on ? `${off} хэмжүүр нуугдлаа` : "Хэмжүүрийн багана шинэчлэгдлээ ✓");
+      await loadJournal();
+    } catch (e) { toast(e.message, true); }
+  };
+  // «Багана» товч: гар дүнгийн багана нэмэх + платформын хэмжүүрийг «Нэгдсэн», «8 хэмжүүр», «Зуршил ба шударга байдал» бүлгээр
+  // харуулах/нуух. Сонголт цэс хаагдахад нэг дор хадгалагдана.
+  const jrColsMenu = (anchor) => {
+    jrColMenuClose();
+    if (!jrMetDefs().length) return jrColModal(); // хэмжүүргүй (хуучин) сервер — шууд гар багана
+    const defs = jrMetDefs(), by = new Map(defs.map((d) => [d.id, d])), cur = {}, pend = {};
+    for (const d of defs) cur[d.id] = !!d.show;
+    const it = (d) => `<button type="button" role="menuitemcheckbox" aria-checked="${cur[d.id]}" data-act="m:${esc(d.id)}" title="${esc(d.hint || "")}">${esc(d.title)}${d.count ? ` <small class="jr-mtag">дүнд</small>` : ""}${d.kind === "info" ? ` <small class="jr-mtag i">мэдээлэл</small>` : ""}</button>`;
+    let h = `<button type="button" role="menuitem" data-act="man">${ico("plus", 14)} Гар дүнгийн багана…</button>`;
+    if (defs.length) h += `<hr><b class="jr-menu-h">Платформын хэмжүүр</b>` + JR_MGROUPS.map(([g, ids]) => `<b class="jr-menu-g">${g}</b>` + ids.map((id) => by.get(id)).filter(Boolean).map(it).join("")).join("")
+      + `<p class="jr-menu-p">Хэмжүүрийн нүд зөвхөн уншина — тооцоог платформ хийнэ. Нийт дүнд тооцохыг «Дүнгийн тохиргоо»-ноос сонгоно.</p><button type="button" class="jr-menu-ok" data-act="ok">Болсон</button>`;
+    const m = jrPopup(anchor, "cols", h, "Багана", "jr-menu-cols");
+    const flush = () => { if (Object.keys(pend).length) jrMetSave({ ...pend }); };
+    m._onKill = flush;
+    jrPopupKeys(m, (a, b) => {
+      if (a === "man") { delete m._onKill; jrColMenuClose(); flush(); return jrColModal(); }
+      if (a === "ok") return jrColMenuClose(true);
+      if (a.startsWith("m:")) { const id = a.slice(2); cur[id] = !cur[id]; if (cur[id] === !!by.get(id)?.show) delete pend[id]; else pend[id] = cur[id]; b.setAttribute("aria-checked", String(cur[id])); }
+    }, () => { const items = $$("button", m); return { items, i: items.indexOf(document.activeElement) }; });
+    $("button", m)?.focus();
+  };
+  // Хэмжүүрийн нүдний цэс: «Яаж бодогдсон бэ?», «Чөлөөлөх (Ч)», «Бүрэн хэмжилт».
+  const jrMetCellMenu = (uid, col) => {
+    const s = jrFind(uid), td = $(`#journal tr[data-uid="${CSS.escape(uid)}"] > td[data-c="${CSS.escape(col.key)}"]`); if (!s || !td) return;
+    jrColMenuClose();
+    const ex = jrMk(uid, col.mid)?.m === "EX", v = jrMV(uid)?.[col.i];
+    const h = `<b class="jr-menu-h">${esc(s.name)} · ${esc(col.d.title)}${typeof v === "number" ? ` — ${esc(jrNum(v))}` : ""}</b>`
+      + `<button type="button" role="menuitem" data-act="how">Яаж бодогдсон бэ?</button>`
+      + (jrConf.has ? `<button type="button" role="menuitemcheckbox" aria-checked="${ex}" data-act="ex">Чөлөөлөх (Ч)</button>` : "")
+      + `<button type="button" role="menuitem" data-act="full">Бүрэн хэмжилт…</button>`;
+    const m = jrPopup(td, "cell:" + uid + "|" + col.key, h, "Нүдний цэс");
+    jrPopupKeys(m, (a) => {
+      jrColMenuClose(a === "ex");
+      if (a === "how") return jrMetHow(col.d, uid);
+      if (a === "ex") return jrApply("grid", [{ uid, mid: col.mid, m: ex ? "" : "EX" }]);
+      if (a === "full") return jrMeasureModal(uid);
+    }, () => { const items = $$("button", m); return { items, i: items.indexOf(document.activeElement) }; });
+    $("button", m)?.focus();
+  };
+  // «Яаж бодогдсон бэ?» — баганын (uid-гүй) эсвэл нүдний тайлбар: томьёо, задаргаа, нийт дүнд хэрхэн орох.
+  const jrMetHow = (d, uid) => {
+    const s = uid && jrFind(uid), col = jrColBy("m:" + d.id) || { d, i: jrMetDefs().indexOf(d), mid: "m:" + d.id }, v = uid ? jrMV(uid)?.[col.i] : null;
+    const mk = uid && jrMk(uid, "m:" + d.id)?.m === "EX", cat = (jrConf.cfg?.cats || []).find((k) => k.id === d.cat);
+    const rows = [["Томьёо", esc(d.hint || "—")]];
+    if (s) rows.unshift(["Утга", typeof v === "number" ? `<b>${esc(jrNum(v))}</b>${d.unit === "days" ? " өдөр" : ""}${jrMetProv(col, uid) ? " · урьдчилсан" : ""}` : `— <span class="muted">(${esc(jrMetWhy(col, uid))})</span>`]);
+    if (s && d.id === "collab" && jrMC(uid)) rows.push(["Задаргаа", esc(G.collabTip(jrMC(uid)))]);
+    if (s && d.id === "learn") rows.push(["8 хэмжүүр", esc(G.dimsTip(G.dimsOf(jrMV(uid))))]);
+    if (d.id === "collab") rows.push(["Жин", "Оролцоо 20 · Хувь нэмэр 20 · Харилцаа 20 · Найзуудын үнэлгээ 30 · Үнэлэгчийн хариуцлага 10 — хамаарах хэсгүүдийн жигнэсэн дундаж; хамаарах жин 40-өөс бага бол «Өгөгдөл хангалтгүй», 7 хоногоос бага хугацаатай бол урьдчилсан."]);
+    rows.push(["Нийт дүнд", d.kind === "info" ? "Тооцохгүй — зөвхөн мэдээллийн зориулалттай" : !d.count ? "Тооцохгүй («Дүнгийн тохиргоо»-ноос сонгоно)" : mk ? "Энэ нүд «Ч» — тооцохгүй" : jrConf.cfg?.mode === "weighted" ? `Тооцно — «${esc(cat?.name || JR_MCAT[jrMetCatDef(d.id)])}» ангилалд${cat ? "" : " (ангилал алга тул одоогоор тооцогдохгүй)"}` : "Тооцно — нэг багана болж энгийн дунджид орно"]);
+    const M = jrMet();
+    const m = jrModal(`<span class="eyebrow">Платформын хэмжүүр${s ? " · " + esc(s.name) : ""}</span><h3 class="h3">${esc(d.title)} — яаж бодогдсон бэ?</h3>
+      <dl class="jr-dl">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("")}</dl>
+      <p class="muted small" style="margin:12px 0 0">Сургалтын бүх хугацааны өгөгдлөөр тооцно (хяналтын хуудасны 7/30/90 хоногоос ялгаатай байж болно). Өгөгдөлгүй, урьдчилсан, «Ч» тэмдэгтэй нүд нийт дүнд хэзээ ч 0 болж орохгүй — тооцоонд орохгүй.${M?.built_at ? ` Тооцсон: ${esc(fmtDate(M.built_at))}.` : ""}</p>
+      ${s ? `<div class="jr-acts jr-acts-end"><button type="button" class="btn btn-gold btn-sm" data-jr-full>${ico("target", 15)}Бүрэн хэмжилт</button></div>` : ""}`, 600);
+    $("[data-jr-full]", m)?.addEventListener("click", () => jrMeasureModal(uid));
+  };
+  // «Бүрэн хэмжилт» (GET …/journal/students/{uid}/measure): хавтан, ангийн дундажтай radar, хамтын ажиллагааны карт, ангийн түвшний
+  // тархалт, «Яаж бодогдсон бэ?». 503 (тооцоолж байна) бол Retry-After-ийн дараа автоматаар (3 удаа хүртэл) дахин оролдоно.
+  const jrMeasureModal = (uid, tries = 0) => {
+    const s = jrFind(uid);
+    const m = jrModal(`<span class="eyebrow">Бүрэн хэмжилт</span><h3 class="h3">${esc(s?.name || "Суралцагч")}</h3><div class="jr-meas" aria-live="polite"><div class="loader"></div></div>`, 900);
+    const box = $(".jr-meas", m);
+    const go = async (n) => {
+      let r;
+      try { r = await api(`/api/me/courses/${c.id}/journal/students/${encodeURIComponent(uid)}/measure`); }
+      catch (e) {
+        if (!m.isConnected) return;
+        const wait = e.status === 503;
+        box.innerHTML = `<p class="${wait ? "jr-partial" : "form-error"}">${esc(e.message)}</p><div class="jr-acts"><button type="button" class="btn btn-glass btn-sm" data-jr-mretry>Дахин оролдох</button></div>`;
+        $("[data-jr-mretry]", box).addEventListener("click", () => { box.innerHTML = `<div class="loader"></div>`; go(0); });
+        if (wait && n < 3) setTimeout(() => { if (m.isConnected && $("[data-jr-mretry]", box)) { box.innerHTML = `<div class="loader"></div>`; go(n + 1); } }, 5000);
+        return;
+      }
+      if (!m.isConnected) return;
+      box.innerHTML = measureHTML(r);
+    };
+    go(tries);
   };
 
 
@@ -3638,6 +3926,7 @@ async function courseEditor(id) {
           ? `<button type="button" class="btn btn-glass btn-sm" data-jr-restore>${ico("undo", 15)}Сэргээх</button>${shared ? "" : `<button type="button" class="btn btn-danger btn-sm" data-jr-wipe>${ico("trash", 15)}Бүрмөсөн устгах</button>`}`
           : `<button type="button" class="btn btn-ghost btn-sm" data-jr-archive>${ico("files", 15)}Архивлах</button>`}</div>
         <p class="form-error" aria-live="polite"></p></form>
+      ${jrMet() ? `<div class="jr-acts jr-fullrow"><button type="button" class="btn btn-gold btn-sm" data-jr-full>${ico("target", 15)}Бүрэн хэмжилт</button><span class="muted small">Платформын бүх хэмжүүр, хамтын ажиллагааны задаргаа, ангийн дундажтай харьцуулалт</span></div>` : ""}
       <div class="an-tiles"><div class="an-tile"><small>Эрэмбэ</small><b>${esc(s.rank?.insignia || "")} ${esc(s.rank?.name || "—")}</b><span class="muted small">${+s.rank?.points || 0} оноо</span></div>
         <div class="an-tile"><small>Дууссан</small><b>${s.done ?? 0}/${nVis}</b></div>
         <div class="an-tile"><small>Дундаж оноо</small><b>${s.avg || "—"}</b></div>
@@ -3666,6 +3955,7 @@ async function courseEditor(id) {
       else if (b.hasAttribute("data-jr-restore")) run(b, { archived: false }, "Журналд сэргээлээ ✓");
       else if (b.hasAttribute("data-jr-wipe")) jrWipeModal(uid);
     });
+    $("[data-jr-full]", m)?.addEventListener("click", () => jrMeasureModal(uid));
     if (kbd) F.alias.focus();
     return m;
   };
@@ -3720,11 +4010,11 @@ async function courseEditor(id) {
   // Гар баганууд, дүн асаалттай бол «Нийт %», «Үнэлгээ», «Нэгдсэн /X». Томьёо болж ажиллахаас сэргийлж = + - @ | (таб, CR,
   // бүтэн өргөний ＝＋－＠)-ээр эхэлсэн текст нүдний өмнө ' залгана.
   const jrCSV = (list = jrShown, tag = jrView.archived ? "архив" : jrView.none ? "бүлэггүй" : jrView.group || jrView.parent || "") => {
-    const n = jr.lessons.filter((l) => !l.hidden).length, cols = jrCols().filter((x) => x.t === "les" || x.t === "man"), fin = jrCols().filter((x) => x.t === "fin");
+    const n = jr.lessons.filter((l) => !l.hidden).length, cols = jrCols().filter((x) => x.t === "les" || x.t === "man" || x.t === "met"), fin = jrCols().filter((x) => x.t === "fin");
     const cell = (v) => { if (typeof v === "number") return Number.isFinite(v) ? String(v) : '""'; let x = String(v ?? ""); if (/^[=+\-@\t\r|＝＋－＠]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
     const finName = { final: "Нийт %", letter: "Үнэлгээ", val: "Нэгдсэн /" + jrOutOfTxt() };
     // «@»-ээр эхэлсэн гарчгийг Excel томьёо гэж уншдаг тул «Хэрэглэгчийн @нэр».
-    const lines = [["Суралцагч", "Бүлэг", "Бүртгэлийн нэр", "Хэрэглэгчийн @нэр", ...cols.map((x) => (x.t === "les" ? `${jrPos(x.l)} ${x.l.title}` : x.col.title + (x.col.kind === "pass" ? " (1/0)" : ` (/${jrNum(x.col.max)})`))), "Дууссан", "Идэвхийн дундаж", "Эрэмбэ", "Оноо", ...fin.map((x) => finName[x.key])].map(cell).join(",")];
+    const lines = [["Суралцагч", "Бүлэг", "Бүртгэлийн нэр", "Хэрэглэгчийн @нэр", ...cols.map((x) => (x.t === "les" ? `${jrPos(x.l)} ${x.l.title}` : x.t === "met" ? `${x.d.title} (${JR_MUNIT[x.d.unit] || x.d.unit})` : x.col.title + (x.col.kind === "pass" ? " (1/0)" : ` (/${jrNum(x.col.max)})`))), "Дууссан", "Идэвхийн дундаж", "Эрэмбэ", "Оноо", ...fin.map((x) => finName[x.key])].map(cell).join(",")];
     for (const s of list) {
       const g = s.grade;
       lines.push([s.name, s.group || "", s.account_name || s.name, s.username || "", ...cols.map((x) => jrRaw(x, s)), `${s.done ?? 0}/${n}`, s.avg ?? "", s.rank?.name || "", s.rank?.points ?? "",
@@ -4018,7 +4308,8 @@ async function courseEditor(id) {
       if (t.closest("[data-jr-grename]")) return jrGroupOp(false);
       if (t.closest("[data-jr-gdel]")) return jrGroupOp(true);
       if (t.closest("[data-jr-csv]")) return jrCSV();
-      if (t.closest("[data-jr-addcol]")) return jrColModal();
+      if (t.closest("[data-jr-addcol]")) { if (jrMenuEl?.dataset.key === "cols") return jrColMenuClose(true); return jrColsMenu(t.closest("[data-jr-addcol]")); }
+      if (t.closest("[data-jr-mref]")) { jrMRef = true; jrMRetry = 0; toast("Хэмжилтийг дахин тооцоолж байна…"); return loadJournal(); }
       if (t.closest("[data-jr-grading]")) return jrGradingModal();
       if (t.closest("[data-jr-sortdel]")) { jrSF.sort = ""; return jrSFChanged(); }
       const fd = t.closest("[data-jr-fdel]"); if (fd) { jrSF.f = jrSF.f.filter((_, i) => i !== +fd.dataset.jrFdel); return jrSFChanged(); }
@@ -4175,7 +4466,7 @@ async function courseEditor(id) {
     } catch (err) { if (errBox) errBox.textContent = err.message; toast(err.message, true); }
   };
   const onEdInput = (e) => { const pe = e.target.closest?.(".post-editor"); if (pe) pe.dataset.dirty = "1"; }; // хадгалаагүй өөрчлөлт
-  const evs = [["click", onClick], ["dblclick", onJrDblClick], ["change", onChange], ["submit", onSubmit], ["pointerdown", onPointerDown], ["keydown", onKeyDown], ["focusout", onFocusOut], ["input", onEdInput], ["dragstart", onDragStart], ["dragover", onDragOver], ["drop", onDrop], ["dragend", onDragEnd], ["touchstart", onTouchStart], ["touchmove", onTouchMove], ["touchend", onTouchUp], ["touchcancel", jrTouchEnd], ["mousedown", onJrMouseDown], ["mouseover", onJrMouseOver]];
+  const evs = [["click", onClick], ["dblclick", onJrDblClick], ["change", onChange], ["submit", onSubmit], ["pointerdown", onPointerDown], ["keydown", onKeyDown], ["focusout", onFocusOut], ["input", onEdInput], ["dragstart", onDragStart], ["dragover", onDragOver], ["drop", onDrop], ["dragend", onDragEnd], ["touchstart", onTouchStart], ["touchmove", onTouchMove], ["touchend", onTouchUp], ["touchcancel", jrTouchEnd], ["mousedown", onJrMouseDown], ["contextmenu", onJrCtx], ["mouseover", onJrMouseOver]];
   evs.forEach(([n, f]) => main.addEventListener(n, f, n === "touchmove" ? { passive: false } : n === "touchstart" ? { passive: true } : undefined));
   // Хуулах/буулгах үйл явдал фокустай нүднээс document руу (зарим хөтөч body-д) очдог тул document дээр сонсоно.
   document.addEventListener("copy", onJrCopy); document.addEventListener("paste", onJrPaste);
@@ -5023,7 +5314,7 @@ const DIM_HINTS = [
   "шалгалтын хамгийн сайн гүйцэтгэл (60%) ба хичээл дуусгалт (40%)",
   "мартах муруйн дагуу давтсан (50%), тогтмол суралцсан (30%), даалгавраа хугацаандаа илгээсэн (20%)",
   "«Юу сурсан бэ?» эргэцүүллийг хэр тогтмол, дэлгэрэнгүй бичсэн",
-  "самбар, багийн чат, дуут өрөөнд хамтран суралцсан байдал",
+  "оролцоо, хувь нэмэр, харилцаа, найзуудын үнэлгээ, үнэлэгчийн хариуцлага — 5 талын нэгдсэн оноо",
 ];
 // Хураангуй самбарын 2 гол үзүүлэлтийн тайлбар — analytics.go-ийн attentionScore(), learnScore() тооцоололтой яг таарна.
 // Анхаарлын индекс нь суралцах үйл явц (төвлөрөл + видео үзэлт), Суралцахуйн оноо нь үр дүн ба зуршлыг хэмжинэ.
@@ -5076,6 +5367,80 @@ function dimTips(dims) {
   const weak = dims.map((v, i) => [v, i]).filter(([v]) => v >= 0 && v < 40).sort((a, b) => a[0] - b[0]).slice(0, 2);
   if (!weak.length) return "";
   return `<div class="dims-tips"><b>Анхаарах хэмжүүр — арга зүйн зөвлөмж</b><ul>${weak.map(([v, i]) => `<li><strong>${DIM_LABELS[i]} (${v})</strong> — ${esc(DIM_TIPS[i])}</li>`).join("")}</ul></div>`;
+}
+/* ---- Хамтын ажиллагааны 5 талт хэмжилт (collab.go, CONTRACT §5.2): багшид — нарийвчилсан карт, ангийн түвшний тархалт ----
+   Хэмжилтийн хариу (measure) өөрийн labels-тай ирдэг; аналитикийн хариунд байхгүй тул энд ижил нэрс. */
+const CB_LBL = {
+  parts: { part: "Оролцоо", contrib: "Хувь нэмэр", interact: "Харилцаа ба харилцан дэмжлэг", peer: "Найзуудын үнэлгээ", rater: "Үнэлэгчийн хариуцлага" },
+  items: { sessions: "Ангийн самбарын хичээлд оролцсон", engaged: "Самбар дээр идэвхтэй байсан хугацаа (сек)", days: "Хамтран ажилласан өдөр", ops: "Самбарын засвар", feedback: "Найзын даалгаварт өгсөн үнэлгээ, сэтгэгдэл", talk: "Бичсэн, ярьсан нь", replies: "Найздаа хариулсан", uptake: "Хариу өгсөн найзууд", coverage: "Үнэлсэн найзууд", spread: "Өгсөн үнэлгээний ялгаа" },
+  levels: { lead: "Тэргүүлэгч", active: "Идэвхтэй", growing: "Хөгжиж буй", attention: "Анхаарах", none: "Өгөгдөл хангалтгүй" },
+  flags: { mutual_high: "Харилцан өндөр үнэлгээ", uniform_rater: "Бүгдэд ижил оноо өгдөг", few_raters: "Үнэлэгч цөөн", winsorized: "Захын үнэлгээг тайрсан", provisional: "Урьдчилсан (7 хоногоос бага)" },
+};
+const CB_LEVELS = ["lead", "active", "growing", "attention", "none"];
+const cbConf = (n) => (n >= 70 ? "Найдвартай" : n >= 40 ? "Дунд" : "Урьдчилсан");
+const cbColor = (v) => (v >= 70 ? "var(--teal)" : v >= 40 ? "var(--accent)" : "#e5484d");
+const cbNum = (v) => String(Math.round((+v || 0) * 10) / 10);
+const cbSec = (s) => (s < 60 ? Math.round(s) + " сек" : s < 3600 ? Math.round(s / 60) + " мин" : Math.floor(s / 3600) + " ц" + (Math.round((s % 3600) / 60) ? " " + Math.round((s % 3600) / 60) + " мин" : ""));
+// Үзүүлэлтийн түүхий тоо: «3/4 хичээл» г.м. (v — хүртвэр, of — хуваарь/зорилт).
+const CB_UNIT = { sessions: "хичээл", days: "өдөр", ops: "засвар", feedback: "үнэлгээ", replies: "хариулт", uptake: "найз", coverage: "найз" };
+// days, replies: of = долоо хоногийн тоо (зорилт — долоо хоногт 1) → «3 өдөр / 4 долоо хоног» («3/4 өдөр» биш).
+const cbItemVal = (it) => it.id === "engaged" ? `${cbSec(+it.v || 0)} / ${cbSec(+it.of || 0)}` : it.id === "spread" ? `SD ${cbNum(it.v)} / ${cbNum(it.of)}`
+  : it.id === "days" || it.id === "replies" ? `${cbNum(it.v)} ${CB_UNIT[it.id]} / ${cbNum(it.of)} долоо хоног`
+  : `${cbNum(it.v)}/${cbNum(it.of)}${CB_UNIT[it.id] ? " " + CB_UNIT[it.id] : ""}`;
+const cbBar = (v) => `<span class="cb-bar"><i style="width:${Math.max(0, Math.min(100, v))}%;background:${cbColor(v)}"></i></span>`;
+// Багшийн карт: нэгдсэн оноо, түвшин, найдвартай байдал, 5 хэсэг (бодит жин), үзүүлэлтүүд, анхааруулга (flags). L — серверийн labels.
+function collabCardHTML(cb, L = CB_LBL) {
+  if (!cb) return "";
+  const lb = (k, id) => L?.[k]?.[id] || CB_LBL[k][id] || id;
+  if (cb.applicable === false) return `<div class="cb-card cb-na"><p class="muted small">Энэ сургалтад хамтын ажиллагааг хэмжих үйл ажиллагаа алга — самбарын багийн ажил, бүлэг чат, хэлэлцүүлэг, харилцан үнэлгээ ашиглавал энд гарна.</p></div>`;
+  const sc = cb.score >= 0, lv = cb.level || "none";
+  const head = `<div class="cb-head"><b class="cb-score">${sc ? cb.score : "—"}</b><span class="cb-lv cb-lv-${esc(lv)}">${esc(lb("levels", lv))}</span>
+    <span class="cb-meta">Найдвартай байдал <b>${+cb.confidence || 0}%</b> (${cbConf(+cb.confidence || 0)}) · хамрах жин ${+cb.coverage || 0}% · хамтарсан ${+cb.days || 0} өдөр · ${+cb.raters || 0} үнэлэгч${cb.peer_raw >= 0 ? ` · найзуудын үнэлгээ (засваргүй) ${cb.peer_raw}` : ""}</span></div>`;
+  const parts = (cb.parts || []).map((p) => {
+    const ok = p.score >= 0, items = (p.items || []).map((it) => `<li${it.score >= 0 ? "" : ` class="na" title="Хамаарахгүй — тооцоонд ороогүй"`}><span>${esc(lb("items", it.id))}</span><span class="cb-iv">${it.score >= 0 || +it.of ? esc(cbItemVal(it)) : "—"}</span><b>${it.score >= 0 ? it.score : "—"}</b><small>жин ${+it.w || 0}</small></li>`).join("");
+    return `<li class="cb-part${ok ? "" : " na"}"><div class="cb-pl"><b>${esc(lb("parts", p.id))}</b>${ok ? cbBar(p.score) : `<span class="cb-bar"></span>`}<b class="cb-pv">${ok ? p.score : "—"}</b><small class="cb-w" title="Анхны жин → нэгдсэн онооны бодит жин">жин ${+p.w || 0} → <b>${cbNum(p.eff_w)}</b></small></div>${items ? `<ul class="cb-items">${items}</ul>` : ""}</li>`;
+  }).join("");
+  const fl = (cb.flags || []).map((f) => `<span class="chip chip-amber" title="Зөвхөн багшид харагдана">${esc(lb("flags", f))}</span>`).join("");
+  return `<div class="cb-card">${head}${!sc ? `<p class="muted small">Өгөгдөл хангалтгүй — хамаарах хэсгүүдийн жин 40-өөс бага.</p>` : ""}${cb.provisional ? `<p class="jr-partial">Урьдчилсан: 7 хоногоос бага хугацааны өгөгдөл — харагдана, нийт дүнд тооцогдохгүй.</p>` : ""}
+    <ul class="cb-parts">${parts}</ul>${fl ? `<div class="cb-flags"><small class="muted">Анхааруулга (зөвхөн багшид):</small>${fl}</div>` : ""}${cb.courses ? `<p class="muted small">${+cb.courses} сургалтын дундаж.</p>` : ""}</div>`;
+}
+// Аналитикийн нийт (totals): collab_dist, collab_avg — түвшний тархалтын хэсэг.
+function collabDistCard(t) {
+  const h = collabDistHTML(t?.collab_dist, t?.collab_avg); if (!h) return "";
+  return `<section class="anx-card"><div class="anx-card-head"><h3>${ico("users", 18)}Хамтын ажиллагааны түвшин — анги</h3><span class="muted small">5 талын нэгдсэн оноогоор (оролцоо, хувь нэмэр, харилцаа, найзуудын үнэлгээ, үнэлэгчийн хариуцлага)</span></div>${h}</section>`;
+}
+// Ангийн хамтын ажиллагааны түвшний тархалт: хуваарьт зурвас + чипүүд.
+function collabDistHTML(dist, avg) {
+  if (!dist) return "";
+  const n = CB_LEVELS.reduce((a, k) => a + (+dist[k] || 0), 0); if (!n) return "";
+  return `<div class="cb-dist"><div class="cb-dbar" role="img" aria-label="${esc(CB_LEVELS.map((k) => `${CB_LBL.levels[k]} ${+dist[k] || 0}`).join(", "))}">${CB_LEVELS.map((k) => (+dist[k] ? `<i class="cb-lv-${k}" style="flex:${+dist[k]}" title="${CB_LBL.levels[k]}: ${+dist[k]}"></i>` : "")).join("")}</div>
+    <div class="cb-chips">${CB_LEVELS.map((k) => `<span class="cb-chip cb-lv-${k}">${CB_LBL.levels[k]} <b>${+dist[k] || 0}</b></span>`).join("")}${avg != null && avg >= 0 ? `<span class="muted small">Ангийн дундаж <b>${avg}</b></span>` : ""}</div></div>`;
+}
+// Журналын «Бүрэн хэмжилт» (GET …/journal/students/{uid}/measure — CONTRACT §6).
+function measureHTML(r) {
+  const x = r.measure, mt = r.metrics || {}, cls = r.class || {}, L = r.labels || CB_LBL, md = r.model || {}, cb = x?.collab, defs = r.defs || [];
+  const v = (k, u = "") => (mt[k] == null ? "—" : mt[k] + u);
+  if (!x) return `<p class="muted">Энэ суралцагчид хэмжилт хараахан алга — суралцаж эхэлсний дараа гарна.</p>`;
+  const lv = cb?.level || x.collab_level || "none", conf = cb ? +cb.confidence || 0 : +x.collab_conf || 0;
+  const tiles = `<div class="an-tiles">
+    <div class="an-tile learn"><small>Суралцахуйн оноо</small><b>${v("learn")}</b><span class="muted small">8 хэмжүүрийн дундаж${cls.learn_avg >= 0 ? ` · анги ${cls.learn_avg}` : ""}</span></div>
+    <div class="an-tile"><small>Хамтын ажиллагаа</small><b>${v("collab")}</b><span class="muted small"><span class="cb-lv cb-lv-${esc(lv)}">${esc(L.levels?.[lv] || CB_LBL.levels[lv] || lv)}</span> · найдвартай байдал ${conf}% (${cbConf(conf)})${mt.collab != null && !r.collab_graded ? " · урьдчилсан — дүнд тооцогдохгүй" : ""}</span></div>
+    <div class="an-tile"><small>Эрэмбэ</small><b>${esc(x.rank?.name || "—")}</b><span class="muted small">${+x.rank?.points || 0} оноо · ${+x.rank?.lessons || 0} хичээл</span></div>
+    <div class="an-tile ${mt.integrity != null && mt.integrity < 70 ? "warn" : ""}"><small>Шударга байдал</small><b>${v("integrity", "%")}</b><span class="muted small">зөрчил ${mt.violations ?? "—"}</span></div></div>`;
+  const all = defs.length ? `<table class="tbl cb-mt"><thead><tr><th>Хэмжүүр</th><th>Утга</th><th>Томьёо</th></tr></thead><tbody>${defs.map((d) => `<tr><td>${esc(d.title)}${d.kind === "info" ? ` <small class="muted">мэдээлэл</small>` : ""}</td><td><b>${mt[d.id] == null ? "—" : esc(String(mt[d.id])) + (d.unit === "days" ? " өдөр" : "")}</b></td><td class="muted small">${esc(d.hint || "")}</td></tr>`).join("")}</tbody></table>` : "";
+  const w = md.weights || {}, how = `<details class="cb-how"><summary>Яаж бодогдсон бэ?</summary>
+    ${md.text ? `<p>${esc(md.text)}</p>` : ""}
+    <p>${md.text ? "" : "<b>Хамтын ажиллагааны дүн</b> = Σ (хэсгийн оноо × бодит жин) ÷ Σ бодит жин. "}Жин: ${Object.keys(CB_LBL.parts).map((k) => `${esc(L.parts?.[k] || CB_LBL.parts[k])} ${w[k] ?? "—"}`).join(" · ")}. Хамаарахгүй хэсэг тооцоонд орохгүй; найзуудын үнэлгээний жин 3-аас цөөн үнэлэгчтэй үед буурна.</p>
+    <p>Хамаарах жин ${md.min_coverage ?? 40}-өөс бага бол «Өгөгдөл хангалтгүй»; хэмжсэн хугацаа ${md.min_span_days ?? 7} хоногоос бага бол урьдчилсан (нийт дүнд тооцогдохгүй). Түвшин: ${(md.levels || []).map((l) => `${esc(L.levels?.[l.id] || CB_LBL.levels[l.id] || l.id)} ≥ ${l.min}`).join(" · ")}.</p>
+    <p><b>Суралцахуйн оноо</b> = өгөгдөлтэй хэмжүүрүүдийн дундаж (дор хаяж 3 хэмжүүр).</p></details>`;
+  return `${tiles}
+    <h4>Суралцахуйн 8 хэмжүүр</h4><p class="muted small" style="margin:0 0 8px">Будсан хэсэг — ${esc(r.name || x.name || "")}, тасархай шугам — ангийн дундаж (${+cls.students || 0} суралцагч, сургалтын бүх хугацаагаар).</p>
+    ${dimsBlock(x.dims, cls.dims, r.name || x.name) || `<p class="muted">Өгөгдөл хараахан алга.</p>`}
+    <h4>Хамтын ажиллагаа</h4>${cb ? collabCardHTML(cb, L) : `<p class="muted small">Задаргаа алга.</p>`}
+    ${cls.collab_applicable !== false && cls.collab_dist ? `<h4>Ангийн түвшний тархалт</h4>${collabDistHTML(cls.collab_dist, cls.collab_avg)}` : ""}
+    ${how}
+    ${all ? `<h4>Платформын бүх хэмжүүр</h4>${all}` : ""}
+    <p class="muted small" style="margin:12px 0 0">Тооцсон: ${r.built_at ? esc(fmtDate(r.built_at)) : "—"} · 5 минут тутам шинэчлэгдэнэ (журналын «Хэмжилт шинэчлэх»).${r.partial ? ` <b class="jr-warn">Өгөгдлийн хязгаарт хүрсэн тул дутуу байж болно.</b>` : ""}</p>`;
 }
 async function students() {
   // Олон мянган суралцагчтай үед эхний 200-г л ачаална; бусдыг нь «Бүх суралцагчид» дээр нэрээр хайна.
@@ -5225,6 +5590,7 @@ async function students() {
           ${t.cheated_lessons ? `<p class="anx-warn">⛔ ${t.cheated_lessons} хичээлд хуулах оролдлого гарсан тул оноог нь тооцоогүй</p>` : ""}</section>
       </div>
       ${t.dims?.some((v) => v >= 0) ? `<section class="anx-card"><div class="anx-card-head"><h3>${ico("target", 18)}Суралцахуйн 8 хэмжүүр — ангийн дүр зураг</h3><span class="muted small">${t.students} суралцагчийн дундаж · суралцагч бүрийнхийг харахдаа жагсаалтын мөрийг дарна уу</span></div>${dimsBlock(t.dims, null)}</section>` : ""}
+      ${collabDistCard(t)}
       <section class="anx-card"><div class="anx-card-head"><h3>${ico("users", 18)}Суралцагч бүрээр <span class="chip">${data.total ?? list.length}</span></h3><label class="rail-search anx-search">${ico("search", 16)}<input type="search" id="anSearch" placeholder="Нэрээр хайх…" aria-label="Хайх" value="${esc(st.q || "")}"></label></div>
         <p class="muted small anx-hint">Мөрийг дарж дэлгэрэнгүй мэдээллийг (бичсэн эргэцүүлэл, асуултын хариулт, видео үзэлтийн зураглал) харна уу.</p>
         <div class="an-table-wrap"><table class="tbl an-table anx-table"><thead><tr><th>Суралцагч</th><th>Идэвхтэй</th><th title="${KPI_INFO.attention[0]}">Анхаарал</th><th title="Суралцахуйн оноо: ${KPI_INFO.learn[0]}">Суралцахуй</th><th>Зөрчил</th><th>Шалгалт</th><th>Төлөв</th><th><span class="sr-only">Үйлдэл</span></th></tr></thead><tbody>
@@ -5283,6 +5649,7 @@ async function students() {
         <div class="an-tile"><small>Тогтмол байдал</small><b>${x.streak_days}</b><span class="muted small">дараалсан өдөр · ${x.active_days} нийт өдөр</span></div>
         <div class="an-tile ${x.rank?.cheated ? "warn" : "learn"}"><small>Нэгдсэн эрэмбэ</small><b>${esc(x.rank?.name || "Оч")} ${esc(x.rank?.insignia || "")}</b><span class="muted small">${x.rank?.points || 0} оноо${x.rank?.integration?.bonus ? ` (интеграц +${x.rank.integration.bonus})` : ""}${x.rank?.next ? ` · дараагийнх ${x.rank.next}` : ""}${x.rank?.cheated ? ` · ⛔ ${x.rank.cheated} хичээл тооцогдоогүй` : ""}</span></div></div>
       ${x.dims?.some((v) => v >= 0) ? `<h4>Суралцахуйн 8 хэмжүүр</h4><p class="muted small" style="margin:0 0 8px">Будсан хэсэг — ${esc(x.name)}, тасархай шугам — ангийн дундаж (ижил сургалт, ижил хугацаагаар).</p>${dimsBlock(x.dims, data.totals?.dims, x.name)}` : ""}
+      ${x.collab ? `<h4>Хамтын ажиллагаа</h4><p class="muted small" style="margin:0 0 8px">Сүүлийн ${st.days} хоногийн өгөгдлөөр (журналын хэмжилт сургалтын бүх хугацаагаар тул ялгаатай байж болно).</p>${collabCardHTML(x.collab)}` : ""}
       ${x.lesson_ranks?.length ? `<h4>Нэгдсэн эрэмбэд нэмсэн оноо — хичээл бүрээр</h4><p class="muted small" style="margin:0 0 8px">Эрэмбийг хичээл тус бүрээр биш, бүх хичээлийн оноог нэгтгэж олгоно. Хичээл бүр 0-100 оноо нэмнэ (дуусгасан эсэх, идэвхтэй хугацаа, асуулт, дүгнэлт, видео; таб солилт оноо хасна). Бүлэг, сургалтын бүх хичээлийг дуусгавал интеграцын нэмэлт оноо${x.rank?.integration ? ` — одоо +${x.rank.integration.bonus || 0} (${x.rank.integration.sections || 0}/${x.rank.integration.sections_all || 0} бүлэг, ${x.rank.integration.courses || 0}/${x.rank.integration.courses_all || 0} сургалт бүтэн)` : ""}. Зөрчилтэй (хуулах оролдлого, хичээлээс гарч зогссон) хичээлийн оноо тооцогдохгүй — дахин 10-аас дээш минут судалбал тооцогдоно.</p>
         ${x.rank?.tips?.length ? `<ul class="muted small" style="margin:0 0 8px 18px">${x.rank.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
         <table class="tbl"><thead><tr><th>Хичээл</th><th>Нэмсэн оноо</th><th>Үндэслэл</th></tr></thead><tbody>${x.lesson_ranks.map((r) => `<tr class="${r.disqualified ? "an-wrongq" : ""}"><td>${esc(r.title)}</td><td>${r.disqualified ? "⛔ тооцогдоогүй" : "+" + r.points}</td><td class="muted small">${(r.reasons || []).map(esc).join(", ")}</td></tr>`).join("")}</tbody></table>` : ""}

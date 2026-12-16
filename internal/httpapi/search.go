@@ -42,6 +42,11 @@ type searchDoc struct {
 	lessons []string   // хичээл, бүлгийн гарчиг (таарсныг харуулах)
 	lessTok [][]string // хичээл тус бүрийн токен
 	boost   float64
+	// Каталог, sitemap-д (seo_catalog.go): товч тайлбар (course.Description-ийг санах ой хэмнэхээр хоосолдог),
+	// тайлбарын бүтэн урт (нимгэн хуудасны дүрэм), сүүлд өөрчлөгдсөн огноо (сургалт эсвэл хамгийн шинэ хичээл).
+	desc     string
+	descLen  int
+	modified time.Time
 }
 
 type searchIndex struct {
@@ -124,6 +129,7 @@ func (s *Server) buildSearch(ctx context.Context) ([]*searchDoc, error) {
 		}
 		d := &searchDoc{course: c, teacher: publicTeacher(u)}
 		d.course.Description = ""
+		d.desc, d.descLen, d.modified = metaDesc(c.Description), descRunes(c.Description), c.UpdatedAt
 		ls := lessons[c.ID]
 		free, paid, exam := 0, 0, false
 		kinds := map[string]bool{}
@@ -137,6 +143,9 @@ func (s *Server) buildSearch(ctx context.Context) ([]*searchDoc, error) {
 			}
 			if l.Exam != nil {
 				exam = true
+			}
+			if l.CreatedAt.After(d.modified) {
+				d.modified = l.CreatedAt
 			}
 			for _, k := range []string{store.LessonFormats[l.Format], store.LessonModes[l.Mode]} {
 				if k != "" {

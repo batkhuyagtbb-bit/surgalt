@@ -87,6 +87,8 @@ type PublicProfile struct {
 	// Facebook, Messenger-т хуваалцахад: зураг (og.go) ба тайлбар.
 	OGImage string `json:"-"`
 	OGDesc  string `json:"-"`
+	// Thin — нимгэн профайл (танилцуулгагүй, индекслэгдэх сургалт/номгүй): noindex (seo_catalog.go).
+	Thin bool `json:"-"`
 }
 
 // PublicLesson: хичээлийн гарчиг, тохиргоо (агуулга нь нэвтэрсэн хэрэглэгчид л — handleGetLesson).
@@ -135,6 +137,10 @@ type PublicCourse struct {
 	Sections []PublicSection `json:"sections"`
 	// Grouped: дор хаяж нэг хичээл бүлэгтэй — хөтөлбөрийг бүлгээр харуулна.
 	Grouped bool `json:"grouped"`
+	// SEO (зөвхөн HTML-д): Modified — сургалт эсвэл хамгийн шинэ хичээлийн огноо (dateModified); More — энэ багшийн
+	// бусад нийтийн сургалт (хуудасны доорх дотоод холбоос).
+	Modified time.Time      `json:"-"`
+	More     []store.Course `json:"-"`
 }
 
 // groupLessons нь хичээлүүдийг дарааллаар нь явж, бүлгийн нэрээр (анх таарсан дарааллаар) нэгтгэнэ.
@@ -220,14 +226,15 @@ func render[T any](s *Server, data T, page string) (*Rendered[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(j)
-	out := &Rendered[T]{Data: data, JSON: j, ETag: `"` + hex.EncodeToString(sum[:8]) + `"`}
 	var buf bytes.Buffer
 	if err := s.tmpl.ExecuteTemplate(&buf, page, map[string]any{"D": data, "PublicURL": s.cfg.PublicURL}); err != nil {
 		return nil, err
 	}
-	out.HTML = buf.Bytes()
-	return out, nil
+	// ETag нь JSON + HTML хоёроос: HTML-д л орох талбар (json:"-" — холбоотой сургалт, noindex) өөрчлөгдөхөд ч шинэчлэгдэнэ.
+	h := sha256.New()
+	h.Write(j)
+	h.Write(buf.Bytes())
+	return &Rendered[T]{Data: data, JSON: j, HTML: buf.Bytes(), ETag: `"` + hex.EncodeToString(h.Sum(nil)[:8]) + `"`}, nil
 }
 
 func (s *Server) publicProfile(ctx context.Context, username string) (*Rendered[PublicProfile], error) {
@@ -260,12 +267,14 @@ func (s *Server) publicProfile(ctx context.Context, username string) (*Rendered[
 			return nil, err
 		}
 		books := []PublicBook{}
-		if bs, err := s.store.BooksByTeacher(ctx, t.ID, true); err == nil {
-			for i := range bs {
-				books = append(books, publicBook(&bs[i], false))
-			}
+		bs, err := s.store.BooksByTeacher(ctx, t.ID, true)
+		if err != nil {
+			bs = nil
 		}
-		pp := PublicProfile{Teacher: t, Courses: courses, TopCourseID: topCourse(courses), Meetings: meetings, Books: books}
+		for i := range bs {
+			books = append(books, publicBook(&bs[i], false))
+		}
+		pp := PublicProfile{Teacher: t, Courses: courses, TopCourseID: topCourse(courses), Meetings: meetings, Books: books, Thin: profileIsThin(t, courses, bs)}
 		if u.Org != nil {
 			s.orgProfile(ctx, u.Org, &pp)
 		}
@@ -298,7 +307,18 @@ func (s *Server) publicCourse(ctx context.Context, id string) (*Rendered[PublicC
 			pls[i] = PublicLesson{ID: l.ID, Title: l.Title, IsFree: l.IsFree && !c.Locked, Locked: c.Locked, Price: l.Price, Position: l.Position, UnlockAfterH: l.UnlockAfterH, AlwaysOpen: l.AlwaysOpen, Format: l.Format, Mode: l.Mode, Section: l.Section, ActiveMin: l.ActiveMin, Exam: l.Exam, Assignment: l.Assignment, Discussion: l.Discussion, UnlockRule: l.UnlockRule}
 		}
 		secs, grouped := groupLessons(pls)
-		pc := PublicCourse{Course: *c, Teacher: publicTeacher(u), Lessons: pls, Sections: secs, Grouped: grouped}
+		pc := PublicCourse{Course: *c, Teacher: publicTeacher(u), Lessons: pls, Sections: secs, Grouped: grouped, Modified: c.UpdatedAt}
+		for _, l := range lessons {
+			pc.Modified = latest(pc.Modified, l.CreatedAt)
+		}
+		// Энэ багшийн (байгууллагын) бусад нийтийн сургалт — нууц үгтэй, нимгэнийг оруулахгүй; алдаа гарвал хоосон.
+		if more, err := s.store.CoursesByTeacher(ctx, c.TeacherID, true); err == nil {
+			for _, m := range more {
+				if m.ID != c.ID && len(pc.More) < 6 && !courseThin(m.Locked, m.LessonCount, descRunes(m.Description)) {
+					pc.More = append(pc.More, m)
+				}
+			}
+		}
 		if u.Org != nil {
 			pc.Org, pc.Teachers = true, pickRefs(s.peopleRefs(ctx, c.Teachers), c.Teachers)
 			if p := u.Org.ProgramByID(c.ProgramID); p != nil {
@@ -518,6 +538,10 @@ func (s *Server) notFoundMW(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/") {
 			if _, pattern := mux.Handler(r); pattern == "" {
+				if to := slashRedirect(mux, r); to != "" { // /c/<id>/ → /c/<id> (404 биш, гол хаяг руу 301)
+					http.Redirect(w, r, to, http.StatusMovedPermanently)
+					return
+				}
 				s.renderError(w, r, http.StatusNotFound, "Хуудас олдсонгүй")
 				return
 			}
@@ -530,6 +554,7 @@ func (s *Server) pageHome(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=60")
 	data := map[string]any{"PublicURL": s.cfg.PublicURL, "Contact": s.cfg.ContactEmail, "Pricing": s.homePricing()}
+	s.homeSEO(r.Context(), data) // гарчиг, серверээс гарах сургалт/багшийн холбоос, FAQ (seo_catalog.go)
 	if err := s.tmpl.ExecuteTemplate(w, "home.html", data); err != nil {
 		s.log.Error("template", "err", err, "page", "home")
 	}
@@ -583,6 +608,7 @@ func (s *Server) pageIntro(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	b = bytes.Replace(b, []byte("<!--SEO-->"), []byte(staticHead(strings.TrimRight(s.cfg.PublicURL, "/"), "/intro2")), 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(b)
@@ -600,23 +626,22 @@ func (s *Server) pageAR(w http.ResponseWriter, r *http.Request) {
 	for _, f := range []string{"/static/ar.js", "/static/vendor/three-r128.min.js"} {
 		b = bytes.ReplaceAll(b, []byte(`src="`+f+`"`), []byte(`src="`+f+`?v=`+assetVersion+`"`))
 	}
+	b = bytes.Replace(b, []byte("<!--SEO-->"), []byte(staticHead(strings.TrimRight(s.cfg.PublicURL, "/"), "/ar")), 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(b)
 }
 
 // pageLab — «Хамтын ажиллагааны лаборатори» (static/lab.html: template-гүй, inline скриптгүй). Скрипт, CSS-ийг
-// ?v=<assetVersion>-тэй холбоно; lab.js туршилтын файлуудаа (lab-sim-*.js) өөрийн v-ээр ачаална.
+// ?v=<assetVersion>-тэй холбоно; lab.js туршилтын файлуудаа (lab-sim-*.js) өөрийн v-ээр ачаална. SEO толгой (title,
+// canonical, JSON-LD) болон бүх салбар, лабораторийн нэр, тайлбарын жагсаалтыг lab.js-ийн каталогоос серверт
+// суулгана (lab_catalog.go) — JS ажиллуулдаггүй мөлхөгч, AI хайлт агуулгыг уншина.
 func (s *Server) pageLab(w http.ResponseWriter, r *http.Request) {
-	b, err := staticFS.ReadFile("static/lab.html")
+	b, err := labPageHTML(strings.TrimRight(s.cfg.PublicURL, "/"))
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	for _, f := range []string{"/static/lab.js", "/static/vendor/three-r128.min.js", "/static/bgc.js"} {
-		b = bytes.ReplaceAll(b, []byte(`src="`+f+`"`), []byte(`src="`+f+`?v=`+assetVersion+`"`))
-	}
-	b = bytes.ReplaceAll(b, []byte(`href="/static/lab.css"`), []byte(`href="/static/lab.css?v=`+assetVersion+`"`))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	_, _ = w.Write(b)

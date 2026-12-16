@@ -72,6 +72,75 @@ type JournalConfig struct {
 	Pass      float64           `json:"pass"`    // тэнцэх босго, хувь 0–100
 	Missing   string            `json:"missing"` // skip | zero_due | zero
 	Round     int               `json:"round"`   // бутархайн орон 0–2
+	// Metrics — платформын хэмжүүрийн баганууд (m:<id>): nil = анхдагч (EffectiveMetrics), nil биш бол жагсаалт нь
+	// шийдвэрлэнэ (ороогүй хэмжүүр нуугдана). Хуучин тохиргоонд энэ талбар байхгүй.
+	Metrics []JournalMetric `json:"metrics,omitempty"`
+}
+
+// JournalMaxMetrics — тохиргоонд орох платформын хэмжүүрийн дээд тоо.
+const JournalMaxMetrics = 32
+
+// JournalMetric — платформын нэг хэмжүүрийн баганын тохиргоо.
+type JournalMetric struct {
+	ID    string `json:"id"`
+	Show  bool   `json:"show"`
+	Count bool   `json:"count"`         // нийт дүнд тооцох (зөвхөн оноон хэмжүүр)
+	Cat   string `json:"cat,omitempty"` // weighted аргад орох ангилал; "" = анхдагч (JournalMetricDefaultCat)
+}
+
+// journalMetrics — платформын хэмжүүрийн ID-ууд (харуулах дарааллаар) ба дүнд тооцож болох (оноон) эсэх.
+// Нэр, тайлбар нь httpapi/measure.go-д (metricDefs).
+var journalMetrics = []struct {
+	id    string
+	score bool
+}{
+	{"learn", true}, {"collab", true}, {"activity", true}, {"attention", true}, {"understanding", true}, {"application", true},
+	{"outcome", true}, {"self_regulation", true}, {"reflection", true},
+	{"regularity", false}, {"streak", false}, {"days", false}, {"integrity", false}, {"violations", false},
+}
+
+// JournalMetricIDs — бүх хэмжүүрийн ID харуулах дарааллаар.
+func JournalMetricIDs() []string {
+	out := make([]string, len(journalMetrics))
+	for i, m := range journalMetrics {
+		out[i] = m.id
+	}
+	return out
+}
+
+// JournalMetricKind — хэмжүүр танигдсан эсэх ба оноон (дүнд тооцож болох) эсэх.
+func JournalMetricKind(id string) (score, ok bool) {
+	for _, m := range journalMetrics {
+		if m.id == id {
+			return m.score, true
+		}
+	}
+	return false, false
+}
+
+// JournalMetricDefaultCat — хэмжүүрийн анхдагч ангилал: хамтын ажиллагаа — "collab", бусад — "learn".
+func JournalMetricDefaultCat(id string) string {
+	if id == "collab" {
+		return "collab"
+	}
+	return "learn"
+}
+
+// EffectiveMetrics — хүчинтэй хэмжүүрийн жагсаалт: тохиргоогүй эсвэл Metrics nil бол анхдагч («Суралцахуйн оноо»,
+// «Хамтын ажиллагаа» харагдана, юу ч тооцогдохгүй); nil биш бол жагсаалт өөрөө (ороогүй нь нуугдсан).
+func (c *JournalConfig) EffectiveMetrics() []JournalMetric {
+	if c == nil || c.Metrics == nil {
+		return []JournalMetric{{ID: "learn", Show: true}, {ID: "collab", Show: true}}
+	}
+	return c.Metrics
+}
+
+// MetricCat — тооцох хэмжүүрийн ангилал (сонгоогүй бол анхдагч).
+func (m JournalMetric) MetricCat() string {
+	if m.Cat != "" {
+		return m.Cat
+	}
+	return JournalMetricDefaultCat(m.ID)
 }
 
 // JournalCat — дүнгийн ангилал ба жин.
@@ -310,6 +379,31 @@ func (c *JournalConfig) Validate() error {
 		return cfgErr("scale", "хуваарийн сүүлийн шат 0-ээс эхлэх ёстой")
 	}
 
+	if len(c.Metrics) > JournalMaxMetrics {
+		return cfgErr("metrics", "платформын хэмжүүр хэт олон байна")
+	}
+	if len(c.Metrics) == 0 {
+		c.Metrics = nil // хоосон жагсаалт = анхдагч (JSON-д бичигдэхгүй)
+	}
+	mseen := map[string]bool{}
+	for i := range c.Metrics {
+		mt := &c.Metrics[i]
+		score, ok := JournalMetricKind(mt.ID)
+		if !ok {
+			return cfgErr("metrics", "платформын хэмжүүр танигдсангүй")
+		}
+		if mseen[mt.ID] {
+			return cfgErr("metrics", "платформын хэмжүүр давхардсан байна")
+		}
+		mseen[mt.ID] = true
+		if mt.Count && !score {
+			return cfgErr("metrics", "энэ хэмжүүрийг нийт дүнд тооцох боломжгүй — зөвхөн мэдээллийн зориулалттай")
+		}
+		if mt.Cat != "" && !cats[mt.Cat] {
+			return cfgErr("metrics", "хэмжүүрт олдохгүй ангилал оноосон байна")
+		}
+	}
+
 	if !finite(c.Pass) || c.Pass < 0 || c.Pass > 100 {
 		return cfgErr("pass", "тэнцэх босго 0–100 байх ёстой")
 	}
@@ -349,6 +443,9 @@ func (c *JournalConfig) Clone() *JournalConfig {
 	}
 	if c.Scale.Bands != nil {
 		out.Scale.Bands = append([]JournalBand{}, c.Scale.Bands...)
+	}
+	if c.Metrics != nil {
+		out.Metrics = append([]JournalMetric{}, c.Metrics...)
 	}
 	return &out
 }

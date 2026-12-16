@@ -474,33 +474,88 @@ func (s *Server) handleBoardVoice(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// addBoardStats — багшийн статистикт самбарын оролцооны хэмжүүрийг ("_m") нэмнэ: since-ээс хойших өдрүүд.
-func (s *Server) addBoardStats(ctx context.Context, scope []scopedCourse, teacherID, userID string, since time.Time, get func(uid, name string) *StudentStat) {
+// boardUse — нэг самбарын нэг өдрийн оролцоо: суралцагч бүрийн [байсан сек, идэвхтэй сек, засвар, чат, ярьсан мс]
+// (сургалтын багш нар орохгүй). Хамтын ажиллагааны хэмжилтэд (collab_sources.go): ангийн самбарын хичээл, өдрийн дээд хязгаар.
+type boardUse struct {
+	board string // хичээл/блок
+	day   string // "2006-01-02"
+	u     map[string][5]int
+}
+
+// boardCollab — нэг сургалтын самбарын оролцоо: since-ээс хойших өдрүүд (бүх суралцагчаар — нэг суралцагчийн тайланд ч
+// ангийн хичээлийг тогтооход бусад нь хэрэгтэй) ба суралцагч бүрийн анхны самбарын өдөр (хугацаанаас үл хамааран).
+type boardCollab struct {
+	uses  []boardUse
+	first map[string]string
+	names map[string]string
+}
+
+// addBoardStats — багшийн статистикт самбарын оролцооны хэмжүүрийг ("_m") нэмнэ: since-ээс хойших өдрүүд (since тэг бол
+// бүх хугацаа). Хариу: сургалт бүрийн самбарын оролцоо (хамтын ажиллагааны хэмжилтэд); уншиж чадаагүй бол ok=false.
+func (s *Server) addBoardStats(ctx context.Context, scope []scopedCourse, teacherID, userID string, since time.Time, get func(uid, name string) *StudentStat) (map[string]*boardCollab, bool) {
+	out := map[string]*boardCollab{}
 	var ids []string
-	for _, sc := range scope {
+	courseOf := map[string]*store.Course{}
+	for i := range scope {
+		sc := &scope[i]
 		for _, l := range sc.lessons {
 			if slices.ContainsFunc(l.Blocks, func(b store.Block) bool { return b.Type == "board" }) {
 				ids = append(ids, l.ID)
+				courseOf[l.ID] = &sc.course
 			}
 		}
 	}
 	if len(ids) == 0 {
-		return
+		return out, true
 	}
 	rows, err := s.store.BoardRoomsNamed(ctx, ids, boardMetricsRoom)
 	if err != nil {
 		s.log.Warn("самбарын хэмжүүр уншиж чадсангүй", "err", err)
-		return
+		return out, false
 	}
-	from := since.Format("2006-01-02")
+	from := ""
+	if !since.IsZero() {
+		from = since.Format("2006-01-02")
+	}
 	lastDay := map[string]string{}
 	for _, row := range rows {
 		var m boardMetrics
 		if json.Unmarshal(row.Data, &m) != nil {
 			continue
 		}
+		course := courseOf[row.LessonID]
+		var bc *boardCollab
+		if course != nil {
+			if bc = out[course.ID]; bc == nil {
+				bc = &boardCollab{first: map[string]string{}, names: map[string]string{}}
+				out[course.ID] = bc
+			}
+		}
+		uses := map[string]*boardUse{} // өдөр → энэ самбарын оролцоо
 		for uid, u := range m.U {
-			if uid == teacherID || (userID != "" && uid != userID) {
+			if bc != nil && u != nil && uid != "" && !teaches(course, uid) {
+				if u.Name != "" {
+					bc.names[uid] = u.Name
+				}
+				for day, d := range u.Days {
+					if d == nil {
+						continue
+					}
+					if f, ok := bc.first[uid]; !ok || day < f {
+						bc.first[uid] = day
+					}
+					if day < from {
+						continue
+					}
+					bu := uses[day]
+					if bu == nil {
+						bu = &boardUse{board: row.LessonID + "/" + row.BlockID, day: day, u: map[string][5]int{}}
+						uses[day] = bu
+					}
+					bu.u[uid] = *d
+				}
+			}
+			if u == nil || uid == teacherID || (userID != "" && uid != userID) {
 				continue
 			}
 			var sum [5]int
@@ -529,5 +584,11 @@ func (s *Server) addBoardStats(ctx context.Context, scope []scopedCourse, teache
 				lastDay[uid], st.BoardTeam = last, u.Team
 			}
 		}
+		if bc != nil {
+			for _, bu := range uses {
+				bc.uses = append(bc.uses, *bu)
+			}
+		}
 	}
+	return out, true
 }

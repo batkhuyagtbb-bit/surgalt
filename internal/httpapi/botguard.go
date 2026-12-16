@@ -25,30 +25,38 @@ import (
 // мөлхөгчөөс хамгаална. Жинхэнэ хэрэглэгч, сургууль (нэг NAT IP-ийн ард олон суралцагч), мобайл апп (Dart UA),
 // апп доторх WebView, холбоос урьдчилан харагч, хайлтын систем, AI хайлтын ботод нөлөөлөхгүй байхаар:
 //
-//  1. UA дүрэм — мэдэгдэж буй хуулагч/сан/сургалтын мөлхөгчийг (botBlockUA) хуудас, /static, хавсралтад 403.
-//     /api-д зөвхөн нэвтрээгүй энгийн GET-д (мобайл апп «Dart/…» UA-тай тул хамаарахгүй). UA-г 512 байтаар таслан шалгана.
+//  1. UA дүрэм — мэдэгдэж буй офлайн хуулагч, HTTP сан/скрипт, SEO хэрэгслийн мөлхөгчийг (botBlockUA) хуудас, /static,
+//     og/номын зурагт 403 (хэрэглэгчийн файл/медиа — /files, /api/media, самбарын зураг — хэзээ ч биш). /api-д зөвхөн
+//     ХҮЧИНТЭЙ токенгүй энгийн GET-д (мобайл апп «Dart/…» UA-тай тул хамаарахгүй). UA-г 512 байтаар
+//     таслан шалгана. Хайлтын систем, AI хайлт/туслахын мөлхөгч (GPTBot, ClaudeBot, CCBot …) ХЭЗЭЭ Ч энд орохгүй.
 //  2. Хайлтын систем (Google, Bing, Yandex, DuckDuckGo, Apple) — reverse DNS + forward-confirm (кэштэй, минутад
-//     bgDNSPerMin хүртэл хайлт). Баталгаажсан бол бүх шалгалтаас чөлөөтэй; DNS удаан/алдаатай бол «зөөлөн зөвшөөрөл»
-//     (хаахгүй, хурдны хязгаартай); зөвхөн НОТЛОГДСОН хуурамчийг 403.
-//  3. Найрсаг бот (холбоос урьдчилан харагч, AI хайлтын бот: OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot …)
-//     — хэзээ ч бандахгүй: IP тутмын хурдны хязгаар (429) ба өдрийн ялгаатай хуудасны дээд тоо (хуурамч UA-г хязгаарлана).
+//     bgDNSPerMin хүртэл хайлт). Баталгаажсан бол бүх шалгалтаас чөлөөтэй; DNS удаан/алдаатай/хариу ирээгүй бол ч
+//     баталгаажсантай адил нэвтрүүлнэ (HTML, static-д хэзээ ч 403/429 өгөхгүй); зөвхөн НОТЛОГДСОН хуурамчийг
+//     (PTR өөр домэйн, forward таарахгүй) on горимд 403.
+//  3. Найрсаг бот (холбоос урьдчилан харагч; AI хайлт/туслах: OAI-SearchBot, ChatGPT-User, GPTBot, PerplexityBot,
+//     ClaudeBot, Claude-SearchBot, CCBot, Amazonbot …; бусад хайлтын систем) — хэзээ ч бандахгүй, UA-гаар хаахгүй:
+//     /static, зураг хязгааргүй; зөвхөн HTML хуудсанд IP тутмын хурдны хязгаар (429) ба өдрийн ялгаатай хуудасны дээд тоо
+//     (хуурамч UA-г хязгаарлана). robots.txt-д хаалттай lab-sim файл, /api-д on горимд 403.
 //  4. Хөтчийн «клиент» cookie (sg_bc, HMAC, HttpOnly, SameSite=Lax) — зөвхөн JS ажиллуулсан хөтөчид олгоно
 //     (app.js-ийн POST /api/hit, /static/bgc.js-ийн POST /api/bgc — лаборатори, хоригийн хуудас; хянагчийн хуудас).
 //     Хүчинтэй cookie-той хүсэлтийг IP-гаар биш, cookie-гоор нь (тухайн хөтчөөр) тоолж, хорино — нэг NAT-ийн ард
 //     бусад хүүхэд хоригт өртөхгүй. Cookie олголт IP тутамд хязгаартай (cookie сольж зугтах мөлхөгчөөс).
 //  5. Урхи (honeypot) — хуудас бүрт харагдахгүй холбоос (/_hp/<өдрийн токен>, robots.txt-д Disallow). Зөвхөн
 //     өнөөдрийн/өчигдрийн токен урхи (бусад /_hp/… — энгийн 404). Хүн дарсан/бичсэн навигаци (Sec-Fetch-User: ?1,
-//     Sec-Fetch-Site: none|cross-site) хэзээ ч хоригт оруулахгүй. Бусад нь энгийн зөрчил (15 мин → 1 цаг → 24 цаг).
+//     Sec-Fetch-Site: none|cross-site), хуудсанд шигтгэсэн дэд нөөц (<img src=/_hp/…>), гадны Referer-тэй хүсэлт хэзээ ч
+//     хоригт оруулахгүй (trapInnocent). Бусад нь тухайн клиентийн (cookie, эсвэл IP) энгийн зөрчил (15 мин → 1 цаг → 24 цаг).
 //  6. Зан төлөв — клиент (cookie, эсвэл cookie-гүй бол IP) тутмын гулсах цонх: олон ЯЛГААТАЙ хуудас, JS-гүй (хөтчийн
 //     нотолгоогүй) олон хуудас (зөвхөн cookie-гүй IP), хөтчийн бус (Sec-Fetch-гүй, манай Referer-гүй) олон lab-sim файл.
 //  7. Хориг — 15 мин → 1 цаг → 24 цаг (зөрчил хориг дууссанаас 24 цагийн дараа мартагдана), санах ойд, хязгаартай.
 //     Хэзээ ч хаахгүй: /files, /api/media, самбарын зураг, ADMIN_PATH, /static/bgc.js, POST /api/hit|/api/bgc; /api-д
-//     хүчинтэй нэвтрэлтийн токен (liveUser-ээр шалгасан), /api/admin-д хянагчийн cookie. Хоригийн хуудас bgc.js-ээр
-//     хөтөчид cookie авч нэг удаа дахин ачаална (JS-гүй мөлхөгч хоригтоо үлдэнэ).
+//     хүчинтэй нэвтрэлтийн токен (liveUser-ээр шалгасан), /api/admin-д хянагчийн cookie. IP-ийн (cookie-гүй) хориг зөвхөн
+//     HTML хуудас, /static, lab-sim-ийг хаана — /api ба бусад asset нээлттэй (мобайл апп нэг NAT IP-д). Хоригийн хуудас
+//     bgc.js-ээр хөтөчид cookie авч нэг удаа дахин ачаална (JS-гүй мөлхөгч хоригтоо үлдэнэ). Нэг IP-аас 24 цагт 2 cookie-клиент
+//     хоригдвол тэр IP-д шинэ cookie олгохгүй (cookie сольж зугтах).
 //
-// Горим (BOTGUARD): off — бүрэн унтраана; log — UA дүрэм, robots.txt, хуурамч хайлтын бот, найрсаг ботын хурдны
-// хязгаар хэрэгжинэ, урхи ба зан төлөвийн хоригийг зөвхөн «хориглох байсан» гэж логлож тоолно (хэрэгжүүлэхгүй);
-// on — бүгд хэрэгжинэ. Production-д BOTGUARD тохируулаагүй бол АНХДАГЧ «log» (эхлээд ажиглаад дараа нь on болгоно).
+// Горим (BOTGUARD): off — бүрэн унтраана; log — ЮУ Ч ХЭРЭГЖИХГҮЙ (403/429 огт өгөхгүй): UA дүрэм, хуурамч хайлтын бот,
+// найрсаг ботын хязгаар, урхи, зан төлөвийн хоригийг зөвхөн логлож тоолно (хянагчийн GET-д харагдана); robots.txt л
+// үйлчилнэ. on — бүгд хэрэгжинэ. Production-д BOTGUARD тохируулаагүй бол АНХДАГЧ «log» (эхлээд ажиглаад дараа нь on болгоно).
 // BOTGUARD_ALLOW_IPS — IP/CIDR жагсаалт бүрэн чөлөөлнө; loopback үргэлж чөлөөтэй (TRUST_PROXY үед X-Real-IP ирэхгүй
 // бол бүх хүсэлт loopback болж хамгаалалт унтрах тул нэг удаа WARN логлоно).
 // Хянагч: GET /api/admin/botguard, DELETE /api/admin/botguard/bans/{ip | c:<клиент>}.
@@ -97,32 +105,36 @@ var botBlockUA = []string{
 	"wget", "curl/", "libwww-perl", "lwp-", "python-requests", "python-urllib", "python-httpx", "python/", "aiohttp",
 	"httpx", "scrapy", "mechanize", "go-http-client", "java/", "apache-httpclient", "okhttp", "node-fetch", "axios/",
 	"undici", "phantomjs", "headlesschrome",
-	// сургалтын/SEO мөлхөгч (хайлтад харагдуулахгүй)
-	"gptbot", "ccbot", "claudebot", "claude-web", "anthropic-ai", "bytespider", "amazonbot", "meta-externalagent",
-	"facebookbot", "ahrefsbot", "ahrefssiteaudit", "semrushbot", "siteauditbot", "mj12bot", "dotbot", "petalbot",
-	"dataforseobot", "blexbot", "imagesiftbot", "diffbot", "omgili", "cohere-ai", "megaindex", "serpstatbot",
-	"barkrowler", "screaming frog", "timpibot",
+	// SEO хэрэгсэл/өгөгдөл цуглуулагч мөлхөгч (хайлт, AI хариултад харагдуулдаггүй). Хайлтын систем, AI туслахын
+	// компанийн мөлхөгч (GPTBot, ClaudeBot, CCBot, Amazonbot …) ЭНД ОРОХГҮЙ — botFriendlyUA-д; AI-аас зөвхөн Bytespider.
+	"bytespider", "ahrefsbot", "ahrefssiteaudit", "semrushbot", "siteauditbot", "mj12bot", "dotbot",
+	"dataforseobot", "blexbot", "imagesiftbot", "diffbot", "omgili", "megaindex", "serpstatbot",
+	"barkrowler", "screaming frog",
 }
 
-// robotsBlockAgents — robots.txt-д «Disallow: /» бүлэг: сургалтын/SEO мөлхөгч, офлайн хуулагч, AI сургалтаас татгалзах
-// токен (Google-Extended, Applebot-Extended — хайлтад нөлөөлөхгүй). Хайлтын систем, AI хайлтын бот ОРОХГҮЙ.
+// robotsBlockAgents — robots.txt-д «Disallow: /» бүлэг: SEO хэрэгсэл/өгөгдөл цуглуулагч мөлхөгч, офлайн хуулагч. Хайлтын
+// систем, AI хайлт/туслахын мөлхөгч (GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended …) ОРОХГҮЙ — сайт хайлт
+// болон AI хариултад харагдах ёстой.
 var robotsBlockAgents = []string{
-	"GPTBot", "CCBot", "ClaudeBot", "Claude-Web", "anthropic-ai", "Google-Extended", "Applebot-Extended", "Bytespider",
-	"Amazonbot", "meta-externalagent", "FacebookBot", "AhrefsBot", "SemrushBot", "MJ12bot", "DotBot", "PetalBot",
-	"DataForSeoBot", "BLEXBot", "ImagesiftBot", "Diffbot", "omgili", "cohere-ai", "MegaIndex", "serpstatbot", "barkrowler",
-	"Screaming Frog SEO Spider", "Timpibot", "HTTrack", "WebCopy", "WebZIP", "Teleport", "Offline Explorer", "SiteSucker",
-	"WebReaper", "WebCopier", "Wget",
+	"Bytespider", "AhrefsBot", "SemrushBot", "MJ12bot", "DotBot", "DataForSeoBot", "BLEXBot", "ImagesiftBot", "Diffbot", "omgili",
+	"MegaIndex", "serpstatbot", "barkrowler", "Screaming Frog SEO Spider", "HTTrack", "WebCopy", "WebZIP", "Teleport",
+	"Offline Explorer", "SiteSucker", "WebReaper", "WebCopier", "Wget",
 }
 
-// botFriendlyUA — хэзээ ч хаахгүй (зөвхөн хурдны хязгаар): холбоос урьдчилан харагч, AI хайлт/хариултын бот.
+// botFriendlyUA — хэзээ ч бандахгүй, UA-гаар хаахгүй (зөвхөн ХУУДСАНД даруухан хурдны хязгаар; /static хязгааргүй):
+// холбоос урьдчилан харагч, AI хайлт/туслахын мөлхөгч, DNS-ээр баталгаажуулдаггүй бусад хайлтын систем.
 var botFriendlyUA = []string{
 	// холбоос урьдчилан харагч
 	"facebookexternalhit", "facebookcatalog", "meta-externalfetcher", "twitterbot", "telegrambot", "whatsapp",
 	"linkedinbot", "slackbot", "slack-imgproxy", "discordbot", "vkshare", "skypeuripreview", "viber", "pinterestbot",
 	"redditbot", "embedly", "iframely",
 	// AI хайлт, хариултын систем
-	"oai-searchbot", "chatgpt-user", "perplexitybot", "perplexity-user", "claude-searchbot", "claude-user",
-	"duckassistbot",
+	"oai-searchbot", "chatgpt-user", "gptbot", "perplexitybot", "perplexity-user", "claude-searchbot", "claude-user",
+	"claudebot", "claude-web", "anthropic-ai", "duckassistbot", "ccbot", "amazonbot", "meta-externalagent", "facebookbot",
+	"cohere-ai", "mistralai-user", "youbot",
+	// бусад хайлтын систем
+	"petalbot", "baiduspider", "seznambot", "qwant", "mojeekbot", "naverbot", "yeti/", "sogou", "coccocbot", "kagibot",
+	"bravebot", "timpibot",
 }
 
 // searchFamily — DNS-ээр баталгаажуулах хайлтын систем.
@@ -240,6 +252,7 @@ const (
 	bgDNSConc    = 64  // зэрэг DNS хайлт
 	bgDNSPerMin  = 300 // минутад шинэ DNS хайлт (нийт)
 	bgFriendDay  = 3000
+	bgCBanMax    = 2 // IP-аас 24 цагт хоригдсон cookie-клиент — хүрвэл тэр IP-д шинэ cookie олгохгүй (cookie сольж зугтах)
 	bgCookie     = "sg_bc"
 	bgCookieAge  = 365 * 24 * time.Hour
 )
@@ -294,6 +307,8 @@ type bgIP struct {
 	reason   string
 	ua, path string // хоригийн үеийн (жагсаалтад; bgTrimLen хүртэл)
 	uaLog    int64
+	cbans    int   // энэ IP-аас хоригдсон cookie-клиент (noteClientBan)
+	cbanAt   int64 // сүүлийнх нь
 	pages    []bgEntry
 	labs     []bgEntry
 	buckets  [10]bgBucket
@@ -315,10 +330,9 @@ const (
 )
 
 type dnsEntry struct {
-	st     dnsStatus
-	exp    int64
-	done   chan struct{}
-	logged bool
+	st   dnsStatus
+	exp  int64
+	done chan struct{}
 }
 
 // bgResolver — net.Resolver (тестэд хуурамч).
@@ -358,7 +372,7 @@ type botGuard struct {
 	warnProxy atomic.Bool
 
 	nUA, nSpoof, nHoneypot, nBans, nWouldBan, nBanned, nFriendlyLimited, nFriendlyDay, nVerified, nSoft,
-	nIssued, nDNSCapped atomic.Int64
+	nIssued, nDNSCapped, nIssueRefused atomic.Int64
 }
 
 const (
@@ -369,7 +383,7 @@ const (
 
 func newBotGuard(cfg BotGuardConfig, log *slog.Logger, deps bgDeps) *botGuard {
 	g := &botGuard{log: log, now: time.Now, res: net.DefaultResolver, dnsWait: bgDNSWait, dns: map[string]*dnsEntry{},
-		friendly: ratelimit.New(0.5, 20), friendDay: bgFriendDay, issueLim: ratelimit.New(0.1, 100), deps: deps}
+		friendly: ratelimit.New(1, 30), friendDay: bgFriendDay, issueLim: ratelimit.New(0.1, 100), deps: deps}
 	switch cfg.Mode {
 	case BotGuardOn:
 		g.mode = bgModeOn
@@ -443,11 +457,13 @@ func (g *botGuard) exemptIP(ip string) bool {
 	return false
 }
 
-// bgExemptPath — төлбөрийн webhook (QPay, …), Verify.MN, OAuth callback, Facebook өгөгдөл устгах, health, robots:
+// bgExemptPath — төлбөрийн webhook (QPay, …), Verify.MN, OAuth callback, Facebook өгөгдөл устгах, health, robots,
+// sitemap, llms.txt, favicon:
 // ямар ч UA-тай ирж болох тул хэзээ ч шалгахгүй.
 func bgExemptPath(p string) bool {
 	switch p {
-	case "/healthz", "/robots.txt", "/api/verify/callback", "/api/csp-report":
+	case "/healthz", "/robots.txt", "/sitemap.xml", "/llms.txt", "/favicon.ico", "/apple-touch-icon.png", "/logo.png",
+		"/api/verify/callback", "/api/csp-report":
 		return true
 	}
 	return strings.HasPrefix(p, "/api/payments/") || strings.HasPrefix(p, "/auth/") || strings.HasPrefix(p, "/.well-known/")
@@ -500,14 +516,20 @@ func bgClassify(r *http.Request) bgKind {
 // cookie авах зам (bgc.js, /api/hit, /api/bgc).
 func (g *botGuard) neverBan(r *http.Request) bool {
 	p := r.URL.Path
-	if strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/api/media/") || strings.HasPrefix(p, "/board-img/") ||
-		strings.HasPrefix(p, "/note-img/") || p == "/static/bgc.js" {
+	if bgMediaPath(p) || p == "/static/bgc.js" {
 		return true
 	}
 	if r.Method == http.MethodPost && (p == "/api/hit" || p == "/api/bgc") {
 		return true
 	}
 	return g.isAdminPage(r)
+}
+
+// bgMediaPath — хэрэглэгчийн файл/медиа (хавсралт, видео тасалбар, самбар/тэмдэглэлийн зураг): апп-ын тоглуулагч
+// (ExoPlayer, AppleCoreMedia), татагч, хуваалцсан холбоосыг ямар ч UA-тай татаж болох тул UA дүрэм ч, хориг ч хамаарахгүй.
+func bgMediaPath(p string) bool {
+	return strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/api/media/") || strings.HasPrefix(p, "/board-img/") ||
+		strings.HasPrefix(p, "/note-img/")
 }
 
 func (g *botGuard) isAdminPage(r *http.Request) bool {
@@ -523,16 +545,61 @@ func browserEvidence(r *http.Request, k bgKind) bool {
 	return k == kAPI && r.Method != http.MethodGet && r.Method != http.MethodHead
 }
 
-// humanNav — хүн дарсан/бичсэн навигаци: далд урхины холбоосыг хүн хэзээ ч дарж чадахгүй тул энэ үед бандахгүй.
-func humanNav(r *http.Request) bool {
-	if r.Header.Get("Sec-Fetch-User") == "?1" {
+// trapInnocent — урхинд хүрсэн ч ХОРИГЛОХГҮЙ хүсэлт (энгийн 404 болно). Далд холбоосыг хүн дарж чадахгүй тул хүний
+// навигаци (дарсан/бичсэн, өөр сайтаас ирсэн) болон хуудсанд шигтгэсэн дэд нөөц (<img src=/_hp/…> — багшийн агуулга, чат,
+// гадны сайтаар бусдыг хоригт оруулах оролдлого) хэзээ ч зөрчил биш. Зөрчил: Sec-Fetch-гүй (хөтөч биш) эсвэл хэрэглэгч
+// дараагүй same-origin навигаци/fetch (далд холбоосыг скриптээр дагасан мөлхөгч).
+func (g *botGuard) trapInnocent(r *http.Request) bool {
+	h := r.Header
+	if h.Get("Sec-Fetch-User") == "?1" {
 		return true
 	}
-	switch r.Header.Get("Sec-Fetch-Site") {
+	// Хөтчийн урьдчилан татах/рендерлэх (speculation rules, <link rel=prefetch>, хуучин Firefox/Safari): хуудсан дахь
+	// холбоосыг хэрэглэгчийн өмнөөс автоматаар татдаг — далд холбоосыг ч хамарч болзошгүй.
+	if h.Get("Sec-Purpose") != "" {
+		return true
+	}
+	if p := strings.ToLower(h.Get("Purpose") + " " + h.Get("X-Purpose") + " " + h.Get("X-Moz")); strings.Contains(p, "prefetch") ||
+		strings.Contains(p, "preview") || strings.Contains(p, "prerender") {
+		return true
+	}
+	switch h.Get("Sec-Fetch-Site") {
 	case "none", "cross-site":
 		return true
 	}
+	if d := h.Get("Sec-Fetch-Dest"); d != "" && d != "document" && d != "empty" {
+		return true // зураг, скрипт, iframe …
+	}
+	if h.Get("Sec-Fetch-Site") == "" && h.Get("Sec-Fetch-Mode") == "" && h.Get("Sec-Fetch-Dest") == "" { // хуучин хөтөч эсвэл хөтөч биш
+		if a := h.Get("Accept"); strings.HasPrefix(a, "image/") || strings.HasPrefix(a, "video/") || strings.HasPrefix(a, "audio/") {
+			return true
+		}
+		if own, present := g.ownReferer(r); present && !own {
+			return true // гадны хуудаснаас
+		}
+	}
 	return false
+}
+
+// ownReferer — Referer манай хостынх уу (present=false: байхгүй/уншигдахгүй).
+func (g *botGuard) ownReferer(r *http.Request) (own, present bool) {
+	ref := r.Header.Get("Referer")
+	if ref == "" {
+		return false, false
+	}
+	u, err := url.Parse(ref)
+	if err != nil || u.Host == "" {
+		return false, false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true, true
+	}
+	for _, h := range g.deps.hosts {
+		if strings.EqualFold(u.Host, h) {
+			return true, true
+		}
+	}
+	return false, true
 }
 
 // labBrowser — lab-sim-ийг хөтөч <script>-ээр татсан уу: Sec-Fetch-* (орчин үеийн) эсвэл манай хуудасны Referer
@@ -541,23 +608,8 @@ func (g *botGuard) labBrowser(r *http.Request) bool {
 	if r.Header.Get("Sec-Fetch-Dest") != "" || r.Header.Get("Sec-Fetch-Site") != "" || r.Header.Get("Sec-Fetch-Mode") != "" {
 		return true
 	}
-	ref := r.Header.Get("Referer")
-	if ref == "" {
-		return false
-	}
-	u, err := url.Parse(ref)
-	if err != nil || u.Host == "" {
-		return false
-	}
-	if strings.EqualFold(u.Host, r.Host) {
-		return true
-	}
-	for _, h := range g.deps.hosts {
-		if strings.EqualFold(u.Host, h) {
-			return true
-		}
-	}
-	return false
+	own, _ := g.ownReferer(r)
+	return own
 }
 
 func reqToken(r *http.Request) string {
@@ -603,7 +655,14 @@ func (g *botGuard) clientID(r *http.Request) (string, bool) {
 
 // issue — шинэ cookie (IP тутмын хязгаартай; force — хянагчийн хуудас).
 func (g *botGuard) issue(w http.ResponseWriter, r *http.Request, ip string, force bool) bool {
-	if g.deps.mac == nil || (!force && !g.issueLim.Allow(ip)) {
+	if g.deps.mac == nil {
+		return false
+	}
+	if !force && g.enforce() && g.issueBlocked(ip) {
+		g.nIssueRefused.Add(1)
+		return false
+	}
+	if !force && !g.issueLim.Allow(ip) {
 		return false
 	}
 	id := randHex(9)
@@ -677,6 +736,10 @@ func (s *Server) botMW(next http.Handler) http.Handler {
 	g := s.bg
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if g.mode == bgModeOff || bgExemptPath(r.URL.Path) {
+			if r.URL.Path == "/api/bgc" { // bgc.js: унтраалттай үед ч чимээгүй
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -689,7 +752,11 @@ func (s *Server) botMW(next http.Handler) http.Handler {
 			}
 		}
 		ip := canonIP(s.clientIP(r))
-		if g.exemptIP(ip) {
+		if g.exemptIP(ip) && (!isLoopbackIP(ip) || peerLoopback(r)) { // X-Real-IP: 127.0.0.1-ийг гаднаас хуурч чөлөөлөгдөхгүй
+			if r.URL.Path == "/api/bgc" {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -697,6 +764,21 @@ func (s *Server) botMW(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}
 	})
+}
+
+func isLoopbackIP(ip string) bool {
+	a, err := netip.ParseAddr(ip)
+	return err == nil && a.Unmap().IsLoopback()
+}
+
+// peerLoopback — TCP холболт өөрөө loopback-аас (IIS/nginx нэг машинд) ирсэн эсэх. TRUST_PROXY үед Go-гийн порт гаднаас
+// шууд хүрэх боломжтой байсан ч «X-Real-IP: 127.0.0.1» илгээж бүх шалгалтаас чөлөөлөгдөхгүй.
+func peerLoopback(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return isLoopbackIP(host)
 }
 
 // check — true бол хүсэлтийг цааш дамжуулна; false бол хариу аль хэдийн бичигдсэн.
@@ -711,29 +793,32 @@ func (g *botGuard) check(w http.ResponseWriter, r *http.Request, ip string) bool
 		case dnsVerified:
 			g.nVerified.Add(1)
 			return true
-		case dnsSpoof:
+		case dnsSpoof: // НОТЛОГДСОН хуурамч (PTR өөр домэйн / forward таарахгүй): зөвхөн on горимд 403
 			g.nSpoof.Add(1)
-			bgDeny(w, r, http.StatusForbidden, bgMsgUA, 0, false)
-			return false
+			if g.enforce() {
+				bgDeny(w, r, http.StatusForbidden, bgMsgUA, 0, false)
+				return false
+			}
+			return true
 		}
-		// DNS удаан/алдаатай — хэзээ ч хаахгүй: найрсаг ботын адил (хурдны хязгаар, хоригоос чөлөөтэй).
+		// DNS удаан/алдаатай/хязгаарт тулсан — хуурамч гэж үзэхгүй: баталгаажсантай адил бүрэн нэвтрүүлнэ (HTML, static-д
+		// хэзээ ч 403/429 өгөхгүй). Урхи — энгийн 404 (бандахгүй).
 		g.nSoft.Add(1)
-		return g.friendlyPass(w, r, ip, k, true)
+		return true
 	}
 	// 2) Найрсаг бот (урьдчилан харагч, AI хайлт) — хэзээ ч бандахгүй.
 	if uaHas(lua, botFriendlyUA) != "" {
-		return g.friendlyPass(w, r, ip, k, false)
+		return g.friendlyPass(w, r, ip, k)
 	}
-	// 3) Хуулагч, скрипт, сургалтын мөлхөгч (log горимд ч хэрэгжинэ).
-	if ua == "" && (k == kPage || k == kStatic || k == kLab) {
-		g.blockUA(w, r, ip, "(хоосон)")
-		return false
+	// 3) Хуулагч, скрипт, SEO мөлхөгч (log горимд зөвхөн логлоно — blockUA true буцаана).
+	if ua == "" && (k == kPage || k == kStatic || k == kLab) && !bgMediaPath(r.URL.Path) {
+		return g.blockUA(w, r, ip, "(хоосон)")
 	}
-	if t := uaHas(lua, botBlockUA); t != "" {
-		// /api: зөвхөн нэвтрээгүй, энгийн GET (бичих хүсэлт, WebSocket, токентой хүсэлтэд хамаарахгүй).
-		if k != kAPI || (reqToken(r) == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Header.Get("Upgrade") == "") {
-			g.blockUA(w, r, ip, t)
-			return false
+	if t := uaHas(lua, botBlockUA); t != "" && !bgMediaPath(r.URL.Path) {
+		// /api: зөвхөн нэвтрээгүй, энгийн GET (бичих хүсэлт, WebSocket, ХҮЧИНТЭЙ токентой хүсэлтэд хамаарахгүй — дурын
+		// «Authorization: Bearer x» толгойгоор UA дүрмийг тойрохгүй; токен шалгалт зөвхөн хориотой UA-д л хийгдэнэ).
+		if k != kAPI || ((r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Header.Get("Upgrade") == "" && !g.authed(r)) {
+			return g.blockUA(w, r, ip, t)
 		}
 	}
 
@@ -752,13 +837,16 @@ func (g *botGuard) check(w http.ResponseWriter, r *http.Request, ip string) bool
 	}
 	nb := g.neverBan(r)
 
-	// 5) Урхи: хүний навигаци (дарсан/бичсэн) — энгийн 404; бусад — зөрчил.
+	// 5) Урхи: хүний навигаци, шигтгэсэн дэд нөөц (trapInnocent) — энгийн 404; бусад — зөрчил.
 	if k == kTrap {
-		if humanNav(r) {
+		if g.trapInnocent(r) {
 			k = kPage
 		} else {
 			g.nHoneypot.Add(1)
-			d, enforced := g.ban(key, "honeypot", ua, r.URL.Path)
+			d, enforced, fresh := g.ban(key, "honeypot", ua, r.URL.Path)
+			if enforced && fresh && hasC {
+				g.noteClientBan(ip)
+			}
 			if enforced {
 				bgDeny(w, r, http.StatusForbidden, bgMsgBanned, d, true)
 				return false
@@ -776,6 +864,13 @@ func (g *botGuard) check(w http.ResponseWriter, r *http.Request, ip string) bool
 		left, shadow := time.Duration(st.banUntil-now.UnixNano()), st.shadow
 		sh.mu.Unlock()
 		if shadow || nb { // log горим: хэрэгжүүлэхгүй; хэзээ ч хаахгүй зам
+			return true
+		}
+		// IP-ийн (cookie-гүй) хориг зөвхөн хуулагчийн гадаргууг (HTML хуудас, /static, lab-sim) хаана. /api, бусад asset
+		// (номын хавтас, og зураг …) нээлттэй: нэг NAT/CGNAT IP-ийг мобайл апп (Dart — cookie, JS-гүй тул сорилыг давж
+		// чадахгүй) хуваалцдаг — нэвтрэх, зочноор үзэх, токен сэргээх нь хэзээ ч хаагдахгүй. Хуулагчийн зан төлөвийг
+		// /api-гаар тоолдоггүй тул энэ нь хамгаалалтыг сулруулахгүй.
+		if !hasC && k != kPage && k != kStatic && k != kLab {
 			return true
 		}
 		// /api: хүчинтэй нэвтрэлтийн токен (нэвтэрсэн хэрэглэгч — хариуцлагатай), /api/admin: хянагчийн cookie.
@@ -822,6 +917,9 @@ func (g *botGuard) check(w http.ResponseWriter, r *http.Request, ip string) bool
 		d, enforced := g.offend(st, now, reason, ua, r.URL.Path)
 		sh.mu.Unlock()
 		g.logBan(key, ip, reason, ua, r.URL.Path, d, enforced)
+		if enforced && hasC {
+			g.noteClientBan(ip)
+		}
 		if enforced {
 			bgDeny(w, r, http.StatusForbidden, bgMsgBanned, d, true)
 			return false
@@ -841,19 +939,28 @@ func (g *botGuard) check(w http.ResponseWriter, r *http.Request, ip string) bool
 	return true
 }
 
-func (g *botGuard) friendlyPass(w http.ResponseWriter, r *http.Request, ip string, k bgKind, search bool) bool {
-	// Урьдчилан харагч/AI хайлт: хуудас, зураг, CSS, фонт л — JS (lab-sim 7 MB), API-д орохгүй. Урхи — 403 (бандахгүй).
-	if k == kTrap || k == kLab || k == kAPI || (!search && k == kStatic && strings.HasSuffix(r.URL.Path, ".js")) {
+// friendlyPass — найрсаг бот. /static (CSS, JS, фонт), зураг — хязгааргүй (хуудас рендерлэхэд саадгүй). Хурдны хязгаар ба
+// өдрийн дээд тоо зөвхөн HTML хуудсанд. robots.txt-д хаалттай замууд (lab-sim файл, /api, урхи) — on горимд 403
+// (хэзээ ч бандахгүй). log горимд юу ч хэрэгжихгүй.
+func (g *botGuard) friendlyPass(w http.ResponseWriter, r *http.Request, ip string, k bgKind) bool {
+	enf := g.enforce()
+	if k == kTrap || k == kLab || k == kAPI {
+		if !enf {
+			return true
+		}
 		bgDeny(w, r, http.StatusForbidden, bgMsgUA, 0, false)
-		return false
-	}
-	if !g.friendly.Allow(ip) {
-		g.nFriendlyLimited.Add(1)
-		bgDeny(w, r, http.StatusTooManyRequests, bgMsgLimited, 2*time.Second, false)
 		return false
 	}
 	if k != kPage {
 		return true
+	}
+	if !g.friendly.Allow(ip) {
+		g.nFriendlyLimited.Add(1)
+		if !enf {
+			return true
+		}
+		bgDeny(w, r, http.StatusTooManyRequests, bgMsgLimited, 2*time.Second, false)
+		return false
 	}
 	// Өдрийн ялгаатай хуудасны дээд тоо — найрсаг UA-г хуурч сайтыг бүхлээр нь татахаас.
 	now := g.now()
@@ -879,9 +986,9 @@ func (g *botGuard) friendlyPass(w http.ResponseWriter, r *http.Request, ip strin
 		return true
 	}
 	if first && g.log != nil {
-		g.log.Warn("botguard: найрсаг ботын өдрийн хязгаар", "ip", ip, "ua", trimStr(r.UserAgent(), bgTrimLen), "pages", n, "enforced", g.enforce())
+		g.log.Warn("botguard: найрсаг ботын өдрийн хязгаар", "ip", ip, "ua", trimStr(r.UserAgent(), bgTrimLen), "pages", n, "enforced", enf)
 	}
-	if !g.enforce() {
+	if !enf {
 		return true
 	}
 	g.nFriendlyDay.Add(1)
@@ -890,7 +997,8 @@ func (g *botGuard) friendlyPass(w http.ResponseWriter, r *http.Request, ip strin
 	return false
 }
 
-func (g *botGuard) blockUA(w http.ResponseWriter, r *http.Request, ip, token string) {
+// blockUA — UA дүрэм: on горимд 403 (false буцаана), log горимд зөвхөн лог/тоолуур (true — хүсэлт цааш явна).
+func (g *botGuard) blockUA(w http.ResponseWriter, r *http.Request, ip, token string) bool {
 	g.nUA.Add(1)
 	now := g.now()
 	sh := g.shard(ip)
@@ -906,9 +1014,14 @@ func (g *botGuard) blockUA(w http.ResponseWriter, r *http.Request, ip, token str
 	}
 	sh.mu.Unlock()
 	if logIt && g.log != nil {
-		g.log.Warn("botguard: UA хориглов", "ip", ip, "match", token, "ua", trimStr(r.UserAgent(), bgTrimLen), "path", trimStr(r.URL.Path, bgTrimLen))
+		g.log.Warn("botguard: UA хориглов", "ip", ip, "match", token, "ua", trimStr(r.UserAgent(), bgTrimLen), "path", trimStr(r.URL.Path, bgTrimLen),
+			"enforced", g.enforce())
+	}
+	if !g.enforce() {
+		return true
 	}
 	bgDeny(w, r, http.StatusForbidden, bgMsgUA, 0, false)
+	return false
 }
 
 // insert — shard.mu түгжээтэй. Дүүрсэн бол: хоригогүйгээс хамгийн удаан идэвхгүйг, бүгд хоригтой бол хамгийн түрүүнд
@@ -1052,8 +1165,8 @@ func (g *botGuard) offend(st *bgIP, now time.Time, reason, ua, path string) (tim
 	return d, !st.shadow
 }
 
-// ban — урхи: клиентийн түлхүүрт энгийн зөрчил (аль хэдийн хоригтой бол дахин тоолохгүй).
-func (g *botGuard) ban(key, reason, ua, path string) (time.Duration, bool) {
+// ban — урхи: клиентийн түлхүүрт энгийн зөрчил (аль хэдийн хоригтой бол дахин тоолохгүй; fresh=false).
+func (g *botGuard) ban(key, reason, ua, path string) (d time.Duration, enforced, fresh bool) {
 	now := g.now()
 	sh := g.shard(key)
 	sh.mu.Lock()
@@ -1063,14 +1176,45 @@ func (g *botGuard) ban(key, reason, ua, path string) (time.Duration, bool) {
 	}
 	st.seen = now.UnixNano()
 	if st.banUntil > now.UnixNano() {
-		d, enforced := time.Duration(st.banUntil-now.UnixNano()), !st.shadow
+		d, enforced = time.Duration(st.banUntil-now.UnixNano()), !st.shadow
 		sh.mu.Unlock()
-		return d, enforced
+		return d, enforced, false
 	}
-	d, enforced := g.offend(st, now, reason, ua, path)
+	d, enforced = g.offend(st, now, reason, ua, path)
 	sh.mu.Unlock()
 	g.logBan(key, "", reason, ua, path, d, enforced)
-	return d, enforced
+	return d, enforced, true
+}
+
+// noteClientBan — on горимд cookie-тэй клиент хоригдоход түүний IP-д тэмдэглэнэ. Нэг IP-аас 24 цагт bgCBanMax
+// cookie-клиент хоригдвол тэр IP-д шинэ cookie олгохгүй (issue): cookie-г хаяж шинийг авч (POST /api/bgc JS шаарддаггүй)
+// хоригоос зугтах мөлхөгч cookie-гүй (IP-ийн) дүрэмд буцаж орно. Хүн минутад 120 ялгаатай хуудас нээдэггүй тул анги
+// үүнд өртөхгүй; өртсөн ч cookie-гүй хүүхдүүд IP-гаар (хориггүй) хэвийн үзсээр байна.
+func (g *botGuard) noteClientBan(ip string) {
+	now := g.now()
+	n := now.UnixNano()
+	sh := g.shard(ip)
+	sh.mu.Lock()
+	st := sh.m[ip]
+	if st == nil {
+		st = g.insert(sh, ip, now)
+	}
+	if n-st.cbanAt > int64(bgOffDecay) {
+		st.cbans = 0
+	}
+	st.cbans++
+	st.cbanAt = n
+	sh.mu.Unlock()
+}
+
+// issueBlocked — энэ IP-аас сүүлийн 24 цагт bgCBanMax+ cookie-клиент хоригдсон уу.
+func (g *botGuard) issueBlocked(ip string) bool {
+	n := g.now().UnixNano()
+	sh := g.shard(ip)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	st := sh.m[ip]
+	return st != nil && st.cbans >= bgCBanMax && n-st.cbanAt <= int64(bgOffDecay)
 }
 
 func (g *botGuard) logBan(key, ip, reason, ua, path string, d time.Duration, enforced bool) {
@@ -1126,12 +1270,6 @@ func (g *botGuard) verifySearch(ip string, fam *searchFamily) dnsStatus {
 	case <-done:
 		g.dnsMu.Lock()
 		st = e.st
-		if st == dnsSpoof && !e.logged {
-			e.logged = true
-			if g.log != nil {
-				g.log.Warn("botguard: хуурамч хайлтын бот", "ip", ip, "claims", fam.name)
-			}
-		}
 		g.dnsMu.Unlock()
 		return st
 	case <-t.C:
@@ -1173,6 +1311,9 @@ func (g *botGuard) lookup(ip string, fam *searchFamily, e *dnsEntry) {
 	g.dnsPend--
 	close(e.done)
 	g.dnsMu.Unlock()
+	if st == dnsSpoof && g.log != nil { // хайлт бүрт нэг удаа (кэш 6 цаг)
+		g.log.Warn("botguard: хуурамч хайлтын бот", "ip", ip, "claims", fam.name, "enforced", g.enforce())
+	}
 }
 
 func (g *botGuard) resolve(ctx context.Context, ip string, fam *searchFamily) dnsStatus {
@@ -1250,7 +1391,7 @@ func (g *botGuard) sweep() {
 		sh.mu.Lock()
 		for k, v := range sh.m {
 			if n-v.seen > int64(bgWindow+5*time.Minute) && v.banUntil < n && (v.offences == 0 || n-v.lastOff > int64(bgOffDecay)) &&
-				(v.fd == nil || v.fd.day != day) {
+				(v.cbans == 0 || n-v.cbanAt > int64(bgOffDecay)) && (v.fd == nil || v.fd.day != day) {
 				delete(sh.m, k)
 			}
 		}
@@ -1326,7 +1467,7 @@ func (s *Server) handleAdminBotGuard(w http.ResponseWriter, r *http.Request) {
 			"bans": g.nBans.Load(), "would_ban": g.nWouldBan.Load(), "banned_requests": g.nBanned.Load(),
 			"friendly_limited": g.nFriendlyLimited.Load(), "friendly_daily_cap": g.nFriendlyDay.Load(),
 			"verified_search": g.nVerified.Load(), "search_unverified_soft": g.nSoft.Load(),
-			"client_cookies_issued": g.nIssued.Load(), "dns_capped": g.nDNSCapped.Load(),
+			"client_cookies_issued": g.nIssued.Load(), "dns_capped": g.nDNSCapped.Load(), "client_cookies_refused": g.nIssueRefused.Load(),
 		},
 		"thresholds": map[string]int{
 			"burst_pages_per_min": bgBurstPages, "wide_pages_per_10min": bgWidePages, "nojs_pages_per_10min": bgNoJSPages,

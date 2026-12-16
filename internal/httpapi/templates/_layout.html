@@ -6,7 +6,7 @@
 <title>{{.Title}}</title>
 <meta name="description" content="{{.Desc}}">
 <meta name="terms-version" content="{{terms}}">
-{{if .NoIndex}}<meta name="robots" content="noindex, nofollow">{{else}}<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">{{end}}
+{{if .NoIndex}}<meta name="robots" content="noindex, nofollow">{{else if .Thin}}<meta name="robots" content="noindex, follow">{{else}}<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">{{end}}
 {{with gsv}}<meta name="google-site-verification" content="{{.}}">{{end}}{{with bsv}}<meta name="msvalidate.01" content="{{.}}">{{end}}
 <meta property="og:site_name" content="surgalt.mn">
 <meta property="og:locale" content="mn_MN">
@@ -14,8 +14,8 @@
 <meta property="og:title" content="{{.Title}}">
 <meta property="og:description" content="{{.Desc}}">
 {{with .URL}}<meta property="og:url" content="{{.}}"><link rel="canonical" href="{{.}}">{{end}}
-{{with .Image}}<meta property="og:image" content="{{.}}"><meta name="twitter:image" content="{{.}}">{{else}}{{with site}}<meta property="og:image" content="{{.}}/og.jpg"><meta name="twitter:image" content="{{.}}/og.jpg"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="surgalt.mn — Сур, сур, бас дахин сур"><meta name="twitter:card" content="summary_large_image">{{end}}{{end}}
-{{if .ImageW}}<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="{{.ImageW}}"><meta property="og:image:height" content="{{.ImageH}}"><meta name="twitter:card" content="summary_large_image">{{end}}
+{{with .Image}}<meta property="og:image" content="{{.}}"><meta name="twitter:image" content="{{.}}"><meta name="twitter:card" content="{{if $.ImageW}}summary_large_image{{else}}summary{{end}}">{{else}}{{with site}}<meta property="og:image" content="{{.}}/og.jpg"><meta name="twitter:image" content="{{.}}/og.jpg"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="surgalt.mn — Сур, сур, бас дахин сур"><meta name="twitter:card" content="summary_large_image">{{end}}{{end}}
+{{if .ImageW}}<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="{{.ImageW}}"><meta property="og:image:height" content="{{.ImageH}}">{{end}}
 {{with fbapp}}<meta property="fb:app_id" content="{{.}}">{{end}}
 {{with .ImageAlt}}<meta property="og:image:alt" content="{{.}}">{{end}}
 <meta name="theme-color" content="#f5f7fc">
@@ -24,7 +24,8 @@
 <link rel="preload" href="/static/fonts/manrope-cyrillic-ext.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css?v={{v}}">
 {{with .CSS}}<link rel="stylesheet" href="/static/{{.}}?v={{v}}">{{end}}
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%231f3c8f'/><text x='27' y='47' font-family='Arial,sans-serif' font-size='44' font-weight='700' fill='%23fff' text-anchor='middle'>s</text><circle cx='48' cy='43' r='6' fill='%23eaa02e'/></svg>">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/static/favicon.svg?v={{v}}" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<noscript><style>.reveal{opacity:1!important;transform:none!important}.split .w>span{transform:none!important}</style></noscript>
 {{inlineScript "boot"}}{{/* угсрагдаж дуустал нууна; чатын самбарын зайг урьдчилан (csp.go, CSP-д хэшээр зөвшөөрсөн) */}}
 </head>
 <body data-page="{{.Page}}">
@@ -34,6 +35,8 @@
 <nav class="nav">
     <a class="brand" href="/" aria-label="surgalt.mn">surgalt<b>.mn</b></a>
   <div class="nav-links">
+    <a href="/courses" class="nav-link nav-pub" data-auth-hide>Сургалтууд</a>
+    <a href="/lab" class="nav-link nav-pub" data-auth-hide>Лаборатори</a>
     <a href="/" class="nav-link" data-auth-show hidden>Сурах</a>
     <a href="/me" class="nav-link" data-auth-show hidden>Багшлах</a>
     <a href="/login" class="btn btn-sm nav-login" data-auth-hide><span>Нэвтрэх</span>{{icon "arrow" 16}}</a>

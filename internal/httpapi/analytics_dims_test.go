@@ -9,7 +9,7 @@ import (
 // Өгөгдөлгүй тал −1 (дундажид орохгүй), бүрэлдэхүүн дутуу бол бусдынх нь жинг дахин хэвийн болгоно; ангийн дундаж
 // зөвхөн өгөгдөлтэй хүмүүсээр.
 func TestDimScores(t *testing.T) {
-	none := (&StudentStat{ExamBest: -1}).dimScores()
+	none := (&StudentStat{ExamBest: -1, ExamAvg: -1}).dimScores()
 	for i, v := range none {
 		if v != -1 {
 			t.Fatalf("өгөгдөлгүй суралцагчийн %s = %d, −1 байх ёстой", dimNames[i], v)
@@ -17,7 +17,8 @@ func TestDimScores(t *testing.T) {
 	}
 	a := &StudentStat{TotalSec: 600, ActivePct: 80, ActiveDays: 5, Attention: 82, QuizTotal: 10, QuizAccuracy: 90, QuizQuestions: 8, QuizFirstTry: 75,
 		QuizGuesses: 1, AssignOpen: 4, AssignDone: 2, AssignGraded: 2, AssignPct: 80, AssignOnTime: 1, ExamBest: 85, LessonsDone: 6, LessonsTotal: 10,
-		ReviewDue: 4, ReviewDone: 3, Regularity: 60, Lessons: 4, Reflections: 2, ReflectionWords: 24, BoardDays: 1, CollabScore: 60}
+		ReviewDue: 4, ReviewDone: 3, Regularity: 60, Lessons: 4, Reflections: 2, ReflectionWords: 24, BoardDays: 1, CollabScore: 60,
+		ExamAvg: 85, collabRes: &CollabResult{Score: 60}} // үр дүн — шалгалт бүрийн шилдгийн дундаж; хамтын ажиллагаа — нийлмэл оноо
 	d := a.dimScores()
 	// 0.6·80+0.4·100; 82; 0.6·90+0.4·75−5; 0.7·80+0.3·50; 0.6·85+0.4·60; 0.5·75+0.3·60+0.2·50; 2/4·100·1; 60
 	want := []int{88, 82, 79, 71, 75, 66, 50, 60}
@@ -27,7 +28,7 @@ func TestDimScores(t *testing.T) {
 		}
 	}
 	a.Dims = d
-	b := &StudentStat{ExamBest: -1, TotalSec: 300, ActivePct: 40, Attention: 30}
+	b := &StudentStat{ExamBest: -1, ExamAvg: -1, TotalSec: 300, ActivePct: 40, Attention: 30}
 	b.Dims = b.dimScores()
 	avg := avgDims([]*StudentStat{a, b})
 	if avg[1] != 56 || avg[3] != 71 || avg[7] != 60 {
@@ -35,7 +36,7 @@ func TestDimScores(t *testing.T) {
 	}
 	// Дутуу бүрэлдэхүүн: шалгалтгүй бол үр дүн = хичээл дуусгалт; зөвхөн тогтмол байдалтай бол өөрийн зохицуулалт = түүнийх;
 	// үнэлээгүй даалгавар — гүйцэтгэлийн хувиар.
-	c := (&StudentStat{ExamBest: -1, LessonsTotal: 10, LessonsDone: 5, ActiveDays: 2, Regularity: 40, AssignOpen: 2, AssignDone: 1, AssignOnTime: 1}).dimScores()
+	c := (&StudentStat{ExamBest: -1, ExamAvg: -1, LessonsTotal: 10, LessonsDone: 5, ActiveDays: 2, Regularity: 40, AssignOpen: 2, AssignDone: 1, AssignOnTime: 1}).dimScores()
 	if c[4] != 50 || c[5] != 64 || c[3] != 50 || c[0] != -1 { // өөрийн зохицуулалт: (0.3·40 + 0.2·100) / 0.5 = 64
 		t.Fatalf("дутуу бүрэлдэхүүн: %v", c)
 	}

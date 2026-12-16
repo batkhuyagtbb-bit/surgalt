@@ -805,31 +805,35 @@ func TestPeerRatingsCleanup(t *testing.T) {
 	}
 }
 
-// Аналитикийн «collaboration» хэмжүүр: самбаргүй суралцагчид харилцан үнэлгээний рейтинг; самбартай бол хоёрын дундаж.
+// Аналитикийн «collaboration» хэмжүүр (dims[7]) нь «Хамтын ажиллагааны дүн» (collab.go): нийлмэл оноо байвал тэр, үгүй
+// бол −1 — зөвхөн самбарын хуучин оноо (collab_score) эсвэл түүхий рейтинг дангаараа хэмжүүр болохгүй. Харилцан үнэлгээ
+// нь засварласан рейтингээр «Найзуудын үнэлгээ» хэсэгт орно; багшийн самбарын түүхий рейтинг хэвээр.
 func TestPeerCollabDim(t *testing.T) {
-	st := &StudentStat{peerSum: 80, peerN: 1}
+	st := &StudentStat{collabRes: &CollabResult{Score: 80}}
 	if d := st.dimScores(); d[7] != 80 {
-		t.Fatalf("зөвхөн peer: %v", d)
-	}
-	st = &StudentStat{BoardDays: 1, CollabScore: 60, peerSum: 160, peerN: 2}
-	if d := st.dimScores(); d[7] != 70 {
-		t.Fatalf("самбар 60 + peer 80: %v", d)
+		t.Fatalf("нийлмэл оноо: %v", d)
 	}
 	st = &StudentStat{BoardDays: 1, CollabScore: 60}
-	if d := st.dimScores(); d[7] != 60 {
-		t.Fatalf("зөвхөн самбар: %v", d)
+	if d := st.dimScores(); d[7] != -1 {
+		t.Fatalf("зөвхөн самбарын хуучин оноо хэмжүүр болохгүй: %v", d)
+	}
+	st = &StudentStat{collabRes: &CollabResult{Score: -1}}
+	if d := st.dimScores(); d[7] != -1 {
+		t.Fatalf("өгөгдөл хангалтгүй: %v", d)
 	}
 	if d := (&StudentStat{}).dimScores(); d[7] != -1 {
 		t.Fatalf("өгөгдөлгүй: %v", d)
 	}
 
-	// Бодит аналитик: үнэлэгдсэн суралцагчийн collaboration = рейтинг (тоологдох үнэлэгчээр).
+	// Бодит аналитик: A→B 90, C→B 90, B→A 60. μ = 80; A, C: хазайлт 1/5·10 = 2 → 88; B: 1/5·(−20) = −4 → 64; μ_adj = 80.
+	// B-ийн засварласан рейтинг (88 + 88 + 3·80) / 5 = 83.2 → 83, үнэлэгчийн жин 2 → хүчинтэй жин 30·2/3 = 20.
+	// Үнэлэгчийн хариуцлага: 3 тоологдох үнэлэгч → хамаарна; B 2-оос 1-ийг үнэлсэн → 50 (жин 10). Хамаарах жин 30 < 40 →
+	// нийлмэл оноо гарахгүй (−1, «Өгөгдөл хангалтгүй»); задаргаа багшид харагдана. Түүхий рейтинг (180 + 240) / 5 = 84.
 	p := newPRClass(t, "prd_", 3, 1)
 	p.season(t, 0, 1, 2)
 	p.rateOK(t, 0, 1, 90)
 	p.rateOK(t, 2, 1, 90)
 	p.rateOK(t, 1, 0, 60)
-	// Нийт 240/3 = 80 → B: (180+240)/5 = 84.
 	code, r := call(t, p.srv, "GET", "/api/me/analytics/students/"+p.uids[1]+"?course="+p.cid, p.tt, "")
 	if code != http.StatusOK {
 		t.Fatalf("аналитик: %d %v", code, r)
@@ -838,10 +842,23 @@ func TestPeerCollabDim(t *testing.T) {
 	if stu == nil {
 		t.Fatalf("суралцагчийн нэгтгэл алга: %v", r)
 	}
-	if dims := stu["dims"].([]any); prNum(dims[7]) != 84 {
-		t.Fatalf("collaboration хэмжүүр: %v", dims)
+	if dims := stu["dims"].([]any); prNum(dims[7]) != -1 {
+		t.Fatalf("collaboration хэмжүүр (хамаарах жин 30 — оноогүй): %v", dims)
+	}
+	col, _ := stu["collab"].(map[string]any)
+	if col == nil {
+		t.Fatalf("задаргаа алга: %v", stu)
+	}
+	parts := col["parts"].([]any)
+	peer, rater := parts[3].(map[string]any), parts[4].(map[string]any)
+	if prNum(peer["score"]) != 83 || prNum(peer["eff_w"]) != 20 || prNum(rater["score"]) != 50 || prNum(col["coverage"]) != 30 ||
+		prNum(col["score"]) != -1 || prNum(col["peer_raw"]) != 84 || prNum(col["raters"]) != 2 || col["level"] != "none" {
+		t.Fatalf("задаргаа: %v", col)
+	}
+	if cp := stu["collab_parts"].([]any); prNum(cp[3]) != 83 || prNum(cp[0]) != -1 || stu["collab_level"] != "none" {
+		t.Fatalf("collab_parts/level: %v %v", stu["collab_parts"], stu["collab_level"])
 	}
 	if tv := prMember(p.get(t, p.tt, ""), p.uids[1]); prNum(tv["collab"]) != 84 {
-		t.Fatalf("багшийн хүснэгтийн рейтинг: %v", tv)
+		t.Fatalf("багшийн хүснэгтийн рейтинг (түүхий) өөрчлөгдөх ёсгүй: %v", tv)
 	}
 }

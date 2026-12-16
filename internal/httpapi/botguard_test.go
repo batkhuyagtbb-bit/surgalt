@@ -110,6 +110,7 @@ func newBGLog(t *testing.T, logw io.Writer, mod func(*Config)) *bgEnv {
 	clk := &fakeClock{t: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	res := &fakeRes{ptr: map[string][]string{}, host: map[string][]string{}, fail: map[string]bool{}}
 	s.bg.now, s.bg.epoch, s.bg.res = clk.Now, clk.Now(), res
+	s.bg.dnsWait = 10 * time.Second // ачаалалтай машинд ч хуурамч DNS-ийн хариуг хүлээнэ (удаан DNS-ийн тест өөрөө богиносгоно)
 	h := s.Handler()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -198,10 +199,7 @@ func TestBotGuardUABlocking(t *testing.T) {
 		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36",
 		"curl/8.9.1", "Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)", "Mozilla/5.0 (compatible; SemrushBot/7~bl)",
 		"Mozilla/5.0 (compatible; MJ12bot/v1.4.8)", "Mozilla/5.0 (compatible; DotBot/1.2)", "Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)",
-		"Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com/site/petalbot)", "Mozilla/5.0 (compatible; DataForSeoBot/1.0)",
-		"Mozilla/5.0 (compatible; BLEXBot/1.0)", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)",
-		"CCBot/2.0 (https://commoncrawl.org/faq/)", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
-		"anthropic-ai", "Mozilla/5.0 (compatible; Amazonbot/0.1)", "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)",
+		"Mozilla/5.0 (compatible; DataForSeoBot/1.0)", "Mozilla/5.0 (compatible; BLEXBot/1.0)",
 		"HTTrack" + strings.Repeat("x", 10000), // урт UA ч эхэндээ таарна
 	}
 	for i, ua := range blocked {
@@ -237,8 +235,12 @@ func TestBotGuardUABlocking(t *testing.T) {
 	if w := e.do("GET", "/api/plans", "198.51.100.210", "python-requests/2.32"); !isUABlock(w) {
 		t.Errorf("python /api GET: %d", w.Code)
 	}
-	if w := e.do("GET", "/api/me", "198.51.100.211", "okhttp/4.12", "Authorization: Bearer x.y"); isGuardDeny(w) {
-		t.Errorf("токентой okhttp /api: %d", w.Code)
+	tok, _ := register(t, e.srv, "okuser", "student")
+	if w := e.do("GET", "/api/me", "198.51.100.211", "okhttp/4.12", "Authorization: Bearer "+tok); isGuardDeny(w) {
+		t.Errorf("хүчинтэй токентой okhttp /api: %d", w.Code)
+	}
+	if w := e.do("GET", "/api/me", "198.51.100.211", "okhttp/4.12", "Authorization: Bearer x.y"); !isUABlock(w) {
+		t.Errorf("хуурамч токентой okhttp /api: %d", w.Code)
 	}
 	if w := e.do("POST", "/api/hit", "198.51.100.212", "curl/8.0"); isGuardDeny(w) {
 		t.Errorf("POST /api curl: %d", w.Code)
@@ -255,7 +257,8 @@ func TestBotGuardWebhooksNeverBlocked(t *testing.T) {
 	for _, ua := range []string{"", "Java/1.8.0_351", "okhttp/4.9", "Go-http-client/2.0", "curl/7.68", "python-requests/2.31", "facebookexternalua"} {
 		for _, rq := range [][2]string{{"POST", "/api/payments/webhook"}, {"GET", "/api/payments/qpay?id=1"}, {"POST", "/api/payments/qpay?id=1"},
 			{"GET", "/api/verify/callback"}, {"GET", "/auth/google/callback?code=x"}, {"POST", "/auth/facebook/data-deletion"},
-			{"GET", "/healthz"}, {"GET", "/robots.txt"}, {"GET", "/auth/google-meet/callback"}} {
+			{"GET", "/healthz"}, {"GET", "/robots.txt"}, {"GET", "/auth/google-meet/callback"},
+			{"GET", "/sitemap.xml"}, {"GET", "/llms.txt"}, {"GET", "/favicon.ico"}} {
 			for _, src := range []string{ip, "198.51.100.78"} {
 				if w := e.do(rq[0], rq[1], src, ua); isGuardDeny(w) {
 					t.Errorf("%s %s ua=%q ip=%s: botguard хаалаа (%d)", rq[0], rq[1], ua, src, w.Code)
@@ -296,8 +299,18 @@ func TestBotGuardSearchEngines(t *testing.T) {
 			t.Errorf("хуурамч Googlebot %s: %d", ip, w.Code)
 		}
 	}
+	// DNS алдаатай (SERVFAIL) — хуурамч гэж үзэхгүй: HTML, static (JS, lab-sim), sitemap-д хэзээ ч 403/429 өгөхгүй,
+	// хурдан мөлхөлт, урхи ч хоригт оруулахгүй.
 	if w := e.do("GET", "/", "203.0.113.68", uaGoogle); w.Code != http.StatusOK {
 		t.Errorf("DNS алдаатай үед Googlebot хаагдлаа: %d", w.Code)
+	}
+	e.do("GET", hpPath(), "203.0.113.68", uaGoogle)
+	for i := 0; i < 300; i++ {
+		for _, p := range []string{fmt.Sprintf("/c/soft%d", i), "/static/app.js", "/static/app.css", "/static/lab-sim-chem.js", "/sitemap.xml"} {
+			if w := e.do("GET", p, "203.0.113.68", uaGoogle); isGuardDeny(w) || w.Code == http.StatusForbidden || w.Code == http.StatusTooManyRequests {
+				t.Fatalf("DNS алдаатай үед Googlebot %s (%d дахь): %d", p, i, w.Code)
+			}
+		}
 	}
 	if w := e.do("GET", "/", "20.191.45.212", "DuckDuckBot/1.1; (+http://duckduckgo.com/duckduckbot.html)"); w.Code != http.StatusOK {
 		t.Errorf("DuckDuckBot: %d", w.Code)
@@ -356,14 +369,22 @@ func TestBotGuardFriendlyBots(t *testing.T) {
 		"DuckAssistBot/1.2; (+http://duckduckgo.com/duckassistbot.html)",
 		"facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", "Twitterbot/1.0", "TelegramBot (like TwitterBot)",
 		"WhatsApp/2.23.20.0", "LinkedInBot/1.0", "Slackbot-LinkExpanding 1.0", "Mozilla/5.0 (compatible; Discordbot/2.0)", "Mozilla/5.0 (compatible; vkShare)",
+		// AI туслахын компанийн мөлхөгч, бусад хайлтын систем — хайлт, AI хариултад харагдахын тулд хэзээ ч хаахгүй
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)",
+		"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+		"CCBot/2.0 (https://commoncrawl.org/faq/)", "anthropic-ai", "Mozilla/5.0 (compatible; Amazonbot/0.1)",
+		"meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)",
+		"Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com/site/petalbot)",
+		"Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)",
 	}
 	for i, ua := range friendly {
 		ip := fmt.Sprintf("192.0.2.%d", i+1)
-		for _, p := range []string{"/", "/og.jpg", "/robots.txt"} {
+		for _, p := range []string{"/", "/og.jpg", "/robots.txt", "/sitemap.xml", "/static/app.css", "/static/app.js"} {
 			if w := e.do("GET", p, ip, ua); w.Code != http.StatusOK {
 				t.Errorf("%q %s: %d", ua, p, w.Code)
 			}
 		}
+		// robots.txt-д хаалттай: lab-sim хөдөлгүүр, /api — on горимд 403 (бандахгүй).
 		if w := e.do("GET", "/static/lab-sim-chem.js", ip, ua); w.Code != http.StatusForbidden {
 			t.Errorf("%q lab JS: %d", ua, w.Code)
 		}
@@ -371,7 +392,7 @@ func TestBotGuardFriendlyBots(t *testing.T) {
 	ua, ip := friendly[0], "192.0.2.200"
 	e.do("GET", hpPath(), ip, ua)
 	limited := 0
-	for i := 0; i < 60; i++ {
+	for i := 0; i < 80; i++ {
 		w := e.do("GET", fmt.Sprintf("/c/p%d", i), ip, ua)
 		switch {
 		case w.Code == http.StatusTooManyRequests:
@@ -381,7 +402,15 @@ func TestBotGuardFriendlyBots(t *testing.T) {
 		}
 	}
 	if limited == 0 {
-		t.Fatal("найрсаг ботын хурдны хязгаар ажиллаагүй")
+		t.Fatal("найрсаг ботын хурдны хязгаар (хуудсанд) ажиллаагүй")
+	}
+	// Хуудасны хязгаарт тулсан ч /static, зураг хэзээ ч хязгаарлагдахгүй (хуудас рендерлэхэд саадгүй).
+	for i := 0; i < 300; i++ {
+		for _, p := range []string{"/static/app.js", "/static/app.css", "/og.jpg"} {
+			if w := e.do("GET", p, ip, ua); w.Code != http.StatusOK {
+				t.Fatalf("найрсаг бот %s (%d дахь): %d", p, i, w.Code)
+			}
+		}
 	}
 }
 
@@ -410,6 +439,13 @@ func TestBotGuardFriendlyDailyCap(t *testing.T) {
 		if mode == BotGuardLog && capped != 0 {
 			t.Fatalf("log горимд хязгаарлах ёсгүй: %d", capped)
 		}
+		// DNS-ээр шалгаж амжаагүй хайлтын систем (зөөлөн зөвшөөрөл)-д өдрийн дээд тоо хамаарахгүй — жинхэнийг хэзээ ч хаахгүй.
+		e.res.fail["66.249.70.1"] = true
+		for i := 0; i < 150; i++ {
+			if w := e.do("GET", fmt.Sprintf("/c/g%d", i), "66.249.70.1", uaGoogle); isGuardDeny(w) {
+				t.Fatalf("%s: DNS алдаатай үед Googlebot-ыг хязгаарлалаа (%d): %d", mode, i, w.Code)
+			}
+		}
 		// Дараагийн өдөр шинээр.
 		if mode == BotGuardOn {
 			e.clk.Add(24 * time.Hour)
@@ -435,7 +471,13 @@ func TestBotGuardHoneypotAndRobots(t *testing.T) {
 	if !isBan(w) || !strings.Contains(w.Body.String(), `<script src="/static/bgc.js?v=`) || !strings.Contains(w.Body.String(), `id="bgBan"`) {
 		t.Fatalf("хоригийн хуудас (bgc.js): %d", w.Code)
 	}
-	if w := e.do("GET", "/api/plans", "203.0.113.10", uaChrome); !isBan(w) || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+	// IP-ийн (cookie-гүй) хориг /api-г хаахгүй (мобайл апп нэг NAT IP-д) — /api-ийн JSON хориг зөвхөн cookie-ийн хоригт.
+	if w := e.do("GET", "/api/plans", "203.0.113.10", uaChrome); isGuardDeny(w) {
+		t.Fatalf("IP-ийн хориг /api-г хаалаа: %d", w.Code)
+	}
+	bc := e.cookieFor(t, "203.0.113.20", uaChrome)
+	e.do("GET", hpPath(), "203.0.113.20", uaChrome, bc)
+	if w := e.do("GET", "/api/plans", "203.0.113.20", uaChrome, bc); !isBan(w) || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
 		t.Fatalf("API-д JSON хориг: %d %s", w.Code, w.Header().Get("Content-Type"))
 	}
 	e.clk.Add(16 * time.Minute)
@@ -457,7 +499,13 @@ func TestBotGuardHoneypotAndRobots(t *testing.T) {
 	}
 	// Хүн дарсан/бичсэн навигаци хэзээ ч хоригт оруулахгүй (NAT, гар утасны оператор).
 	for i, h := range [][]string{{"Sec-Fetch-User: ?1", "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate"},
-		{"Sec-Fetch-Site: none", "Sec-Fetch-Mode: navigate"}, {"Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate"}} {
+		{"Sec-Fetch-Site: none", "Sec-Fetch-Mode: navigate"}, {"Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: navigate"},
+		// хуудсанд шигтгэсэн <img src=/_hp/…> (багшийн агуулга, чат, гадны сайт) — бусдыг хоригт оруулах оролдлого
+		{"Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: no-cors", "Sec-Fetch-Dest: image"},
+		{"Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: iframe"},
+		{"Accept: image/webp,image/png,image/svg+xml,image/*;q=0.8,video/*;q=0.8,*/*;q=0.5", "Referer: http://example.com/c/1"}, // хуучин Safari <img>
+		{"Referer: https://evil.example.org/page"}} {                                                                            // хуучин Safari: гадны хуудаснаас
+
 		if w := e.do("GET", hpPath(), "203.0.113.12", uaChrome, h...); w.Code != 404 {
 			t.Fatalf("хүний навигаци %d: %d", i, w.Code)
 		}
@@ -469,20 +517,21 @@ func TestBotGuardHoneypotAndRobots(t *testing.T) {
 	if w := e.do("GET", hpPath(), "203.0.113.13", uaChrome, "Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate"); !isBan(w) {
 		t.Fatalf("далд холбоос дагасан: %d", w.Code)
 	}
-	if n := e.s.bg.nBans.Load(); n != 4 {
+	if n := e.s.bg.nBans.Load(); n != 5 {
 		t.Fatalf("хориг: %d", n)
 	}
 
 	rb := e.do("GET", "/robots.txt", "203.0.113.10", uaChrome).Body.String()
-	for _, want := range []string{"User-agent: *\nAllow: /\n", "Disallow: /api/\n", "Disallow: /_hp/\n", "User-agent: GPTBot\n", "User-agent: CCBot\n",
-		"User-agent: ClaudeBot\n", "User-agent: Google-Extended\n", "User-agent: Applebot-Extended\n", "User-agent: AhrefsBot\n",
-		"User-agent: Bytespider\n", "User-agent: HTTrack\n", "Disallow: /\n\nSitemap: ", "/sitemap.xml\n"} {
+	for _, want := range []string{"User-agent: *\nAllow: /\n", "Disallow: /api/\n", "Disallow: /_hp/\n", "Disallow: /static/lab-sim-\n", "User-agent: AhrefsBot\n",
+		"User-agent: Bytespider\n", "User-agent: HTTrack\n", "User-agent: Wget\n", "Disallow: /\n\nSitemap: ", "/sitemap.xml\n"} {
 		if !strings.Contains(rb, want) {
 			t.Errorf("robots.txt-д %q алга:\n%s", want, rb)
 		}
 	}
-	for _, bad := range []string{"Googlebot", "bingbot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Claude-SearchBot", "Claude-User",
-		"DuckAssistBot", "Applebot", "YandexBot", "DuckDuckBot"} {
+	// Хайлтын систем, AI хайлт/туслахын мөлхөгчид robots.txt-д хэзээ ч хаалттай бүлэгт орохгүй (хайлт + AI хариултад харагдана).
+	for _, bad := range []string{"Googlebot", "bingbot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User", "Claude-SearchBot",
+		"Claude-User", "DuckAssistBot", "Applebot", "YandexBot", "DuckDuckBot", "GPTBot", "ClaudeBot", "CCBot", "Google-Extended",
+		"Applebot-Extended", "anthropic-ai", "Amazonbot", "meta-externalagent", "PetalBot"} {
 		if strings.Contains(strings.ToLower(rb), "user-agent: "+strings.ToLower(bad)+"\n") {
 			t.Errorf("robots.txt %s-ийг хаах ёсгүй", bad)
 		}
@@ -720,20 +769,31 @@ func TestBotGuardBearerOnlyForAPI(t *testing.T) {
 	if !isBan(e.do("GET", "/", "198.18.2.3", uaChrome, auth)) {
 		t.Fatal("хуудсанд токен хоригоос чөлөөлөх ёсгүй")
 	}
+	// /api-г хаадаг нь cookie-ийн (тодорхой хөтчийн) хориг.
 	ip := "198.18.2.1"
-	e.do("GET", hpPath(), ip, uaChrome)
-	if !isBan(e.do("GET", "/api/me", ip, uaChrome)) {
+	c := e.cookieFor(t, ip, uaChrome)
+	e.do("GET", hpPath(), ip, uaChrome, c)
+	if !isBan(e.do("GET", "/api/me", ip, uaChrome, c)) {
 		t.Fatal("токенгүй хүсэлт хориглогдох ёстой")
 	}
-	if w := e.do("GET", "/api/me", ip, uaChrome, auth); w.Code != 200 {
-		t.Fatalf("нэвтэрсэн хэрэглэгч хоригтой IP-аас /api: %d", w.Code)
+	if w := e.do("GET", "/api/me", ip, uaChrome, c, auth); w.Code != 200 {
+		t.Fatalf("нэвтэрсэн хэрэглэгч хоригтой хөтчөөс /api: %d", w.Code)
 	}
 	guest, _, _ := e.s.tokens.SignGuest("Зочин")
 	gone, _ := e.s.tokens.SignUser("no-such-user", "student", "x") // устгагдсан/байхгүй — liveUser
 	for _, bad := range []string{guest, gone, "forged.token"} {
-		if !isBan(e.do("GET", "/api/me", ip, uaChrome, "Authorization: Bearer "+bad)) {
+		if !isBan(e.do("GET", "/api/me", ip, uaChrome, c, "Authorization: Bearer "+bad)) {
 			t.Fatalf("хүчингүй токен хоригоос чөлөөлөв: %.20s", bad)
 		}
+	}
+	// UA дүрэм: хуурамч/зочны «Bearer» толгой хориотой UA-г /api-д чөлөөлөхгүй; хүчинтэй токен л чөлөөлнө.
+	for _, bad := range []string{guest, gone, "forged.token", "x"} {
+		if w := e.do("GET", "/api/plans", "198.18.2.9", "python-requests/2.32", "Authorization: Bearer "+bad); !isUABlock(w) {
+			t.Fatalf("хуурамч токенээр UA дүрмийг тойрлоо (%.12s): %d", bad, w.Code)
+		}
+	}
+	if w := e.do("GET", "/api/me", "198.18.2.9", "python-requests/2.32", auth); w.Code != 200 {
+		t.Fatalf("хүчинтэй токентой скрипт /api: %d", w.Code)
 	}
 }
 
@@ -789,7 +849,7 @@ func TestBotGuardBanCollateral(t *testing.T) {
 		}
 	}
 	// lab.html bgc.js-ийг ачаална.
-	if b := e.do("GET", "/lab", "198.18.6.8", uaChrome, navHdr...).Body.String(); !strings.Contains(b, `src="/static/bgc.js?v=`) {
+	if b := e.do("GET", "/lab", "198.18.6.8", uaChrome, navHdr...).Body.String(); !strings.Contains(b, `src="/static/bgc.js`) {
 		t.Fatal("lab.html-д bgc.js алга")
 	}
 }
@@ -799,11 +859,37 @@ func TestBotGuardLogMode(t *testing.T) {
 	var buf bytes.Buffer
 	var mu sync.Mutex
 	e := newBGLog(t, &lockedWriter{w: &buf, mu: &mu}, func(c *Config) { c.BotGuard.Mode = BotGuardLog; c.AdminEmails = []string{"boss@x.mn"} })
-	if w := e.do("GET", "/", "198.18.7.1", uaHTTrack); !isUABlock(w) {
-		t.Fatalf("log горимд UA хориг: %d", w.Code)
+	g := e.s.bg
+	// log горимд ЮУ Ч хэрэгжихгүй: хориотой UA, хоосон UA, хуурамч Googlebot (PTR-гүй) бүгд 200 — зөвхөн лог/тоолуур.
+	for _, ua := range []string{uaHTTrack, "Wget/1.21", "python-requests/2.32", ""} {
+		for _, p := range []string{"/", "/static/app.css", "/static/lab-sim-chem.js"} {
+			if w := e.do("GET", p, "198.18.7.1", ua); w.Code != 200 {
+				t.Fatalf("log горимд UA %q %s: %d (200 хүлээсэн)", ua, p, w.Code)
+			}
+		}
 	}
-	if w := e.do("GET", "/", "198.18.7.2", uaGoogle); w.Code != http.StatusForbidden {
-		t.Fatalf("log горимд хуурамч Googlebot: %d", w.Code)
+	if w := e.do("GET", "/api/plans", "198.18.7.1", "curl/8.0"); isGuardDeny(w) {
+		t.Fatalf("log горимд curl /api: %d", w.Code)
+	}
+	for i := 0; i < 5; i++ { // кэшлэгдсэн «хуурамч» дүгнэлттэй үед ч
+		if w := e.do("GET", "/", "198.18.7.2", uaGoogle); w.Code != 200 {
+			t.Fatalf("log горимд хуурамч Googlebot: %d (200 хүлээсэн)", w.Code)
+		}
+	}
+	if g.nUA.Load() < 12 || g.nSpoof.Load() != 5 {
+		t.Fatalf("log горимын тоолуур: ua=%d spoof=%d", g.nUA.Load(), g.nSpoof.Load())
+	}
+	// Найрсаг бот: хурдны хязгаар, lab-sim/API-ийн хориг ч хэрэгжихгүй.
+	for i := 0; i < 120; i++ {
+		if w := e.do("GET", fmt.Sprintf("/c/f%d", i), "198.18.7.5", "Mozilla/5.0 (compatible; GPTBot/1.2)"); isGuardDeny(w) {
+			t.Fatalf("log горимд найрсаг ботыг хязгаарлалаа (%d): %d", i, w.Code)
+		}
+	}
+	if w := e.do("GET", "/static/lab-sim-chem.js", "198.18.7.5", "Mozilla/5.0 (compatible; GPTBot/1.2)"); w.Code != 200 {
+		t.Fatalf("log горимд найрсаг бот lab-sim: %d", w.Code)
+	}
+	if g.nFriendlyLimited.Load() == 0 {
+		t.Fatal("log горимд найрсаг ботын хязгаар тоологдох ёстой")
 	}
 	if w := e.do("GET", hpPath(), "198.18.7.3", uaChrome); isGuardDeny(w) {
 		t.Fatalf("log горимд урхи хаалаа: %d", w.Code)
@@ -820,7 +906,8 @@ func TestBotGuardLogMode(t *testing.T) {
 	adm, _ := register(t, e.srv, "boss", "student")
 	code, out := call(t, e.srv, "GET", "/api/admin/botguard", adm, "")
 	raw, _ := json.Marshal(out)
-	if code != 200 || !strings.Contains(string(raw), `"mode":"log"`) || !strings.Contains(string(raw), `"enforced":false`) || !strings.Contains(string(raw), `"would_ban":2`) {
+	if code != 200 || !strings.Contains(string(raw), `"mode":"log"`) || !strings.Contains(string(raw), `"enforced":false`) || !strings.Contains(string(raw), `"would_ban":2`) ||
+		!strings.Contains(string(raw), `"spoofed_search":5`) {
 		t.Fatalf("admin: %d %s", code, raw)
 	}
 	mu.Lock()
@@ -866,13 +953,32 @@ func TestBotGuardExemptions(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("loopback: %d", w.Code)
 	}
-	for _, ip := range []string{"::1", "127.0.0.1", "10.20.30.40", "198.18.9.9", "::ffff:198.18.9.9"} {
+	// X-Real-IP loopback: зөвхөн TCP peer нь loopback (IIS нэг машинд) бол чөлөөтэй; Go-гийн порт руу гаднаас шууд
+	// «X-Real-IP: 127.0.0.1» илгээсэн хүсэлт чөлөөлөгдөхгүй.
+	for _, ip := range []string{"::1", "127.0.0.1", "::ffff:127.0.0.1"} {
+		for _, peer := range []string{"127.0.0.1:5000", "[::1]:5000", "203.0.113.50:5000"} {
+			r := httptest.NewRequest("GET", "/", nil)
+			r.RemoteAddr = peer
+			r.Header.Set("X-Real-IP", ip)
+			r.Header.Set("User-Agent", uaHTTrack)
+			w := httptest.NewRecorder()
+			e.h.ServeHTTP(w, r)
+			if spoof := strings.HasPrefix(peer, "203."); spoof != isUABlock(w) {
+				t.Errorf("X-Real-IP %s peer %s: %d", ip, peer, w.Code)
+			}
+		}
+	}
+	for _, ip := range []string{"10.20.30.40", "198.18.9.9", "::ffff:198.18.9.9"} {
 		if w := e.do("GET", hpPath(), ip, uaHTTrack); isGuardDeny(w) {
 			t.Errorf("%s чөлөөтэй байх ёстой: %d", ip, w.Code)
 		}
 		if w := e.do("GET", "/", ip, uaHTTrack); w.Code != 200 {
 			t.Errorf("%s: %d", ip, w.Code)
 		}
+	}
+	// bgc.js чөлөөтэй IP, унтраалттай горимд ч 204 (консолд алдаа гаргахгүй).
+	if w := e.do("POST", "/api/bgc", "10.20.30.40", uaChrome); w.Code != http.StatusNoContent || bgCookieHdr(w) != "" {
+		t.Errorf("чөлөөтэй IP bgc: %d", w.Code)
 	}
 	if w := e.do("GET", "/", "198.18.9.10", uaHTTrack); !isUABlock(w) {
 		t.Errorf("жагсаалтгүй IP: %d", w.Code)
@@ -881,6 +987,9 @@ func TestBotGuardExemptions(t *testing.T) {
 	off := newBG(t, func(c *Config) { c.BotGuard = BotGuardFromEnv(env(map[string]string{"BOTGUARD": "off"})) })
 	if w := off.do("GET", hpPath(), "198.18.9.11", uaHTTrack); isGuardDeny(w) {
 		t.Fatalf("унтраалттай үед урхи: %d", w.Code)
+	}
+	if w := off.do("POST", "/api/bgc", "198.18.9.11", uaChrome); w.Code != http.StatusNoContent {
+		t.Fatalf("унтраалттай үед bgc: %d", w.Code)
 	}
 	if w := off.do("GET", "/", "198.18.9.11", uaHTTrack); w.Code != 200 {
 		t.Fatalf("унтраалттай үед HTTrack: %d", w.Code)
@@ -1022,5 +1131,192 @@ func TestBotGuardMemoryBounds(t *testing.T) {
 	g.sweep()
 	if n := g.tracked(); n > 10 {
 		t.Fatalf("цэвэрлэгээний дараа: %d", n)
+	}
+}
+
+// Дахин хяналт: IP-ийн (cookie-гүй) хориг мобайл аппыг (Dart — cookie, JS-гүй) түгжихгүй: нэвтрэх, зочноор үзэх,
+// номын хавтас. Хуулагчийн гадаргуу (HTML, /static, lab-sim) хаалттай хэвээр.
+func TestBotGuardIPBanKeepsMobileApp(t *testing.T) {
+	e := newBG(t, nil)
+	ip := "198.18.11.1"
+	if !isBan(e.do("GET", hpPath(), ip, uaChrome)) {
+		t.Fatal("урхи IP-г хорих ёстой")
+	}
+	for _, c := range []struct{ m, p string }{{"GET", "/api/plans"}, {"POST", "/api/auth/login"}, {"POST", "/api/auth/register"},
+		{"GET", "/api/books/b1/cover"}, {"GET", "/api/me"}} {
+		if w := e.do(c.m, c.p, ip, uaDart); isGuardDeny(w) {
+			t.Errorf("мобайл апп %s %s хоригтой IP-д хаагдлаа: %d", c.m, c.p, w.Code)
+		}
+	}
+	for _, p := range []string{"/", "/c/x", "/static/app.css", "/static/lab-sim-chem.js"} {
+		if w := e.do("GET", p, ip, uaChrome); !isBan(w) {
+			t.Errorf("cookie-гүй %s хоригтой байх ёстой: %d", p, w.Code)
+		}
+	}
+	// Log горимд ч мөн юу ч хаагдахгүй.
+	lg := newBG(t, func(c *Config) { c.BotGuard.Mode = BotGuardLog })
+	lg.do("GET", hpPath(), ip, uaChrome)
+	for _, p := range []string{"/", "/static/app.css", "/api/plans"} {
+		if w := lg.do("GET", p, ip, uaChrome); isGuardDeny(w) {
+			t.Errorf("log горим %s: %d", p, w.Code)
+		}
+	}
+}
+
+// Дахин хяналт: хөтчийн урьдчилан татах/рендерлэх (speculation rules, rel=prefetch) далд урхины холбоосыг татсан ч
+// хоригт оруулахгүй.
+func TestBotGuardHoneypotPrefetch(t *testing.T) {
+	e := newBG(t, nil)
+	same := []string{"Sec-Fetch-Site: same-origin", "Sec-Fetch-Mode: navigate", "Sec-Fetch-Dest: document"}
+	for i, h := range [][]string{hdrs(same, "Sec-Purpose: prefetch"), hdrs(same, "Sec-Purpose: prefetch;prerender"),
+		{"Purpose: prefetch"}, {"X-Moz: prefetch"}, {"X-Purpose: preview"}} {
+		ip := fmt.Sprintf("198.18.12.%d", i+1)
+		c := e.cookieFor(t, ip, uaChrome)
+		if w := e.do("GET", hpPath(), ip, uaChrome, hdrs(h, c)...); w.Code != 404 {
+			t.Fatalf("prefetch %d урхи: %d", i, w.Code)
+		}
+		if w := e.do("GET", "/", ip, uaChrome, hdrs(navHdr, c)...); w.Code != 200 {
+			t.Fatalf("prefetch %d-ийн дараа: %d", i, w.Code)
+		}
+	}
+	if n := e.s.bg.nBans.Load(); n != 0 {
+		t.Fatalf("хориг: %d", n)
+	}
+}
+
+// Дахин хяналт: cookie сольж зугтах — POST /api/bgc JS шаарддаггүй тул мөлхөгч хоригдсон cookie-гоо хаяж шинийг авч
+// болно. Нэг IP-аас 24 цагт 2 cookie-клиент хоригдвол тэр IP-д шинэ cookie олгохгүй (on горимд л); бусад IP, хянагчийн
+// хуудас, аль хэдийн cookie-тэй хүүхдүүд хэвийн; 24 цагийн дараа сэргэнэ.
+func TestBotGuardCookieRotation(t *testing.T) {
+	e := newBG(t, nil)
+	ip := "198.18.13.1"
+	kid := e.cookieFor(t, ip, uaChrome)
+	c1 := e.cookieFor(t, ip, uaChrome)
+	if n := e.crawl(ip, uaChrome, 400, 400*time.Millisecond, true, c1); n == 0 {
+		t.Fatal("1-р cookie хоригдсонгүй")
+	}
+	if c := bgCookieHdr(e.do("POST", "/api/bgc", ip, uaChrome)); c == "" {
+		t.Fatal("1 cookie хоригдсоны дараа олголт зогсох ёсгүй")
+	}
+	c2 := e.cookieFor(t, ip, uaChrome)
+	e.do("GET", hpPath(), ip, uaChrome, c2)
+	e.do("GET", hpPath(), ip, uaChrome, c2) // аль хэдийн хоригтой — дахин тоологдохгүй
+	if !isBan(e.do("GET", "/", ip, uaChrome, c2)) {
+		t.Fatal("2-р cookie хоригдсонгүй")
+	}
+	for _, p := range []string{"/api/bgc", "/api/hit"} {
+		if w := e.do("POST", p, ip, uaChrome); bgCookieHdr(w) != "" || w.Header().Get("X-BG") != "" {
+			t.Fatalf("%s: 2 cookie хоригдсон IP-д шинэ cookie олголоо", p)
+		}
+	}
+	if e.s.bg.nIssueRefused.Load() != 2 {
+		t.Fatalf("refused=%d", e.s.bg.nIssueRefused.Load())
+	}
+	// Cookie-гүй хүсэлт (IP хориггүй), cookie-тэй хүүхэд, өөр IP, хянагчийн хуудас — хэвийн.
+	if w := e.do("GET", "/", ip, uaChrome, navHdr...); w.Code != 200 {
+		t.Fatalf("cookie-гүй: %d", w.Code)
+	}
+	if w := e.do("GET", "/", ip, uaChrome, hdrs(navHdr, kid)...); w.Code != 200 {
+		t.Fatalf("cookie-тэй хүүхэд: %d", w.Code)
+	}
+	if bgCookieHdr(e.do("POST", "/api/bgc", "198.18.13.2", uaChrome)) == "" {
+		t.Fatal("өөр IP-д олголт зогслоо")
+	}
+	if bgCookieHdr(e.do("GET", e.s.adminPath(), ip, uaChrome, navHdr...)) == "" {
+		t.Fatal("хянагчийн хуудас cookie олгох ёстой")
+	}
+	e.s.bg.sweep() // цэвэрлэгээ тэмдэглэлийг устгахгүй
+	e.clk.Add(25 * time.Hour)
+	if bgCookieHdr(e.do("POST", "/api/bgc", ip, uaChrome)) == "" {
+		t.Fatal("24 цагийн дараа олголт сэргэх ёстой")
+	}
+	// log горимд (shadow) олголт хэзээ ч зогсохгүй.
+	lg := newBG(t, func(c *Config) { c.BotGuard.Mode = BotGuardLog })
+	for i := 0; i < 3; i++ {
+		c := lg.cookieFor(t, ip, uaChrome)
+		lg.do("GET", hpPath(), ip, uaChrome, c)
+	}
+	if bgCookieHdr(lg.do("POST", "/api/bgc", ip, uaChrome)) == "" || lg.s.bg.nIssueRefused.Load() != 0 {
+		t.Fatal("log горимд cookie олголт зогслоо")
+	}
+}
+
+// Дахин хяналт (хянагчийн асуулт): мобайл апп (package:http → «Dart/x (dart:io)» Android, iOS аль алинд), видео
+// тоглуулагч (ExoPlayer / AppleCoreMedia), Android-ийн татагч, мөн хориотой UA-тай ч хэрэглэгчийн файл/медиа хэзээ ч
+// хаагдахгүй. okhttp/Dart клиент хүчинтэй токентой бол /api-д ямар ч UA-тай нэвтэрнэ.
+func TestBotGuardMobileAndMediaUAs(t *testing.T) {
+	for _, mode := range []string{BotGuardOn, BotGuardLog} {
+		e := newBG(t, func(c *Config) { c.BotGuard.Mode = mode })
+		tok, _ := register(t, e.srv, "mob"+mode, "student")
+		auth := "Authorization: Bearer " + tok
+		media := []string{"/files/t1/public/a.pdf", "/api/media/tk/a.mp4", "/board-img/l1/a.png", "/note-img/u1/a.png"}
+		for i, ua := range []string{uaDart, "Dart/3.9 (dart:io)", "ExoPlayerLib/2.19.1", "ExoPlayer",
+			"AppleCoreMedia/1.0.0.21F79 (iPhone; U; CPU OS 17_5 like Mac OS X; en_us)", "Dalvik/2.1.0 (Linux; U; Android 14; SM-S918B Build/UP1A)",
+			"AndroidDownloadManager/14", "okhttp/4.12.0", "curl/8.9.1", "Wget/1.21.4", ""} {
+			ip := fmt.Sprintf("198.18.14.%d", i+1)
+			for _, p := range media {
+				if w := e.do("GET", p, ip, ua); isGuardDeny(w) {
+					t.Errorf("%s: медиа %s %q: %d", mode, p, ua, w.Code)
+				}
+			}
+			if w := e.do("GET", "/api/me", ip, ua, auth); isGuardDeny(w) {
+				t.Errorf("%s: хүчинтэй токентой /api %q: %d", mode, ua, w.Code)
+			}
+		}
+		for _, c := range []struct{ m, p string }{{"GET", "/api/plans"}, {"GET", "/api/courses/x"}, {"GET", "/api/books/b1/cover"},
+			{"POST", "/api/auth/login"}, {"POST", "/api/hit"}} {
+			for _, ua := range []string{uaDart, "Dart/3.9 (dart:io)"} {
+				if w := e.do(c.m, c.p, "198.18.14.100", ua); isGuardDeny(w) {
+					t.Errorf("%s: Dart %s %s: %d", mode, c.m, c.p, w.Code)
+				}
+			}
+		}
+	}
+}
+
+// Шинэ нийтийн замууд: дүрс/лого (ямар ч UA — апп, мессенжер, хайлтын систем) чөлөөтэй; /courses?page=N — бусад HTML
+// хуудастай адил: баталгаажсан хайлтын систем хязгааргүй, log горимд юу ч хязгаарлахгүй, on горимд найрсаг бот 1 хуудас/с
+// хэмнэлээр бүх хуудсыг алхаж чадна, хүн хуудаслахад хориглогдохгүй (query ялгаатай хуудас гэж тоологдохгүй).
+func TestBotGuardNewPublicRoutes(t *testing.T) {
+	e := newBG(t, nil)
+	for _, p := range []string{"/favicon.ico", "/apple-touch-icon.png", "/logo.png", "/llms.txt", "/robots.txt", "/sitemap.xml"} {
+		for _, ua := range []string{uaHTTrack, "", "curl/8.9.1"} {
+			if w := e.do("GET", p, "198.18.15.1", ua); isGuardDeny(w) {
+				t.Errorf("%s %q: %d", p, ua, w.Code)
+			}
+		}
+	}
+	if !bgExemptPath("/apple-touch-icon.png") || !bgExemptPath("/logo.png") || bgExemptPath("/courses") {
+		t.Fatal("bgExemptPath")
+	}
+	if w := e.do("GET", "/ar.html", "198.18.15.2", uaChrome, navHdr...); w.Code != http.StatusMovedPermanently {
+		t.Errorf("/ar.html: %d", w.Code)
+	}
+	e.res.ptr["66.249.66.1"] = []string{"crawl-66-249-66-1.googlebot.com."}
+	e.res.host["crawl-66-249-66-1.googlebot.com"] = []string{"66.249.66.1"}
+	for i := 1; i <= 300; i++ {
+		if w := e.do("GET", fmt.Sprintf("/courses?page=%d", i), "66.249.66.1", uaGoogle); isGuardDeny(w) {
+			t.Fatalf("Googlebot /courses?page=%d: %d", i, w.Code)
+		}
+	}
+	gpt := "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+	for i := 1; i <= 35; i++ { // эхний 30 нь шууд (burst), дараа нь 1 хуудас/с — бүх хуудсыг алхана (ratelimit бодит цагаар)
+		if i > 30 {
+			time.Sleep(1050 * time.Millisecond)
+		}
+		if w := e.do("GET", fmt.Sprintf("/courses?page=%d", i), "198.18.15.3", gpt); isGuardDeny(w) {
+			t.Fatalf("on: GPTBot /courses?page=%d: %d", i, w.Code)
+		}
+	}
+	for i := 1; i <= 200; i++ { // хүн/хөтөч хурдан хуудаслана (JS-гүй ч)
+		if w := e.do("GET", fmt.Sprintf("/courses?page=%d", i), "198.18.15.4", uaChrome); isGuardDeny(w) {
+			t.Fatalf("хөтөч /courses?page=%d: %d", i, w.Code)
+		}
+	}
+	lg := newBG(t, func(c *Config) { c.BotGuard.Mode = BotGuardLog })
+	for i := 1; i <= 200; i++ {
+		if w := lg.do("GET", fmt.Sprintf("/courses?page=%d", i), "198.18.15.5", gpt); isGuardDeny(w) {
+			t.Fatalf("log: GPTBot /courses?page=%d: %d", i, w.Code)
+		}
 	}
 }

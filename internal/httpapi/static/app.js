@@ -4260,6 +4260,56 @@ function peerStripHTML(d) {
   return `${head}${more}<div class="peer-strip-row"><span class="peer-strip-s">Дундаж <b>${d.class_avg != null ? Math.round(+d.class_avg) : "—"}</b> · ${total} үнэлгээ</span>
     <ol class="peer-strip-top" aria-label="Хамтын ажиллагаагаар шилдэг ${top.length}">${top.map((m) => `<li><button type="button" data-peer-uid="${esc(m.user_id)}" title="${esc(m.name || "")} — рейтинг ${Math.round(+m.collab)}, ${+m.count || 0} хүн үнэлсэн"><i>${m.rank != null ? +m.rank : "·"}</i><span>${esc(first(m.name))}</span><b>${Math.round(+m.collab)}</b></button></li>`).join("")}</ol></div>`;
 }
+/* «Миний хамтын ажиллагаа» (GET /api/courses/{id}/my-measure — measure.go, CONTRACT §7): суралцагч зөвхөн өөрийнхөө
+   түвшин, «≈ 75» (5-аар бөөрөнхийлсөн), 5 хэсгийн 4 шатлалт түвшин, найдвартай байдлын үг, өөрийн 8 хэмжүүр, 2 хүртэл зөвлөмжийг харна.
+   Сервер үнэлэгчийн тоо, нэр, анхааруулга, яг оноо өгдөггүй — энд ч зөвхөн ирсэн зүйлийг зурна. Курсийн хуудас, бүлэг чатын
+   «⭐ Үнэлгээ» цонхонд. 403 (багш, элсээгүй, архивласан) — харуулахгүй; 503 (тооцоолж байна) — 5 секундийн дараа нэг удаа дахин. */
+const MyMeasure = {
+  cache: new Map(), // cid → {at, p}
+  get(cid) {
+    const c = this.cache.get(cid);
+    if (c && Date.now() - c.at < 60000) return c.p;
+    const p = api(`/api/courses/${encodeURIComponent(cid)}/my-measure`);
+    this.cache.set(cid, { at: Date.now(), p });
+    p.catch(() => { if (this.cache.get(cid)?.p === p) this.cache.delete(cid); });
+    return p;
+  },
+};
+const MY_DIMS = ["Идэвх", "Анхаарал", "Ойлголт", "Хэрэглээ", "Үр дүн", "Өөрийн зохицуулалт", "Эргэцүүлэл", "Хамтын ажиллагаа"];
+const MY_BAND = ["—", "Анхаарах", "Хөгжиж буй", "Идэвхтэй", "Тэргүүлэгч"]; // band 0 — хамаарахгүй, 1 < 40, 2 40–69, 3 70–84, 4 ≥ 85
+const MY_PEER_NONE = "Хангалттай үнэлгээ хараахан цуглаагүй";
+function myCollabHTML(d, compact) {
+  const c = d?.collab; if (!c) return "";
+  const dims = Array.isArray(d.dims) ? d.dims : [];
+  const dimsH = dims.some((v) => v >= 0) ? `<ul class="mc-dims">${MY_DIMS.map((l, i) => { const v = dims[i]; return `<li><span>${l}</span><span class="mc-dbar"><i style="width:${v >= 0 ? Math.min(100, v) : 0}%" class="${v >= 70 ? "hi" : v >= 40 ? "mid" : "lo"}"></i></span><b>${v >= 0 ? v : "—"}</b></li>`; }).join("")}</ul>` : "";
+  const dimsBox = dimsH ? (compact ? `<details class="mc-more"><summary>Миний 8 хэмжүүр${d.learn_index >= 0 ? ` · дундаж ${d.learn_index}` : ""}</summary>${dimsH}</details>` : `<h4 class="mc-h">Миний 8 хэмжүүр${d.learn_index >= 0 ? ` <small>дундаж ${d.learn_index}</small>` : ""}</h4>${dimsH}`) : "";
+  if (c.applicable === false) return `<section class="mc-card${compact ? " mc-compact" : ""}" aria-label="Миний хамтын ажиллагаа"><h3 class="mc-t">🤝 Миний хамтын ажиллагаа</h3><p class="mc-note">${esc(c.note || d.note || "Энэ сургалтад хамтын ажиллагааг хэмжих үйл ажиллагаа алга")}</p>${dimsBox}</section>`;
+  const parts = (c.parts || []).map((p) => {
+    const b = Math.max(0, Math.min(4, +p.band || 0)), none = p.id === "peer" && (p.note || !b);
+    return `<li class="mc-part"><span class="mc-pn">${esc(p.title || "")}</span>${none ? `<span class="mc-pnote">${esc(p.note || MY_PEER_NONE)}</span>` : `<span class="mc-band b${b}" role="img" aria-label="${esc(MY_BAND[b])}">${[1, 2, 3, 4].map((k) => `<i${k <= b ? ' class="on"' : ""}></i>`).join("")}</span><small>${esc(MY_BAND[b])}</small>`}</li>`;
+  }).join("");
+  const tips = (c.tips || []).slice(0, 2).map((t) => `<li>${esc(t.text || "")}</li>`).join("");
+  return `<section class="mc-card${compact ? " mc-compact" : ""}" aria-label="Миний хамтын ажиллагаа">
+    <div class="mc-top"><h3 class="mc-t">🤝 Миний хамтын ажиллагаа</h3><span class="mc-lv mc-lv-${esc(c.level || "none")}">${esc(c.level_label || "Өгөгдөл хангалтгүй")}</span>
+      <b class="mc-score">${c.score != null ? "≈ " + +c.score : "—"}</b></div>
+    <p class="mc-sub">${c.confidence ? `Найдвартай байдал: <b>${esc(c.confidence)}</b>` : ""}${c.provisional ? `${c.confidence ? " · " : ""}хамтран суралцсан хугацаа 7 хоног хүрээгүй тул дүн одоохондоо урьдчилсан` : ""}</p>
+    ${parts ? `<ul class="mc-parts">${parts}</ul>` : ""}
+    ${tips ? `<div class="mc-tips"><b>Юуг сайжруулах вэ?</b><ul>${tips}</ul></div>` : ""}
+    ${dimsBox}
+    <p class="mc-foot">Зөвхөн танд харагдана · оноо ойролцоогоор, 5 минут тутам шинэчлэгдэнэ.</p></section>`;
+}
+// box-д картыг ачаалж зурна. Алдаа (403 г.м.) бол box-ыг нууна.
+async function myCollabMount(box, cid, compact, retry = true) {
+  if (!box || !cid) return;
+  box.hidden = true;
+  try {
+    const d = await MyMeasure.get(cid);
+    if (!box.isConnected) return;
+    const h = myCollabHTML(d, compact); box.innerHTML = h; box.hidden = !h;
+  } catch (e) {
+    if (e.status === 503 && retry && box.isConnected) setTimeout(() => myCollabMount(box, cid, compact, false), 5000);
+  }
+}
 // Онооны түвшин (гулсуурын хажууд, хүүхдэд ойлгомжтой).
 const peerLevel = (v) => (v >= 85 ? "Маш сайн хамтарсан" : v >= 65 ? "Сайн хамтарсан" : v >= 45 ? "Дунд зэрэг" : v >= 25 ? "Бага хамтарсан" : "Бараг хамтраагүй");
 const peerAv = (m) => avatarHTML({ username: m.username, display_name: m.name || m.username || "?", avatar_url: m.avatar_url });
@@ -4352,8 +4402,10 @@ function peerPanel(cid, { title = "", opener = null, uid: focusUid = "", lesson 
     const all = d.members || [];
     body.innerHTML = `<div class="peer-me" aria-live="polite">${meHTML()}</div>
       <p class="peer-note">🔒 Хэн хэдэн оноо өгснийг зөвхөн багш харна. Шударга, эелдэг үнэлээрэй.<br><span class="peer-daily">🕛 Оноо өдөрт нэг удаа шинэчлэгдэнэ.</span></p>
+      <div class="mc-slot" hidden></div>
       ${all.length ? `${searchHTML(all.length)}<p class="peer-prog">${progHTML()}</p><ul class="peer-list"></ul>`
         : `<div class="peer-empty"><b>Ангийн найз хараахан алга</b><small>Энэ сургалтад өөр суралцагч элсэхэд энд харагдана.</small></div>`}`;
+    myCollabMount($(".mc-slot", body), cid, true);
     drawRows();
   };
   const setVal = (ed, v) => {
@@ -6172,6 +6224,11 @@ async function coursePage() {
     if (!preview && a.teaches && !a.owner) learnBar();
     if (a.all) unlockAll(); a.lessons.forEach(unlockLesson);
     if (mode === "free" && a.enrolled && !locked) buy.textContent = "✓ Та элссэн — үзэж эхлэх";
+    // «Миний хамтын ажиллагаа» — элссэн суралцагчид (багш, урьдчилан харах горимд биш); сервер эрхийг дахин шалгана (403 — нуугдана).
+    if (!preview && !a.owner && !a.teaches && (a.enrolled || a.all) && !$("#myCollab")) {
+      const at = $("#courseRank") || $("#courseProgress");
+      if (at) { const box = document.createElement("div"); box.id = "myCollab"; box.hidden = true; at.after(box); myCollabMount(box, id, false); }
+    }
     if (locked && a.need_code && location.hash === "#unlock") askCode(); // картан дээрх 🔒-оос ирсэн
     drawStage();
   }) : Promise.resolve();

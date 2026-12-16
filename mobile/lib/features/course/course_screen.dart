@@ -11,6 +11,7 @@ import '../../nav.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
 import 'lesson_state_text.dart';
+import 'my_collab_card.dart';
 
 class _CourseData {
   _CourseData(this.course, this.access);
@@ -281,6 +282,9 @@ class _CourseBody extends StatelessWidget {
                 ],
                 const SizedBox(height: 16),
                 _actions(context, isOwner, member, teachesIt),
+                // Суралцагчийн өөрийн хамтын ажиллагаа: хэмжих зүйлгүй эсвэл хуучин сервер бол юу ч харагдахгүй.
+                // Сэргээх бүрт (шинэ data) дахин ачаална.
+                if (member && !isOwner && !teachesIt) MyCollabCard(key: ObjectKey(data), courseId: c.id),
               ]),
             ),
           ),

@@ -368,6 +368,8 @@ func (s *Server) Handler() http.Handler {
 	// Ухаалаг журнал (journal_grades.go): дүнгийн тохиргоо (баганууд, жин, «Нэгдсэн хувь»), гар дүн/тэмдэг.
 	mux.HandleFunc("PUT /api/me/courses/{id}/journal/config", s.handleJournalConfig)
 	mux.HandleFunc("POST /api/me/courses/{id}/journal/marks", s.handleJournalMarks)
+	// Платформын хэмжүүр (measure.go): багшид нэг суралцагчийн «Бүрэн хэмжилт».
+	mux.HandleFunc("GET /api/me/courses/{id}/journal/students/{uid}/measure", s.handleJournalMeasure)
 	mux.HandleFunc("POST /api/me/students/{uid}/chat", s.handleStudentChat)
 	mux.HandleFunc("GET /api/me/conversations", s.handleMyConversations)
 	mux.HandleFunc("GET /api/me/notifications", s.handleNotifications)
@@ -553,6 +555,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/courses/{id}/peer-ratings", s.handlePeerRatings)
 	mux.HandleFunc("PUT /api/courses/{id}/peer-ratings/{uid}", s.handleRatePeer)
 	mux.HandleFunc("DELETE /api/courses/{id}/peer-ratings/{uid}", s.handleDeletePeerRating)
+	// Суралцагчийн өөрийн хэмжилт: хамтын ажиллагааны карт (нууцлалтай), өөрийн 8 хэмжүүр (measure.go).
+	mux.HandleFunc("GET /api/courses/{id}/my-measure", s.handleMyMeasure)
 	// Мартах муруйн давтах popup (review_due.go).
 	mux.HandleFunc("GET /api/me/reviews/due", s.handleReviewsDue)
 	mux.HandleFunc("POST /api/me/reviews/{lid}/done", s.handleReviewDone)
@@ -617,6 +621,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.pageHome)
 	mux.HandleFunc("GET /robots.txt", s.handleRobots)
 	mux.HandleFunc("GET /sitemap.xml", s.handleSitemap)
+	// SEO: AI хайлтад зориулсан танилцуулга, сургалтын каталог (seo_catalog.go), сайтын дүрс, лого (favicon.go).
+	mux.HandleFunc("GET /llms.txt", s.handleLLMs)
+	mux.HandleFunc("GET /courses", s.pageCourses)
+	mux.HandleFunc("GET /favicon.ico", s.handleSiteIcon)
+	mux.HandleFunc("GET /apple-touch-icon.png", s.handleSiteIcon)
+	mux.HandleFunc("GET /logo.png", s.handleSiteIcon)
 	mux.HandleFunc("GET /t/{username}", s.pageProfile)
 	mux.HandleFunc("GET /c/{id}", s.pageCourse)
 	mux.HandleFunc("GET /c/{id}/qr.png", s.handleCourseQR) // сургалтын QR (course_share.go)
@@ -627,7 +637,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /intro2", s.pageIntro)
 	// «Систем хэрхэн ажилладаг вэ?» — 3D тайлбар (static/ar.html + ar.js, inline скриптгүй).
 	mux.HandleFunc("GET /ar", s.pageAR)
-	mux.HandleFunc("GET /ar.html", s.pageAR)
+	mux.HandleFunc("GET /ar.html", permRedirect("/ar")) // давхардсан хаяг → гол хаяг руу 301
 	// «Хамтын ажиллагааны лаборатори» — виртуал 3D лаборатори (static/lab.html + lab.js; мобайл апп WebView-ээр нээнэ).
 	mux.HandleFunc("GET /lab", s.pageLab)
 	mux.HandleFunc("GET /terms", s.pageStatic("terms"))

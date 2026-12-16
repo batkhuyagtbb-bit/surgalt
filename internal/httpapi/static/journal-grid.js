@@ -221,5 +221,21 @@
     };
   };
 
-  return { parseNum, fmtNum, guard, toTSV, parseTSV, toHTML, stats, rect, createUndo, create };
+  /* ---- Платформын хэмжүүр (measure.go): журналын «Хэмжүүр» баганын цэвэр туслахууд ---- */
+  // Өнгөний ангилал — журналын 70 / 40 босго: ok ≥ 70, part 40–69, bad < 40; утгагүй бол "".
+  const band = (v) => (typeof v !== "number" || !Number.isFinite(v) ? "" : v >= 70 ? "ok" : v >= 40 ? "part" : "bad");
+  const COLLAB_PARTS = ["Оролцоо", "Хувь нэмэр", "Харилцаа", "Найзуудын үнэлгээ", "Үнэлэгчийн хариуцлага"];
+  const DIMS8 = ["Идэвх", "Анхаарал", "Ойлголт", "Хэрэглээ", "Үр дүн", "Өөрийн зохицуулалт", "Эргэцүүлэл", "Хамтын ажиллагаа"];
+  // metrics.collab["<uid>"] = [P, C, I, R, E, confidence, raters, provisional] → «Оролцоо 71 · … · Найзуудын үнэлгээ 80 (4 үнэлэгч) · … ·
+  // найдвартай байдал 86%». −1 хэсэг — «—» (тиймээс «— —» давхардахгүйн тулд «·»-аар залгана). Урьдчилсан бол төгсгөлд тайлбар.
+  const collabTip = (c) => {
+    if (!Array.isArray(c) || c.length < 7) return "";
+    const parts = COLLAB_PARTS.map((t, i) => `${t} ${c[i] >= 0 ? c[i] : "—"}${i === 3 && c[i] >= 0 && c[6] > 0 ? ` (${c[6]} үнэлэгч)` : ""}`).join(" · ");
+    return `${parts} · найдвартай байдал ${+c[5] || 0}%` + (c[7] === 1 ? " · урьдчилсан (7 хоногоос бага) — нийт дүнд тооцогдохгүй" : "");
+  };
+  // Суралцахуйн оноогийн задаргаа: 8 хэмжүүр (катологийн дарааллаар — vals[2..8], хамтын ажиллагаа vals[1]).
+  const dimsOf = (vals) => (Array.isArray(vals) ? [2, 3, 4, 5, 6, 7, 8, 1].map((i) => (typeof vals[i] === "number" ? vals[i] : null)) : []);
+  const dimsTip = (dims) => (Array.isArray(dims) && dims.length ? DIMS8.map((t, i) => `${t} ${dims[i] == null || dims[i] < 0 ? "—" : dims[i]}`).join(" · ") : "");
+
+  return { parseNum, fmtNum, guard, toTSV, parseTSV, toHTML, stats, rect, createUndo, create, band, collabTip, dimsOf, dimsTip };
 });

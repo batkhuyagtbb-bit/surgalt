@@ -1,0 +1,69 @@
+/* surgalt.mn — нийтийн (SEO) хэсгүүд: /courses каталог, нүүрний сургалт/багш/лабораторийн холбоос, «surgalt.mn гэж юу вэ» +
+   түгээмэл асуулт, сургалтын хуудасны замын мөр ба «бусад сургалт». app.css-ийн хувьсагч, .course-card, .btn-ийг ашиглана. */
+
+/* Замын мөр (breadcrumb) */
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 14px;font-size:.86rem;font-weight:600;color:var(--muted)}
+.crumbs a{color:var(--text-2)}
+.crumbs a:hover{color:var(--brand);text-decoration:underline}
+.crumbs [aria-current]{color:var(--muted);max-width:46ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Сургалтын hero нь flex (мөрөөр): замын мөрийг агуулгын дээр гаргахын тулд баганаар */
+.hero-course{flex-direction:column;align-items:stretch}
+/* Өргөн нь .course-page .hero-inner-тэй ижил (app.css) — замын мөр багшийн чип, гарчигтай нэг шулуунд эхэлнэ */
+.hero-course>.crumbs{width:100%;max-width:calc(1200px - 2*clamp(16px,5vw,64px));margin:0 auto 14px;padding:0}
+
+/* /courses */
+.pub{position:relative;z-index:2;max-width:1240px;margin:0 auto;padding:92px clamp(16px,3vw,32px) 56px}
+.pub-head{margin:0 0 24px}
+.pub-head h1{margin:0 0 8px;font:800 clamp(1.8rem,4vw,2.6rem)/1.1 var(--sans);letter-spacing:-.03em;color:var(--text)}
+.pub-head h1 small{font-size:.5em;font-weight:700;color:var(--muted);letter-spacing:0}
+.pub-head .lead{margin:0;max-width:64ch}
+.pub-pager{display:flex;align-items:center;justify-content:center;gap:16px;margin:28px 0 0}
+.pub .empty{padding:28px 0;color:var(--muted)}
+
+/* Нийтийн хэсэг (нүүр + /courses) */
+.pub-sec{position:relative;max-width:1240px;margin:clamp(28px,5vw,64px) auto;padding:0 clamp(16px,3vw,32px)}
+.pub .pub-sec{padding:0}
+.pub-sec>h2{margin:0 0 14px;font-size:clamp(1.3rem,2.6vw,1.7rem);font-weight:800;letter-spacing:-.02em;color:var(--text)}
+.pub-sec .course-grid{margin-top:6px}
+.pub-more{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:22px 0 0}
+
+/* Карт: гарчиг, багш тус тусын холбоос */
+.pub-card h3 a{color:inherit}
+.pub-card h3 a:hover{color:var(--brand)}
+.pub-card .course-art{display:block}
+.pub-by{font-size:.88rem;font-weight:600;color:var(--muted)}
+.pub-by a{color:var(--brand)}
+.pub-by a:hover{text-decoration:underline}
+
+/* Багш нар */
+.pub-teachers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.pub-teacher{display:flex;align-items:center;gap:12px;height:100%;padding:10px 14px 10px 10px;border-radius:var(--radius);background:var(--surface);border:1px solid var(--line);transition:border-color .2s,box-shadow .2s}
+.pub-teacher:hover{border-color:var(--line-2);box-shadow:var(--shadow-sm)}
+.pub-teacher-t{display:grid;min-width:0}
+.pub-teacher-t b{font-weight:800;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pub-teacher-t small{color:var(--muted);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Виртуал лабораторийн танилцуулга */
+.pub-lab{display:grid;gap:12px;justify-items:start;padding:clamp(20px,3vw,32px);border-radius:var(--radius-lg);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.pub-lab h2{margin:0;font-size:clamp(1.3rem,2.6vw,1.8rem);font-weight:800;letter-spacing:-.02em;color:var(--text)}
+.pub-lab p{margin:0;max-width:70ch;color:var(--text-2)}
+.pub-lab-cats{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+
+/* «surgalt.mn гэж юу вэ?» + түгээмэл асуулт */
+.pub-about{max-width:880px}
+.pub-what{margin:0 0 8px;max-width:76ch;font-size:1.05rem;line-height:1.65;color:var(--text-2)}
+.pub-what a{color:var(--brand);font-weight:700}
+.pub-about h3{margin:28px 0 10px;font-size:1.15rem;font-weight:800;color:var(--text)}
+.faq{display:grid;gap:10px}
+.faq-item{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+.faq-item summary{cursor:pointer;padding:14px 18px;font-weight:800;color:var(--text);list-style-position:inside}
+.faq-item[open] summary{border-bottom:1px solid var(--line)}
+.faq-item p{margin:0;padding:14px 18px;line-height:1.6;color:var(--text-2)}
+.faq-item a{color:var(--brand);font-weight:700;white-space:nowrap}
+
+/* Нүүрний H1 (түлхүүр үгтэй; уриа нь доор том үсгээр хэвээр) */
+.home-h1{font-size:clamp(.8rem,1.25vw,.95rem);line-height:1.45;letter-spacing:.1em;text-wrap:balance}
+
+/* Сургалтын хуудас: энэ багшийн бусад сургалт */
+.more-courses{padding-top:0}
+.more-courses .section-head{margin-bottom:20px}

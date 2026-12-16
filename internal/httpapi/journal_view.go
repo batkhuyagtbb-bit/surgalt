@@ -16,7 +16,8 @@ import (
 )
 
 // ---- Журналын хуудас: баганаар эрэмбэлэх, шүүх, статистик (сервер талд, 300 мөрийн хязгаараас өмнө) ----
-// Түлхүүр (key): name | group | done | avg | rank | final | l:<хичээлийн ID> | c:<гар баганын ID>.
+// Түлхүүр (key): name | group | done | avg | rank | final | l:<хичээлийн ID> | c:<гар баганын ID> | m:<платформын хэмжүүр>.
+// m: — сургалтын бүх хугацааны хэмжилтийн утга (measure.go): «Ч» тэмдэгтэй, хэмжилтгүй, хуучирсан мөрт хоосон.
 // Утга: done — дууссан хичээл, avg — идэвхийн дундаж оноо, rank — эрэмбийн оноо, final — нийт хувь (grade.pct);
 // l: — нүдний харуулах тоо (шалгалт — шилдэг %, даалгавар — оноо, хичээл — оноо), c: — гар утга (v). Тэмдэг: Т (AB) = 0,
 // Ч (EX) = хоосон. Хоосон утга эрэмбэд үргэлж төгсгөлд.
@@ -96,6 +97,11 @@ type journalGrading struct {
 	cfgVer, gen uint64
 	memo        *journalStatsMemo
 	memoSet     func(*journalStatsMemo)
+	// Платформын хэмжүүр: ms — сургалтын хэмжилт (nil: ачаалаагүй/тооцогдоогүй — m: түлхүүрүүд хоосон), mgen — түүний gen
+	// (статистикийн кэшийн түлхүүрт), metrics — хүчинтэй хэмжүүрийн тохиргоо (харуулах/тооцох).
+	ms      *measureSet
+	mgen    uint64
+	metrics []store.JournalMetric
 }
 
 // journalStatsMemo — сургалтын сүүлд тооцсон хөлийн статистик. Нэгтгэл (заагч), тохиргооны ver, гар дүнгийн gen, шүүлтэд
@@ -104,6 +110,7 @@ type journalGrading struct {
 type journalStatsMemo struct {
 	agg         *journalAgg
 	cfgVer, gen uint64
+	mgen        uint64
 	sig         uint64
 	n           int
 	stats       map[string]*JournalStat
@@ -125,12 +132,12 @@ func statsSigAdd(h uint64, i int, stale bool) uint64 {
 
 // statsOf — шүүсэн мөрүүдийн статистик (кэштэй бол memo-оос).
 func (g *journalGrading) statsOf(jr *journalAgg, idx []int, sig uint64, metas map[string]store.CourseStudentMeta) map[string]*JournalStat {
-	if m := g.memo; m != nil && m.agg == jr && m.cfgVer == g.cfgVer && m.gen == g.gen && m.sig == sig && m.n == len(idx) {
+	if m := g.memo; m != nil && m.agg == jr && m.cfgVer == g.cfgVer && m.gen == g.gen && m.mgen == g.mgen && m.sig == sig && m.n == len(idx) {
 		return m.stats
 	}
 	st := jr.stats(idx, metas, g)
 	if g.memoSet != nil {
-		g.memoSet(&journalStatsMemo{agg: jr, cfgVer: g.cfgVer, gen: g.gen, sig: sig, n: len(idx), stats: st})
+		g.memoSet(&journalStatsMemo{agg: jr, cfgVer: g.cfgVer, gen: g.gen, mgen: g.mgen, sig: sig, n: len(idx), stats: st})
 	}
 	return st
 }
@@ -181,12 +188,14 @@ const (
 	jkFinal
 	jkLesson
 	jkCol
+	jkMetric
 )
 
 type journalKey struct {
 	kind int
 	les  *JournalLesson
 	col  *store.JournalCol
+	met  *metricDef
 }
 
 // key — түлхүүрийг задлана (танигдаагүй, устгасан багана, нуусан хичээл бол ok=false).
@@ -208,6 +217,12 @@ func (jr *journalAgg) key(s string, g *journalGrading) (journalKey, bool) {
 	if lid, ok := strings.CutPrefix(s, "l:"); ok {
 		if i, ok := jr.lessonIndex(lid); ok {
 			return journalKey{kind: jkLesson, les: &jr.lessons[i]}, true
+		}
+		return journalKey{}, false
+	}
+	if mid, ok := strings.CutPrefix(s, "m:"); ok {
+		if d := metricByID(mid); d != nil {
+			return journalKey{kind: jkMetric, met: d}, true
 		}
 		return journalKey{}, false
 	}
@@ -303,6 +318,11 @@ func (jr *journalAgg) num(k journalKey, i int, stale bool, g *journalGrading) (f
 			return 0, false
 		}
 		return *mk.Val, true
+	case jkMetric:
+		if g == nil || g.ms == nil || stale || g.marks[js.UserID]["m:"+k.met.ID].Mark == store.JournalMarkExcused {
+			return 0, false
+		}
+		return metricValue(g.ms.stat(js.UserID), k.met.ID)
 	}
 	return 0, false
 }
@@ -326,6 +346,10 @@ func (k journalKey) pct(v float64) (float64, bool) {
 			return v * 100, true
 		}
 		return v / k.col.Max * 100, true
+	case jkMetric: // «тэнцсэн» тоо зөвхөн оноон хэмжүүрт
+		if k.met.Kind == metricScore {
+			return v, true
+		}
 	}
 	return 0, false
 }
@@ -344,6 +368,10 @@ func (jr *journalAgg) hi(k journalKey) float64 {
 		return 100
 	case jkCol:
 		return k.col.Max
+	case jkMetric: // хувиар хэмжигддэг нь 0–100; тоо (өдөр, зөрчил) нь яг утгуудаар
+		if k.met.Unit == metricPct {
+			return 100
+		}
 	}
 	return 0
 }
@@ -594,6 +622,13 @@ func (jr *journalAgg) stats(idx []int, metas map[string]store.CourseStudentMeta,
 		for i := range g.cfg.Cols {
 			if !g.cfg.Cols[i].Deleted {
 				names = append(names, "c:"+g.cfg.Cols[i].ID)
+			}
+		}
+	}
+	if g.ms != nil { // харагдаж буй эсвэл тооцож буй хэмжүүр бүр
+		for _, m := range g.metrics {
+			if m.Show || m.Count {
+				names = append(names, "m:"+m.ID)
 			}
 		}
 	}
