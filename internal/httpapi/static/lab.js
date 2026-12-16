@@ -17,11 +17,17 @@
      reset() · onParam(k,v) · onAction(k, down) · tick(dt, t) (кадр бүр) · read() → [[нэр, утга, нэгж?], …] (шууд заалт)
      busy()  → true бол хамтрагчид 1.2 сек тутам төлөв илгээнэ · snap() → JSON төлөв · load(s) — хамтрагчийн төлөвийг сэргээх
      dispose() — туршилт солигдоход (X.anim, геометр, текстурыг core өөрөө цэвэрлэнэ)
+     kid     — true: хүүхдийн горим — 3D талбай бүтэн дэлгэцээр, хажуугийн самбар «Эцэг эх, багшид» товчны цаана; камерыг
+               хэрэглэгч эргүүлэхгүй (хөдөлгүүр X.view / X.look-оор удирдана); pick нь дарах мөчид (pointerdown) дуудагдана.
+     pointer(phase, info) — зөвхөн kid үед, phase: "down" | "move" | "up" (нэг хуруу; хулганы hover үед "move", down=false);
+               info = {x, y (NDC −1…1), ray (дэлхийн THREE.Ray), obj (userData.pick/drag-тай биет | null), down, e};
+               "down" дээр true буцаавал тэр даралтад pick дуудагдахгүй.
    Нэгж: 1 = 1 дм; тавцангийн гадаргуу y=0, тавцан x∈[-8,8], z∈[-3.5,3.5]; энгийн дүрсүүдийн (box, rbox, cyl) суурь y=0.
    Өнгийг заавал X.col / X.mat-аар (sRGB → шугаман) — THREE.Color-ыг шууд бүү ашигла.
    X — туслах: add, box, rbox, cyl, sphere, lathe, tube, wire, text, screen, label, tag, vessel, bottle, stand, hotplate,
    burner, device, monitor, microscope, petri, rack, bubbles, drop, anim, view, look, overlay, ui, plot, plotSet, plotClear,
-   bars, chartCfg, row, clearRows, result, step, note, act, setParam, sync, noise, rand, fmt, linfit, clamp, lerp, col, mat, glass.
+   bars, chartCfg, row, clearRows, result, step, note, act, setParam, sync, noise, rand, fmt, linfit, clamp, lerp, col, mat, glass,
+   hud, ray, project, size, fov, next.
    (Дэлгэрэнгүй — makeX доорх тайлбарт.)
    ───────────────────────────────────────────────────────────────────────────────────────────────── */
 (() => {
@@ -583,10 +589,23 @@ PLC, SCADA автоматжуулалтын лаборатори|PLC-ийн ша
 Инженер геологийн зураглалын лаборатори|Цооногийн байршил төлөвлөх, цооногийн багана, инженер геологийн зүсэлт, элемент ялгах, геологийн зураг, зүсэлт.|egeo.section,geol.map
 Геотехникийн тооцоолол, загварчлалын лаборатори|Улирлын хөлдөлтийн гүн, хүйтний овойлт, цэвдгийн гэсэлтийн суулт, налуугийн тогтворжилт, хавтгай хүчдэлийн FEM шинжилгээ.|egeo.frost,geot.slope,struct.plate
 `],
+["mnread", "Уншиж сурах адал явдал (6 нас)", "🔤", "#f59e0b", `
+Үсгийн арал — 35 үсэг|Үсгийн нэрийг биш авиаг нь таниулна: үсэг бүрийн авиагаар эхэлсэн зургийг олж, элсэн самбар дээр хуруугаараа үсгээ зурна.|abc.sound,abc.trace
+Авианы ой — авиа ялгах, үе холих|Үгийн эхний, дунд, төгсгөлийн авиаг ялгаж, гийгүүлэгч ба эгшгийг нийлүүлж үе бүтээн гүүр барина (м + а = ма).|abc.ear,abc.blend
+Үгийн уул — 1–2 үетэй үг|Зураг харж үеийн шоонуудыг зөв дараалалд өрж богино үг бүтээн уншина.|abw.word:1,abw.word:2
+Үгийн уул — 3 үетэй үг|Гурван үеийг эвлүүлж үг бүтээн, үеэр нь алгадаж уншина.|abw.word:3
+Үгийн уул — 4 үетэй үг|Дөрвөн үетэй урт үгийг үе үеэр нь эвлүүлж уншина.|abw.word:4
+Үгийн уул — 5 үетэй үг|Таван үетэй хамгийн урт үгсийг үеэр нь эвлүүлж оргилд гарна.|abw.word:5
+Өгүүлбэрийн цайз — энгийн өгүүлбэр|Үгсийг зөв дараалалд өрж энгийн өгүүлбэр бүтээнэ; зурагт үлгэрийг чиглүүлгээр уншиж, асуултад хариулж, үргэлжлэлийг таамаглана.|abw.sent,abs.story
+Үсэг үгийн дэлгүүр|Дэлгүүр тоглоно: худалдан авагчийн үгтэй картыг уншиж, лангуунаас зөв барааг олж өгнө.|abs.shop
+Ботгоны шоон арал — үсэг, үг, өгүүлбэр|Шоогоор бүтсэн арал дээр үсгэн шоо олж цуглуулан, үеэр үг угсарч гэр, мод, амьтны шоон загвар барина; самбарын өгүүлбэрийг уншиж даалгаврыг гүйцэтгэн ертөнцөө амилуулна.|abv.letter,abv.word,abv.sent
+`],
 ].map(([k, n, e, c, L]) => ({ k, n, e, c, L }));
 
 // Туршилтын нэр ("sim.mode" эсвэл "sim.mode:sub"); sub-гүй нэр нь бүх хувилбарын нөөц нэр.
 const SN = {
+  "abv.letter": "Үсгэн шоо цуглуулах", "abv.word": "Үгээр барих", "abv.sent": "Өгүүлбэрээр амилуулах",
+  "abc.sound": "Авиа таних", "abc.trace": "Элсэн самбарт үсэг зурах", "abc.ear": "Авиа ангууч", "abc.blend": "Үе холих гүүр", "abw.word": "Үг эвлүүлэх", "abw.word:1": "1 үетэй үг", "abw.word:2": "2 үетэй үг", "abw.word:3": "3 үетэй үг", "abw.word:4": "4 үетэй үг", "abw.word:5": "5 үетэй үг", "abw.sent": "Өгүүлбэр эвлүүлэх", "abs.story": "Зурагт үлгэр унших", "abs.shop": "Дэлгүүр тоглоом",
   "schem.glass": "Шил сав, спиртэн дэн", "schem.mixsep": "Холимог ялгах", "schem.salt": "Давс гарган авах", "schem.gas": "Хий гарган авах, таних",
   "sbio.meiosis": "Мейоз", "sbio.dna": "ДНХ ба уураг нийлэгжилт", "sbio.germ": "Үр соёололтын нөхцөл", "sbio.heart": "Цусны эргэлт, даралт", "sbio.reflex": "Рефлексийн нум", "sbio.food": "Идэш тэжээлийн сүлжээ",
   "sphys.buoy": "Хөвөх, живэх нөхцөл", "sphys.circuit": "Цуваа ба зэрэгцээ хэлхээ", "sphys.motor": "Тогтмол гүйдлийн хөдөлгүүр", "sphys.prism": "Призмээр гэрэл задлах", "sphys.lens": "Цуглуулагч ба сарниулагч линз",
@@ -676,6 +695,7 @@ const SN = {
 };
 // Хөдөлгүүр → файл (static/<нэр>.js)
 const SF = {
+  abc: "lab-sim-abc", abw: "lab-sim-abw", abs: "lab-sim-abs", abv: "lab-sim-abv",
   titr: "lab-sim-chem", spec: "lab-sim-chem", heat: "lab-sim-chem", rate: "lab-sim-chem",
   chrom: "lab-sim-proc", dist: "lab-sim-proc", elec: "lab-sim-proc", sep: "lab-sim-proc",
   micro: "lab-sim-micro", gel: "lab-sim-bio", pcr: "lab-sim-bio", petri: "lab-sim-bio", probe: "lab-sim-bio",
@@ -694,7 +714,9 @@ const SF = {
 // Бэлэн болоогүй хөдөлгүүр («sim») эсвэл туршилт («sim.mode»): каталогт бичигдсэн ч жагсаалтад гарахгүй.
 // Лабораторийн id нь каталогийн мөрийн дугаараар тогтдог тул нуусан мөр бусдын id-г хөдөлгөхгүй.
 const PENDING = new Set([]);
-if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэлт: tools/labdev/shot.js (?labdev) бүгдийг нээнэ
+if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэлт: URL-д ?labdev бол бүгдийг нээнэ
+// Хөдөлгүүрийн хамаарал: түлхүүрийн файлаас өмнө утгын файлыг ачаална (abw, abs нь lab-sim-abc.js-ийн нийтлэг kit-ийг ашиглана)
+const SD = { abw: "abc", abs: "abc", abv: "abc" };
 const LABS = [], LAB = {};
 for (const c of CATS) {
   c.labs = c.L.trim().split("\n").map((ln, i) => {
@@ -721,6 +743,7 @@ const IC = {
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>', minus: '<path d="M5 12h14"/>', fire: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>', bolt: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
   stop: '<rect width="14" height="14" x="5" y="5" rx="2"/>', check: '<path d="M20 6 9 17l-5-5"/>', zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   timer: '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>', shuffle: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
 };
 const ico = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || IC.play}</svg>`;
@@ -849,6 +872,7 @@ function shell() {
       <div class="lab-sp"></div>
       <div class="lab-peers" hidden></div>
       <button type="button" class="lab-pill lab-share" data-l="share" hidden>${ico("users", 16)}<span>Хамт</span></button>
+      <button type="button" class="lab-pill lab-kidside" data-l="kidside" aria-expanded="false" aria-label="Эцэг эх, багшид" title="Зорилго, ажлын дараалал, арга зүй" hidden>${ico("info", 16)}<span>Эцэг эх, багшид</span></button>
       <button type="button" class="lab-ib" data-l="close" aria-label="Хаах" ${opts.standalone ? "hidden" : ""}>${ico("x", 20)}</button>
     </header>
     <section class="lab-home">
@@ -913,12 +937,12 @@ function initGL() {
   const scene = new T.Scene(); scene.background = col("#e7ecf3"); scene.fog = new T.Fog(col("#e7ecf3"), 42, 95);
   const cam3 = new T.PerspectiveCamera(40, 1, 0.05, 220), cam2 = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 300);
   try { const pm = new T.PMREMGenerator(ren); scene.environment = pm.fromScene(envScene(), 0.035).texture; pm.dispose(); } catch {}
-  scene.add(new T.HemisphereLight(col("#ffffff"), col("#9aa6b8"), 0.55));
+  const hemi = new T.HemisphereLight(col("#ffffff"), col("#9aa6b8"), 0.55); scene.add(hemi);
   const sun = new T.DirectionalLight(col("#ffffff"), 1.05); sun.position.set(7, 16, 9); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -8, near: 1, far: 50 }); sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   scene.add(sun);
   const fill = new T.DirectionalLight(col("#dbe6ff"), 0.35); fill.position.set(-9, 6, 6); scene.add(fill);
-  R = { ren, scene, cam3, cam2, room: buildRoom(scene) };
+  R = { ren, scene, cam3, cam2, room: buildRoom(scene, { ren, hemi, sun, fill, env: scene.environment }) };
   new ResizeObserver(resize).observe($stage); resize();
   bindControls();
   return R;
@@ -963,6 +987,9 @@ const THEMES = {
   plumb: { wall: "#eef1f4", floor: ["#c8ccd2", "#bec3c9"], top: "#475569", cab: "#e2e6ea", bg: "#e6e9ed" },
   hvac: { wall: "#e9edf2", floor: ["#aab3bf", "#a1aab7"], top: "#334155", cab: "#dde3ea", bg: "#e3e8ee" },
   waste: { out: 1, wall: "#e7e5e4", floor: ["#a8a29e", "#9e9893"], top: "#57534e", cab: "#a8a29e", bg: "#d3e3ef" },
+  // bare — өрөө (шал, тавцан, шүүгээ, хана) огт харагдахгүй: хөдөлгүүр өөрийн ертөнцөө барина. fog — [ойр, хол];
+  // sun/sunI — нарны өнгө, эрчим; sky/gnd/hemi — тэнгэр/газрын сарнисан гэрэл; expo — гэрэлтүүлгийн өртөлт
+  mnread: { out: 1, bare: 1, wall: "#eaf6ff", floor: ["#8fd16a", "#84c65f"], top: "#c89b6d", cab: "#e9c9a0", bg: "#cdeeff", fog: [40, 150], sun: "#ffe6c2", sunI: 1.15, sky: "#cfe6ff", gnd: "#9cc46a", hemi: 0.55, fillI: 0.16, expo: 0.74, noEnv: 1 },
 };
 // Ханын зурагт хуудас (720×420 канвас)
 const POSTERS = {
@@ -1041,7 +1068,7 @@ const POSTERS = {
     p.strokeStyle = "#fff"; p.lineWidth = 4; p.strokeRect(120, 150, 480, 200); p.beginPath(); p.moveTo(100, 150); p.lineTo(360, 60); p.lineTo(620, 150); p.moveTo(280, 150); p.lineTo(280, 350); p.moveTo(440, 150); p.lineTo(440, 350); p.moveTo(120, 250); p.lineTo(600, 250); p.stroke();
     p.fillStyle = "#fff"; p.font = "700 24px Manrope, sans-serif"; p.fillText("Зураг төсөл · М 1:100", 30, 400); },
 };
-function buildRoom(scene) {
+function buildRoom(scene, lit) {
   const g = new T.Group(); scene.add(g);
   const own = (hex, o = {}) => new T.MeshStandardMaterial({ color: col(hex), roughness: o.r ?? 0.8, metalness: o.m ?? 0 });
   const fc = document.createElement("canvas"); fc.width = fc.height = 256;
@@ -1205,8 +1232,11 @@ function buildRoom(scene) {
     const k = THEMES[cat.k] ? cat.k : "chem"; if (k === curK) return; curK = k; const th = THEMES[k];
     wallM.color.copy(col(th.wall)); cabM.color.copy(col(th.cab)); topM.color.copy(col(th.top)); stripeM.color.copy(col(cat.c));
     topM.metalness = k === "food" || k === "med" ? 0.6 : 0; topM.roughness = k === "geo" || k === "phys" || k === "env" || k === "geog" || k === "craft" || k === "stem" ? 0.6 : 0.32;
-    scene.background = col(th.bg); scene.fog.color.copy(col(th.bg)); scene.fog.near = th.out ? 70 : 42; scene.fog.far = th.out ? 170 : 95;
+    scene.background = col(th.bg); scene.fog.color.copy(col(th.bg)); scene.fog.near = th.fog?.[0] ?? (th.out ? 70 : 42); scene.fog.far = th.fog?.[1] ?? (th.out ? 170 : 95);
     wall.visible = stripe.visible = poster.visible = shelf.visible = !th.out; ft.repeat.set(th.out ? 6 : 16, th.out ? 6 : 16);
+    g.visible = !th.bare;
+    if (lit) { lit.sun.color.copy(col(th.sun || "#ffffff")); lit.sun.intensity = th.sunI ?? 1.05; lit.hemi.color.copy(col(th.sky || "#ffffff")); lit.hemi.groundColor.copy(col(th.gnd || "#9aa6b8")); lit.hemi.intensity = th.hemi ?? 0.55; lit.ren.toneMappingExposure = th.expo ?? 1.02;
+      lit.fill.intensity = th.fillI ?? 0.35; scene.environment = th.noEnv ? null : lit.env || null; } // noEnv: лабораторийн цагаан орчны гэрэл өнгийг цайруулахгүй
     const c = fc.getContext("2d"); c.fillStyle = th.floor[0]; c.fillRect(0, 0, 256, 256); c.fillStyle = th.floor[1]; c.fillRect(0, 0, 128, 128); c.fillRect(128, 128, 128, 128);
     if (th.out) { c.fillStyle = th.floor[0]; c.fillRect(0, 0, 256, 256); let sd = 7; for (let i = 0; i < 900; i++) { sd = (sd * 16807) % 2147483647; const x = sd % 256; sd = (sd * 16807) % 2147483647; const y = sd % 256; c.fillStyle = i % 3 ? th.floor[1] : "rgba(0,0,0,.07)"; c.fillRect(x, y, 2 + (i % 4), 2 + (i % 3)); } }
     else { c.strokeStyle = k === "it" || k === "media" || k === "robo" ? "rgba(148,163,184,.22)" : "rgba(255,255,255,.5)"; c.lineWidth = 3; c.strokeRect(0, 0, 256, 256); c.beginPath(); c.moveTo(128, 0); c.lineTo(128, 256); c.moveTo(0, 128); c.lineTo(256, 128); c.stroke(); }
@@ -1234,7 +1264,8 @@ function camSet(pos, tgt, instant) {
   if (instant) { CAM.tgt.copy(CAM.g.tgt); CAM.d = CAM.g.d; CAM.th = CAM.g.th; CAM.ph = CAM.g.ph; }
   CAM.home = { pos, tgt };
 }
-const activeCam = () => dim === "2d" ? R.cam2 : R.cam3;
+const isKid = () => !!exp?.inst.kid;
+const activeCam = () => dim === "2d" && !isKid() ? R.cam2 : R.cam3;
 function camUpdate(dt) {
   if (!CAM.g) camInit();
   const k = 1 - Math.exp(-dt * 9);
@@ -1255,13 +1286,31 @@ function bindControls() {
     CAM.g.tgt.set(clamp(CAM.g.tgt.x, -11, 11), clamp(CAM.g.tgt.y, -4, 10), clamp(CAM.g.tgt.z, -5, 5));
   };
   $cv.addEventListener("contextmenu", (e) => e.preventDefault());
+  // Хүүхдийн горим (inst.kid): камерыг хэрэглэгч эргүүлэхгүй; нэг хурууны үйлдлийг inst.pointer(phase, info)-д дамжуулна,
+  // pick-тэй биет дээр дарахад шууд (pointerdown) дуудна — pointer("down") true буцаавал pick дуудагдахгүй.
+  let kidId = null;
+  const kidCall = (phase, e) => { const info = pointerInfo(e, phase !== "up" && kidId === e.pointerId); let r; try { r = exp.inst.pointer?.(phase, info); } catch (err) { console.error(err); } return { info, r }; };
   $cv.addEventListener("pointerdown", (e) => {
+    if (isKid()) {
+      // pointerup/cancel алдагдсан бол (шинэ үндсэн хуруу/хулгана) хуучин kidId-г сулруулна — эс бөгөөс дараагийн бүх хүрэлт үл тоогдоно
+      if (kidId !== null && e.isPrimary && kidId !== e.pointerId) { const id = kidId; kidId = null; try { exp.inst.pointer?.("up", pointerInfo(e, false)); } catch (err) { console.error(err); } try { $cv.releasePointerCapture(id); } catch {} }
+      if (kidId !== null) return;
+      kidId = e.pointerId; try { $cv.setPointerCapture(e.pointerId); } catch {}
+      const { info, r } = kidCall("down", e), o = r === true ? null : info.obj;
+      if (o?.userData.pick && !o.userData.drag) { try { o.userData.pick(o); } catch (err) { console.error(err); } scheduleSync(); }
+      return;
+    }
     $cv.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (P.size === 1) drag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: false, pan: e.button === 2 || e.shiftKey || dim === "2d" };
     else if (P.size === 2 && drag) { drag.moved = true; drag.pz = pinch(); }
     $tip.hidden = true;
   });
   $cv.addEventListener("pointermove", (e) => {
+    if (isKid()) {
+      if (kidId === e.pointerId) { kidCall("move", e); return; }
+      if (kidId === null && e.pointerType === "mouse" && performance.now() - hoverT > 50) { hoverT = performance.now(); const { info } = kidCall("move", e); const o = info.obj; $cv.style.cursor = o?.userData.pick || o?.userData.drag ? "pointer" : ""; }
+      return;
+    }
     const pr = P.get(e.pointerId);
     if (!pr) { if (e.pointerType === "mouse" && performance.now() - hoverT > 70) { hoverT = performance.now(); hover(e); } return; }
     const dx = e.clientX - pr.x, dy = e.clientY - pr.y; P.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1277,13 +1326,16 @@ function bindControls() {
     }
   });
   const end = (e) => {
+    if (kidId === e.pointerId) { kidId = null; if (isKid()) { kidCall("up", e); scheduleSync(); } return; }
     if (!P.has(e.pointerId)) return;
     P.delete(e.pointerId);
     if (drag && !drag.moved && !P.size && performance.now() - drag.t0 < 550 && e.type === "pointerup") tap(e);
     if (!P.size) drag = null; else if (drag) { const [p] = [...P.values()]; Object.assign(drag, { x0: p.x, y0: p.y, pz: null }); }
   };
   $cv.addEventListener("pointerup", end); $cv.addEventListener("pointercancel", end);
-  $cv.addEventListener("wheel", (e) => { e.preventDefault(); CAM.g.d = clamp(CAM.g.d * Math.exp(e.deltaY * 0.0012), 2.2, 34); }, { passive: false });
+  // capture алдагдвал (жишээ нь систем хүрэлтийг булаасан) хүүхдийн горимын хуруу «гацахгүй»
+  $cv.addEventListener("lostpointercapture", (e) => { if (kidId === e.pointerId) end(e); });
+  $cv.addEventListener("wheel", (e) => { e.preventDefault(); if (!isKid()) CAM.g.d = clamp(CAM.g.d * Math.exp(e.deltaY * 0.0012), 2.2, 34); }, { passive: false });
   $cv.addEventListener("pointerleave", () => { if (!P.size) { $tip.hidden = true; $cv.style.cursor = ""; } });
 }
 const ray = T ? new T.Raycaster() : null;
@@ -1296,6 +1348,19 @@ function hit(e) {
     for (let o = h.object; o && o !== exp.g; o = o.parent) if (o.userData.tag || o.userData.pick) return { o, x: e.clientX - r.left, y: e.clientY - r.top };
   }
   return null;
+}
+// Хүүхдийн горимын заагчийн мэдээлэл: x, y — NDC (-1…1), ray — дэлхийн координатын THREE.Ray, obj — userData.pick эсвэл
+// userData.drag-тай хамгийн ойрын (харагдах) өвөг биет эсвэл null (хэрэгтэй үед л тооцно), down — дарагдсан эсэх, e — үйл явдал
+const kray = T ? new T.Raycaster() : null;
+const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+function ndc(e) { const r = $cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / (r.width || 1)) * 2 - 1, y: -((e.clientY - r.top) / (r.height || 1)) * 2 + 1 }; }
+function pointerInfo(e, down) {
+  const p = ndc(e); kray.setFromCamera(p, activeCam()); const rr = kray.ray.clone(); let o;
+  return { x: p.x, y: p.y, ray: rr, down, e, get obj() {
+    if (o !== undefined) return o; o = null; if (!exp) return o;
+    kray.ray.copy(rr);
+    for (const h of kray.intersectObject(exp.g, true)) { if (!shown(h.object)) continue; for (let q = h.object; q && q !== exp.g; q = q.parent) if (q.userData.pick || q.userData.drag) return (o = q); }
+    return o; } };
 }
 function showTip(h, ms) {
   if (!h?.o.userData.tag) { $tip.hidden = true; return; }
@@ -1338,7 +1403,7 @@ function advance(sec = 1, fps = 30) { if (!exp) return; const n = Math.max(1, Ma
 
 /* ===================== туршилтын контекст X ===================== */
 function makeX(ex, g) {
-  const anims = [], vessels = [], bubbles = [], labels = [];
+  const anims = [], vessels = [], bubbles = [], labels = [], huds = [];
   const X = {
     T, THREE: T, mode: ex.mode, sub: ex.sub, lab: cur.lab, p: {}, g, col, mat, clamp, lerp, fmt, linfit,
     glass: glassMat,
@@ -1569,7 +1634,32 @@ function makeX(ex, g) {
     act(k, o = {}) { const b = $side.querySelector(`[data-act="${k}"]`); if (!b) return; if (o.n != null) b.querySelector("span").textContent = o.n; if (o.icon) b.querySelector("svg").outerHTML = ico(o.icon, 17); if (o.disabled != null) b.disabled = o.disabled; if (o.on != null) b.classList.toggle("on", !!o.on); },
     setParam(k, v) { X.p[k] = v; const el = $side.querySelector(`[data-p="${k}"]`); if (el) { if (el.type === "checkbox") el.checked = !!v; else el.value = v; paramOut(el); } },
     sync: () => scheduleSync(),
-    _anims: anims, _vessels: vessels, _bubbles: bubbles, _labels: labels,
+    // ─── Хүүхдийн горим (inst.kid: true) болон бусад ч туршилтад ашиглаж болох туслахууд ───
+    // hud(html) → Element — 3D талбайн дээрх HTML давхарга (pointer-events: none; button, a, input, select, [data-hit] нь
+    //   дарагдана). Түүн доторх үйлдэл камерыг хөдөлгөхгүй. Туршилт солигдоход автоматаар устна. html-ийг хөдөлгүүр өөрөө escape хийнэ.
+    hud(html = "") { const el = document.createElement("div"); el.className = "lab-hud"; el.innerHTML = html; $stage.append(el); huds.push(el); return el; },
+    // ray(e | {x, y} NDC) → THREE.Ray (дэлхийн координат) · project([x,y,z] | Vector3) → {x, y (3D талбайн CSS px), vis}
+    ray(e) { if (!R) return null; kray.setFromCamera(e && "clientX" in e ? ndc(e) : e, activeCam()); return kray.ray.clone(); },
+    project(p) { if (!R) return null; const cam = activeCam(); cam.updateMatrixWorld(); (p.isVector3 ? _v.copy(p) : _v.set(p[0], p[1], p[2])).project(cam);
+      return { x: (_v.x + 1) / 2 * (R.w || 1), y: (1 - _v.y) / 2 * (R.h || 1), vis: _v.z < 1 && Math.abs(_v.x) <= 1 && Math.abs(_v.y) <= 1 }; },
+    // size() → {w, h} — 3D талбайн CSS px хэмжээ · fov — камерын босоо харах өнцөг (градус)
+    size: () => ({ w: $stage.clientWidth || R?.w || 1, h: $stage.clientHeight || R?.h || 1 }),
+    get fov() { return R ? R.cam3.fov : 40; },
+    // next() — энэ лабораторийн дараагийн туршилт, сүүлийнх бол нэг салбарын дараагийн лабораторийн эхний туршилтыг нээнэ; байхгүй бол false
+    next() {
+      const lab = cur.lab; if (!lab || exp?.X !== X) return false;
+      if (cur.e + 1 < lab.ex.length) { startExp(cur.e + 1).then(() => scheduleSync(true)); return true; }
+      const ls = lab.cat.labs, nx = ls[ls.indexOf(lab) + 1]; if (!nx) return false;
+      openLab(nx.id, 0); return true;
+    },
+    // kid(on) — хүүхдийн горимын байрлалыг (3D талбай бүтэн дэлгэцээр) factory дотор эрт асаана: дараагийн size() шинэ хэмжээг өгнө
+    kid(on = true) { if (exp?.X === X) root.classList.toggle("lab-kid", !!on); },
+    // restart() — энэ туршилтыг одоогийн төлвөөр нь (inst.snap) бүхэлд нь дахин барина (жишээ нь дэлгэц хэвтээ ↔ босоо эргэхэд)
+    restart() {
+      if (!exp || exp.X !== X) return false;
+      const s = snapshot(); startExp(cur.e, s, true).then(() => scheduleSync(true)); return true;
+    },
+    _anims: anims, _vessels: vessels, _bubbles: bubbles, _labels: labels, _huds: huds,
   };
   return X;
 }
@@ -1588,20 +1678,26 @@ async function openLab(id, e = 0, snap) {
   visible = true; if (!raf) raf = requestAnimationFrame(loop);
   await startExp(cur.e, snap);
 }
-async function startExp(i, snap) {
+// re — X.restart()-аас (дэлгэц эргэх г.м.): туршилт өөрийн төлвөөр дахин баригдана; X.restarted = true, нээлттэй самбар хаагдахгүй
+async function startExp(i, snap, re) {
   const lab = cur.lab, ex = lab.ex[i]; cur.e = i;
   $load.hidden = false; $side.classList.add("lab-busy");
-  try { await loadJS(SF[ex.sim]); } catch (err) { if (navigator.onLine === false) { toast(err.message, true); $load.hidden = true; return; } }
+  try { if (SD[ex.sim]) await loadJS(SF[SD[ex.sim]]); await loadJS(SF[ex.sim]); } catch (err) { if (navigator.onLine === false) { toast(err.message, true); $load.hidden = true; return; } }
   if (cur.lab !== lab || cur.e !== i) return; // хэрэглэгч энэ хооронд өөр зүйл сонгосон
+  const sideOpen = !!re && root.classList.contains("lab-kid-open");
   disposeExp();
   const g = new T.Group(); if (R) R.scene.add(g);
-  const X = makeX(ex, g);
-  exp = { ex, X, g, inst: {}, anims: X._anims, vessels: X._vessels, bubbles: X._bubbles, labels: X._labels, series: [], rows: [], done: new Set(), res: "", chart: null, barsD: null };
+  const X = makeX(ex, g); X.restarted = !!re;
+  exp = { ex, X, g, inst: {}, anims: X._anims, vessels: X._vessels, bubbles: X._bubbles, labels: X._labels, huds: X._huds, series: [], rows: [], done: new Set(), res: "", chart: null, barsD: null };
   const fac = SIMS[ex.sim];
   try { exp.inst = fac ? fac(X, ex.mode, ex.sub) || {} : {}; } catch (err) { console.error(err); toast("Туршилтыг эхлүүлж чадсангүй", true); }
   // Хөдөлгүүр хараахан нэмэгдээгүй (эсвэл ачаалагдсангүй): лабораторийн бусад хэсэг ажилласаар, ойлгомжтой мэдэгдэл
   if (!fac) exp.inst = { title: exName(ex), chart: null, goal: "🛠️ Энэ туршилт бэлтгэгдэж байна — удахгүй нээгдэнэ." + (lab.ex.length > 1 ? " Дээрх табаас энэ лабораторийн бусад туршилтыг үзээрэй." : " Өөр лабораторийг үзээрэй.") };
   const inst = exp.inst;
+  // Хүүхдийн горим: 3D талбай бүтэн дэлгэцээр, хажуугийн самбар (насанд хүрэгчдэд) «Эцэг эх, багшид» товчны цаана
+  root.classList.toggle("lab-kid", !!inst.kid); root.classList.remove("lab-kid-open", "lab-kid-t");
+  const kb = root.querySelector('[data-l="kidside"]'); kb.hidden = !inst.kid; kb.setAttribute("aria-expanded", "false");
+  if (sideOpen && inst.kid) { root.classList.add("lab-kid-open"); kb.setAttribute("aria-expanded", "true"); } // эргэлтээр самбар хаагдахгүй (хөдөлгөөнгүй)
   for (const p of inst.params || []) X.p[p.k] = p.v;
   exp.chart = inst.chart === null ? null : Object.assign({ type: "line" }, inst.chart || {});
   exp.series = (inst.chart?.series || [{ n: "" }]).map((s, k) => ({ n: s.n, c: s.c || PAL[k % PAL.length], pts: [] }));
@@ -1616,7 +1712,8 @@ async function startExp(i, snap) {
 function disposeExp() {
   if (!exp) return;
   try { exp.inst.dispose?.(); } catch {}
-  exp.labels.forEach((l) => l.el.remove()); $views.innerHTML = ""; $tip.hidden = true;
+  exp.labels.forEach((l) => l.el.remove()); exp.huds.forEach((h) => h.remove()); $views.innerHTML = ""; $tip.hidden = true;
+  root.classList.remove("lab-kid", "lab-kid-open", "lab-kid-t"); root.querySelector('[data-l="kidside"]').hidden = true; $cv.style.cursor = "";
   if (R) R.scene.remove(exp.g);
   exp.g.traverse((m) => {
     m.geometry?.dispose?.();
@@ -1748,6 +1845,7 @@ function bindHold() {
   root.addEventListener("keyup", (e) => { if ((e.key === " " || e.key === "Enter") && holdBtn) up(); });
 }
 function onKey(e) {
+  if (e.key === "Escape" && root.classList.contains("lab-kid-open")) { e.stopPropagation(); kidSide(false); return; }
   if (e.key === "Escape") { e.stopPropagation(); if (!$room.hidden) backHome(); else if (!opts.standalone) close(); return; }
   const b = e.target.closest?.(".lab-btn.hold[data-act]");
   if (b && (e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); holdBtn = b; b.classList.add("on"); act(b.dataset.act, true); }
@@ -1774,6 +1872,7 @@ function onClick(e) {
   const l = b.dataset.l;
   if (l === "close") return close();
   if (l === "back") return backHome();
+  if (l === "kidside") return kidSide(!root.classList.contains("lab-kid-open"));
   if (l === "restart") return startExp(cur.e).then(() => scheduleSync(true));
   if (l === "dim") { dim = b.dataset.v; lsSet("sg_lab_dim", dim); syncDimBtns(); if (dim === "2d" && CAM.g) { CAM.g.th = 0; CAM.g.ph = Math.PI / 2; } else if (CAM.home) camSet(CAM.home.pos, CAM.home.tgt); return; }
   if (l === "labels") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $lbls.hidden = !on; return; }
@@ -1783,6 +1882,12 @@ function onClick(e) {
   if (l === "png" || l === "export") return exportImg(l === "export");
   if (l === "join") { const id = b.dataset.id; $invite && ($invite.hidden = true); const s = pendingSnap; pendingSnap = null; open(Object.assign({}, opts, { id, e: s?.e || 0, snap: s?.s })); return; }
   if (l === "dismiss") { $invite.hidden = true; dismissed.add(b.dataset.id + "|" + b.dataset.u); return; }
+}
+// Хүүхдийн горимд хажуугийн самбарыг (зорилго, алхам, арга зүй) нээх/хаах
+function kidSide(on) {
+  root.classList.add("lab-kid-t"); void $side.offsetWidth; // зөвхөн нээх/хаахад гулсах хөдөлгөөнтэй (горим солигдоход биш)
+  root.classList.toggle("lab-kid-open", on); const b = root.querySelector('[data-l="kidside"]'); b.setAttribute("aria-expanded", on);
+  if (on) setTimeout(() => $side.querySelector("button, summary")?.focus({ preventScroll: true }), 30); else b.focus({ preventScroll: true });
 }
 function syncDimBtns() { root?.querySelectorAll('[data-l="dim"]').forEach((x) => x.setAttribute("aria-pressed", x.dataset.v === dim)); root?.classList.toggle("lab-2d", dim === "2d"); if (dim === "2d" && CAM.g) { CAM.g.th = 0; CAM.g.ph = Math.PI / 2; } }
 function csv() {

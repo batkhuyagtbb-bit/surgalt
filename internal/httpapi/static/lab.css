@@ -12,7 +12,7 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab:focus{outline:none}
 
 /* ---- дээд мөр ---- */
-.lab-top{display:flex;align-items:center;gap:10px;min-height:58px;padding:8px 12px;background:var(--l-surface);border-bottom:1px solid var(--l-line);box-shadow:0 1px 3px rgba(15,23,42,.05);position:relative;z-index:6}
+.lab-top{display:flex;align-items:center;gap:10px;min-width:0;min-height:58px;padding:8px 12px;background:var(--l-surface);border-bottom:1px solid var(--l-line);box-shadow:0 1px 3px rgba(15,23,42,.05);position:relative;z-index:6}
 .lab-ib{display:inline-grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:11px;background:transparent;color:var(--l-text2);transition:background .15s,color .15s}
 .lab-ib:hover{background:var(--l-brand-soft);color:var(--l-brand)}
 .lab-logo{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#1f3c8f,#4f6fd8);color:#fff;flex:none;box-shadow:0 6px 14px -6px rgba(31,60,143,.6)}
@@ -145,6 +145,22 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab-sf .lab-btn{flex:1}
 .lab-busy .lab-sb{opacity:.5;pointer-events:none}
 
+/* ---- хүүхдийн горим (inst.kid): 3D талбай бүтэн, хажуугийн самбар «Эцэг эх, багшид» товчны цаана гулсаж гарна ---- */
+.lab-kid .lab-room{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);position:relative}
+.lab-kid .lab-stage{background:#cdeeff}
+.lab-kid .lab-side{position:absolute;top:0;right:0;bottom:0;z-index:8;width:min(392px,100%);border-left:1px solid var(--l-line);border-top:0;box-shadow:-18px 0 40px -18px rgba(15,23,42,.35);transform:translateX(102%);visibility:hidden}
+.lab-kid.lab-kid-open .lab-side{transform:none;visibility:visible}
+.lab-kid.lab-kid-t .lab-side{transition:transform .28s ease,visibility 0s linear .28s}
+.lab-kid.lab-kid-t.lab-kid-open .lab-side{transition:transform .28s ease}
+.lab-kid .lab-tools3d,.lab-kid .lab-hint{display:none}
+.lab-kidside[aria-expanded="true"]{background:var(--l-brand);border-color:var(--l-brand);color:#fff}
+.lab-kidside{min-height:44px;min-width:44px;justify-content:center;touch-action:manipulation} /* хуруугаар дарахад хангалттай том */
+.lab-kid .lab-toast{bottom:98px} /* хүүхдийн доод товчнуудыг (💡, 🔄) хаахгүй */
+@media (max-height:520px){.lab-kid .lab-top{min-height:42px;padding:3px 10px}.lab-kid .lab-ttl small,.lab-kid .lab-logo{display:none}.lab-kid .lab-toast{bottom:70px}}
+/* X.hud(): 3D талбайн дээрх HTML давхарга — хоосон хэсэг нь даралтыг 3D руу нэвтрүүлнэ */
+.lab-hud{position:absolute;inset:0;z-index:4;pointer-events:none}
+.lab-hud :is(button,a,input,select,textarea,[data-hit]){pointer-events:auto}
+
 /* ---- урилга, мэдэгдэл (.lab-аас гадна — самбар дээр) ---- */
 .lab-invite,.lab-imgview{--l-surface:#fff;--l-line:#334155;--l-text:#0f172a;--l-muted:#94a3b8;--l-brand:#3b5bdb;--l-brand-soft:rgba(255,255,255,.12)}
 .lab-invite .lab-btn,.lab-imgview .lab-btn,.lab-invite .lab-ib{font:inherit;cursor:pointer}
@@ -179,7 +195,7 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
   .lab-view{max-width:min(230px,calc(100vw - 40px))}
   .lab-views{left:8px;top:8px}.lab-tools3d{right:8px;top:8px}
 }
-@media (prefers-reduced-motion:reduce){.lab,.lab-invite{animation:none}.lab-card{transition:none}}
+@media (prefers-reduced-motion:reduce){.lab,.lab-invite{animation:none}.lab-card,.lab-kid .lab-side{transition:none}}
 .lab-imgview{position:fixed;inset:0;z-index:2600;display:grid;place-items:center;padding:16px;background:rgba(2,6,23,.72)}
 .lab-imgview>div{display:grid;gap:10px;justify-items:center;max-width:min(920px,100%)}
 .lab-imgview img{max-width:100%;max-height:72vh;border-radius:12px;box-shadow:0 20px 50px -10px rgba(0,0,0,.6);background:#fff}
