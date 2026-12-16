@@ -469,10 +469,10 @@ class JournalMetricDef {
   final String title;
   final String short;
 
-  /// score | info
+  /// score | info | penalty («Анхааруулгын хасалт» — нийт дүнгээс хасах хувь)
   final String kind;
 
-  /// pct | days | count
+  /// pct | days | count | hours
   final String unit;
   final String hint;
   final bool show;
@@ -483,6 +483,7 @@ class JournalMetricDef {
   final bool applicable;
 
   bool get isScore => kind == 'score';
+  bool get isPenalty => kind == 'penalty';
   bool get isPct => unit == 'pct';
   String get head => short.isNotEmpty ? short : title;
 
@@ -741,8 +742,17 @@ class JournalGrade {
   final bool pass;
   final Map<String, double?> cats;
 
-  /// "ungraded:2", "missing:1" г.м.
+  /// "ungraded:2", "missing:1", "penalty:6" г.м.
   final List<String> flags;
+
+  /// "penalty:6.5" → "6.5" (байхгүй бол "").
+  String flagText(String name) {
+    for (final f in flags) {
+      final i = f.indexOf(':');
+      if (i > 0 && f.substring(0, i) == name) return f.substring(i + 1);
+    }
+    return '';
+  }
 
   /// "ungraded:2" → 2 (байхгүй бол 0).
   int flag(String name) {

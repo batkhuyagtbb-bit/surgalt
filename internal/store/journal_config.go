@@ -75,6 +75,28 @@ type JournalConfig struct {
 	// Metrics — платформын хэмжүүрийн баганууд (m:<id>): nil = анхдагч (EffectiveMetrics), nil биш бол жагсаалт нь
 	// шийдвэрлэнэ (ороогүй хэмжүүр нуугдана). Хуучин тохиргоонд энэ талбар байхгүй.
 	Metrics []JournalMetric `json:"metrics,omitempty"`
+	// PenaltyPer, PenaltyMax — «Анхааруулгын хасалт» (m:penalty): анхааруулга (хамгаалалтын зөрчил) бүрт хасах хувь ба
+	// хамгийн ихдээ хасах хувь. 0 = анхдагч (JournalPenaltyPer, JournalPenaltyMax). Хуучин тохиргоонд байхгүй.
+	PenaltyPer float64 `json:"penalty_per,omitempty"`
+	PenaltyMax float64 `json:"penalty_max,omitempty"`
+}
+
+// Анхааруулгын хасалтын анхдагч дүрэм: анхааруулга бүрт −2%, нийтдээ −20%-иас ихгүй.
+const (
+	JournalPenaltyPer = 2.0
+	JournalPenaltyMax = 20.0
+)
+
+// PenaltyRule — хүчинтэй хасалтын дүрэм (тохиргоогүй бол анхдагч).
+func (c *JournalConfig) PenaltyRule() (per, maxPct float64) {
+	per, maxPct = JournalPenaltyPer, JournalPenaltyMax
+	if c != nil && c.PenaltyPer > 0 {
+		per = c.PenaltyPer
+	}
+	if c != nil && c.PenaltyMax > 0 {
+		maxPct = c.PenaltyMax
+	}
+	return per, maxPct
 }
 
 // JournalMaxMetrics — тохиргоонд орох платформын хэмжүүрийн дээд тоо.
@@ -96,6 +118,7 @@ var journalMetrics = []struct {
 }{
 	{"learn", true}, {"collab", true}, {"activity", true}, {"attention", true}, {"understanding", true}, {"application", true},
 	{"outcome", true}, {"self_regulation", true}, {"reflection", true},
+	{"completion", true}, {"worktime", true}, {"hours", false}, {"finish_days", false}, {"penalty", true},
 	{"regularity", false}, {"streak", false}, {"days", false}, {"integrity", false}, {"violations", false},
 }
 
@@ -404,6 +427,12 @@ func (c *JournalConfig) Validate() error {
 		}
 	}
 
+	if !finite(c.PenaltyPer) || c.PenaltyPer < 0 || c.PenaltyPer > 50 {
+		return cfgErr("penalty_per", "анхааруулга бүрийн хасалт 0–50% байх ёстой")
+	}
+	if !finite(c.PenaltyMax) || c.PenaltyMax < 0 || c.PenaltyMax > 100 {
+		return cfgErr("penalty_max", "хасалтын дээд хязгаар 0–100% байх ёстой")
+	}
 	if !finite(c.Pass) || c.Pass < 0 || c.Pass > 100 {
 		return cfgErr("pass", "тэнцэх босго 0–100 байх ёстой")
 	}

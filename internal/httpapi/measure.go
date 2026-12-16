@@ -35,9 +35,16 @@ const (
 
 	metricScore = "score" // 0–100 оноо, нийт дүнд тооцож болно
 	metricInfo  = "info"  // зөвхөн мэдээлэл
-	metricPct   = "pct"
-	metricDays  = "days"
-	metricCount = "count"
+	// metricPenalty — хасалтын хэмжүүр (0–100 хувь): тооцвол нийт дүнгээс ХАСНА (дундажд орохгүй, grading.go studentM).
+	metricPenalty = "penalty"
+	metricPct     = "pct"
+	metricDays    = "days"
+	metricCount   = "count"
+	metricHours   = "hours"
+
+	// worktimeFloorSec — «Ажилласан хугацаа»-ны жишгийн доод хязгаар: анги бүхэлдээ бага суралцсан бол хэдэн минут
+	// суралцсан хүн 100% авахгүй.
+	worktimeFloorSec = 30 * 60
 
 	msgMetricMark  = "хэмжүүрийн нүдэнд зөвхөн «Ч» (чөлөөлөх) тэмдэг тавина"
 	msgMeasureBusy = "хэмжилт тооцоолж байна — хэдэн секундийн дараа дахин оролдоно уу"
@@ -48,8 +55,8 @@ type metricDef struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
 	Short   string `json:"short"`
-	Kind    string `json:"kind"` // score | info
-	Unit    string `json:"unit"` // pct | days | count
+	Kind    string `json:"kind"` // score | info | penalty
+	Unit    string `json:"unit"` // pct | days | count | hours
 	Hint    string `json:"hint"`
 	Default bool   `json:"default"` // анхдагчаар харагдах
 	dim     int    // Dims-ийн индекс (−1 = хэмжүүр биш)
@@ -66,6 +73,11 @@ var metricDefs = []metricDef{
 	{"outcome", "Үр дүн", "ҮД", metricScore, metricPct, "шалгалт бүрийн шилдэг онооны дундаж (60%) + хичээл дуусгалт (40%)", false, 4},
 	{"self_regulation", "Өөрийн зохицуулалт", "ӨЗ", metricScore, metricPct, "давталт (50%) + тогтмол байдал (30%) + даалгавраа хугацаандаа илгээсэн (20%)", false, 5},
 	{"reflection", "Эргэцүүлэл", "Эрг", metricScore, metricPct, "эргэцүүлэл бичсэн хичээлийн хувь × үгийн тоо", false, 6},
+	{"completion", "Бүрэн судалсан", "Бүр", metricScore, metricPct, "нээлттэй хичээлүүдээс бүрэн судалж дуусгасан хувь", false, -1},
+	{"worktime", "Ажилласан хугацаа", "Хуг", metricScore, metricPct, "идэвхтэй суралцсан хугацаа — ангийн хамгийн их суралцсан 25%-ийн түвшинд (P75) хүрвэл 100", false, -1},
+	{"hours", "Нийт цаг", "Цаг", metricInfo, metricHours, "идэвхтэй суралцсан нийт цаг", false, -1},
+	{"finish_days", "Дуусгасан хугацаа", "Дуус", metricInfo, metricDays, "эхний хичээлээ нээснээс бүх хичээлээ бүрэн дуусгах хүртэлх хоног", false, -1},
+	{"penalty", "Анхааруулгын хасалт", "Хас", metricPenalty, metricPct, "анхааруулга (хамгаалалтын зөрчил) бүрт хасах хувь — тооцвол нийт дүнгээс хасна", false, -1},
 	{"regularity", "Тогтмол байдал", "Тог", metricInfo, metricPct, "долоо хоногт 3 ба түүнээс олон өдөр суралцвал 100", false, -1},
 	{"streak", "Дараалсан өдөр", "Дар", metricInfo, metricDays, "өнөөдөр эсвэл өчигдрөөс тоолсон дараалсан суралцсан өдөр", false, -1},
 	{"days", "Суралцсан өдөр", "Өдөр", metricInfo, metricDays, "идэвхтэй суралцсан өдрийн тоо", false, -1},
@@ -83,9 +95,17 @@ func metricByID(id string) *metricDef {
 	return nil
 }
 
+// penaltyHint — «Анхааруулгын хасалт»-ын тохиргоотой тайлбар.
+func penaltyHint(cfg *store.JournalConfig) string {
+	per, mx := cfg.PenaltyRule()
+	return "анхааруулга (хамгаалалтын зөрчил: таб солих, хуулах г.м.) бүрт −" + gradeFmt(per) + "%, нийтдээ −" + gradeFmt(mx) +
+		"%-иас ихгүй — тооцвол нийт дүнгээс хасна"
+}
+
 // metricValue — хэмжүүрийн харуулах утга (ok=false: хоосон «—»). Оноон хэмжүүрт −1 (өгөгдөлгүй) хоосон; зуршлын
-// тоонууд суралцах сессгүй суралцагчид хоосон; шударга байдал үнэлэгдсэн хичээлгүй бол хоосон.
-func metricValue(st *StudentStat, id string) (float64, bool) {
+// тоонууд суралцах сессгүй суралцагчид хоосон; шударга байдал үнэлэгдсэн хичээлгүй бол хоосон. cfg — журналын тохиргоо
+// (хасалтын дүрэм; nil = анхдагч). «Анхааруулгын хасалт» нь хасах хувь (эерэг тоо: 6 = −6%).
+func metricValue(st *StudentStat, id string, cfg *store.JournalConfig) (float64, bool) {
 	d := metricByID(id)
 	if st == nil || d == nil {
 		return 0, false
@@ -111,22 +131,59 @@ func metricValue(st *StudentStat, id string) (float64, bool) {
 		}
 	case "violations":
 		return float64(st.Violations), st.Sessions > 0
+	case "completion":
+		if st.LessonsTotal > 0 {
+			return math.Round(float64(min(st.LessonsDone, st.LessonsTotal)) * 100 / float64(st.LessonsTotal)), true
+		}
+	case "worktime":
+		return float64(st.WorkPct), st.WorkPct >= 0
+	case "hours":
+		return math.Round(float64(st.ActiveSec)/360) / 10, st.Sessions > 0
+	case "finish_days":
+		return float64(st.FinishDays), st.FinishDays > 0
+	case "penalty":
+		per, mx := cfg.PenaltyRule()
+		return gradeRound(math.Min(mx, per*float64(st.Violations)), 2), st.Sessions > 0
 	}
 	return 0, false
 }
 
+// setWorktime — «Ажилласан хугацаа»: суралцсан суралцагчдын идэвхтэй хугацааны P75 (доод хязгаар worktimeFloorSec)-тай
+// харьцуулсан хувь (100-аар таслана). Суралцах сессгүй суралцагчид −1 (хоосон).
+func setWorktime(students []*StudentStat) {
+	var secs []int
+	for _, x := range students {
+		if x.Sessions > 0 {
+			secs = append(secs, x.ActiveSec)
+		}
+	}
+	if len(secs) == 0 {
+		return
+	}
+	slices.Sort(secs)
+	bench := max(secs[int(math.Ceil(float64(len(secs))*0.75))-1], worktimeFloorSec)
+	for _, x := range students {
+		if x.Sessions > 0 {
+			x.WorkPct = int(math.Round(math.Min(100, float64(x.ActiveSec)*100/float64(bench))))
+		}
+	}
+}
+
 // metricGrade — нийт дүнд тооцох утга: зөвхөн оноон хэмжүүр; утгагүй, эсвэл хамтын ажиллагаа урьдчилсан (7 хоногоос
 // бага) бол ok=false (алгасна — хэзээ ч 0 биш).
-func metricGrade(st *StudentStat, id string) (float64, bool) {
+func metricGrade(st *StudentStat, id string, cfg *store.JournalConfig) (float64, bool) {
 	d := metricByID(id)
-	if st == nil || d == nil || d.Kind != metricScore {
+	if st == nil || d == nil || (d.Kind != metricScore && d.Kind != metricPenalty) {
 		return 0, false
 	}
 	if id == "collab" && !st.collabRes.graded() {
 		return 0, false
 	}
-	return metricValue(st, id)
+	return metricValue(st, id, cfg)
 }
+
+// countable — хэмжүүрийг нийт дүнд тооцож болох эсэх (оноон эсвэл хасалтын).
+func (d metricDef) countable() bool { return d.Kind == metricScore || d.Kind == metricPenalty }
 
 // ---- хэмжилтийн багц ----
 
@@ -221,6 +278,7 @@ func (s *Server) measuresFor(ctx context.Context, course *store.Course) (*measur
 		if err != nil {
 			return nil, err
 		}
+		setWorktime(d.Students)
 		ms := &measureSet{gen: st.gen.Add(1), built: built, partial: partial, by: make(map[string]*StudentStat, len(d.Students))}
 		learnSum, learnN := 0, 0
 		for _, x := range d.Students {
@@ -270,8 +328,12 @@ func journalMetricsView(g *journalGrading, jr *journalAgg, metas map[string]stor
 		if m.Cat != "" {
 			cat = m.Cat
 		}
-		defs[i] = map[string]any{"id": d.ID, "title": d.Title, "short": d.Short, "kind": d.Kind, "unit": d.Unit, "hint": d.Hint,
-			"show": m.Show, "count": m.Count && d.Kind == metricScore, "cat": cat, "applicable": d.ID != "collab" || ms == nil || ms.class.Applicable}
+		hint := d.Hint
+		if d.ID == "penalty" {
+			hint = penaltyHint(g.cfg)
+		}
+		defs[i] = map[string]any{"id": d.ID, "title": d.Title, "short": d.Short, "kind": d.Kind, "unit": d.Unit, "hint": hint,
+			"show": m.Show, "count": m.Count && d.countable(), "cat": cat, "applicable": d.ID != "collab" || ms == nil || ms.class.Applicable}
 	}
 	vals, collab := map[string][]any{}, map[string][]int{}
 	out := map[string]any{"defs": defs, "vals": vals, "collab": collab, "loaded": ms != nil, "wanted": wanted, "partial": false, "built_at": nil,
@@ -295,7 +357,7 @@ func journalMetricsView(g *journalGrading, jr *journalAgg, metas map[string]stor
 		}
 		row := make([]any, len(metricDefs))
 		for k := range metricDefs {
-			if v, ok := metricValue(st, metricDefs[k].ID); ok {
+			if v, ok := metricValue(st, metricDefs[k].ID, g.cfg); ok {
 				row[k] = v
 			}
 		}
@@ -562,17 +624,22 @@ func (s *Server) handleJournalMeasure(w http.ResponseWriter, r *http.Request) {
 		}
 		measure, graded = &cp, st.collabRes.graded()
 	}
-	for _, d := range metricDefs {
+	cfg, _, _ := s.store.JournalConfig(ctx, course.ID) // хасалтын дүрэм (алдаа/тохиргоогүй бол анхдагч)
+	defs := slices.Clone(metricDefs)
+	for i, d := range defs {
 		vals[d.ID] = nil
-		if v, ok := metricValue(st, d.ID); ok {
+		if v, ok := metricValue(st, d.ID, cfg); ok {
 			vals[d.ID] = v
+		}
+		if d.ID == "penalty" {
+			defs[i].Hint = penaltyHint(cfg)
 		}
 	}
 	if name == "" {
 		name = "Суралцагч"
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user_id": uid, "name": name, "measure": measure, "metrics": vals, "collab_graded": graded,
-		"defs": metricDefs, "class": ms.class, "built_at": ms.built.UTC(), "partial": ms.partial, "labels": measureLabels(), "model": collabModelInfo()})
+		"defs": defs, "class": ms.class, "built_at": ms.built.UTC(), "partial": ms.partial, "labels": measureLabels(), "model": collabModelInfo()})
 }
 
 // handleMyMeasure: GET /api/courses/{id}/my-measure — суралцагчийн ӨӨРИЙН хэмжилт: хамтын ажиллагааны карт (studentCollab —

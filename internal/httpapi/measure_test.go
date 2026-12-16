@@ -188,7 +188,7 @@ func TestMeasureChatFlow(t *testing.T) {
 	// Журнал: анхдагчаар «Суралцахуйн оноо», «Хамтын ажиллагаа» харагдана, юу ч тооцогдохгүй.
 	j := jmGet(t, p.srv, p.tt, p.cid, "")
 	m, idx, defs := mxMetrics(t, j)
-	if len(idx) != 14 || defs["learn"]["show"] != true || defs["collab"]["show"] != true || defs["collab"]["count"] != false ||
+	if len(idx) != 19 || defs["learn"]["show"] != true || defs["collab"]["show"] != true || defs["collab"]["count"] != false ||
 		defs["activity"]["show"] != false || defs["collab"]["applicable"] != true || defs["collab"]["cat"] != "collab" || defs["learn"]["cat"] != "learn" ||
 		defs["collab"]["title"] != "Хамтын ажиллагаа" || defs["collab"]["short"] != "ХА" || defs["collab"]["kind"] != "score" || defs["days"]["unit"] != "days" ||
 		defs["violations"]["kind"] != "info" || m["loaded"] != true || m["partial"] != false || j["partial"] != false {
@@ -274,7 +274,7 @@ func TestMeasureChatFlow(t *testing.T) {
 	ms := r["measure"].(map[string]any)
 	cls := r["class"].(map[string]any)
 	if prNum(ms["collab"].(map[string]any)["score"]) != 44 || r["metrics"].(map[string]any)["collab"] != float64(44) || r["metrics"].(map[string]any)["learn"] != nil ||
-		r["collab_graded"] != true || prNum(cls["students"]) != 3 || cls["collab_applicable"] != true || jmLen(cls["dims"]) != 8 || jmLen(r["defs"]) != 14 ||
+		r["collab_graded"] != true || prNum(cls["students"]) != 3 || cls["collab_applicable"] != true || jmLen(cls["dims"]) != 8 || jmLen(r["defs"]) != 19 ||
 		r["labels"].(map[string]any)["levels"].(map[string]any)["lead"] != "Тэргүүлэгч" || prNum(r["model"].(map[string]any)["min_coverage"]) != 40 {
 		t.Fatalf("бүрэн хэмжилт: %v", r)
 	}
@@ -678,7 +678,7 @@ func TestJournalViewMetrics(t *testing.T) {
 	}
 	prev := 101.0
 	for _, s := range v.students {
-		x, ok := metricValue(ms.by[s.UserID], "learn")
+		x, ok := metricValue(ms.by[s.UserID], "learn", nil)
 		if !ok || x > prev {
 			t.Fatalf("буурах дараалал эвдэрсэн: %s %v > %v", s.UserID, x, prev)
 		}
@@ -707,7 +707,7 @@ func TestJournalViewMetrics(t *testing.T) {
 		t.Fatalf("lt:m:collab:40: %d", lt.total)
 	} else {
 		for _, s := range lt.students {
-			if x, ok := metricValue(ms.by[s.UserID], "collab"); !ok || x >= 40 {
+			if x, ok := metricValue(ms.by[s.UserID], "collab", nil); !ok || x >= 40 {
 				t.Fatalf("lt шүүлт: %s %v", s.UserID, x)
 			}
 		}

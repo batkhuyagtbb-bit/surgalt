@@ -24,6 +24,8 @@ import (
 // сургалтын бүх хугацааны хэмжилтээс (measure.go) хувиар. EX (Ч) — тооцохгүй. Утга байхгүй, урьдчилсан (7 хоногоос бага)
 // эсвэл хамаарахгүй бол ТООЦОХГҮЙ — хоосон дүнгийн бодлогоос үл хамааран хэзээ ч 0 болохгүй, «missing»-д ч орохгүй.
 // avg аргад бусад зүйлтэй адил нэг зүйл; weighted аргад ангилалдаа орно (ангилал байхгүй бол зөвхөн avg-д тооцогдоно).
+// «Анхааруулгын хасалт» (m:penalty, count:true) зүйл биш: тооцсон нийт хувиас хасах хувийг хасна (0-ээс доош биш), «Ч» бол
+// хасахгүй; тооцох зүйлгүй (pct null) бол юу ч хийхгүй.
 
 // StudentGrade — нэг суралцагчийн тооцсон дүн (journal GET: students[i].grade; marks POST: grades).
 type StudentGrade struct {
@@ -34,9 +36,10 @@ type StudentGrade struct {
 	GPA    *float64            `json:"gpa,omitempty"`    // голч (mn, af, custom)
 	Pass   bool                `json:"pass"`             // pct ≥ cfg.pass
 	Cats   map[string]*float64 `json:"cats,omitempty"`   // ангилал бүрийн дундаж хувь (тооцсон зүйлгүй бол null)
-	Flags  []string            `json:"flags"`            // "ungraded:N", "missing:N" (тэгээс их бол л)
+	Flags  []string            `json:"flags"`            // "ungraded:N", "missing:N", "penalty:X" (тэгээс их бол л)
 
 	ungraded, missing int
+	penalty           float64 // хассан хувь (Flags-д "penalty:X")
 }
 
 // Дүнгийн хуваарийн бэлэн загварууд.
@@ -106,6 +109,8 @@ type gradePlan struct {
 	gpa   bool
 	// metrics — тооцох платформын хэмжүүр бий: дүн хэмжилтийн gen-ээс хамаарна (кэш), суралцагчийн хэмжилт хэрэгтэй.
 	metrics bool
+	// penalty — «Анхааруулгын хасалт» тооцогдоно: нийт хувиас хасна (дундажд орохгүй).
+	penalty bool
 }
 
 func newGradePlan(cfg *store.JournalConfig, lessons []JournalLesson) *gradePlan {
@@ -171,6 +176,10 @@ func newGradePlan(cfg *store.JournalConfig, lessons []JournalLesson) *gradePlan 
 		if score, ok := store.JournalMetricKind(m.ID); !ok || !score || !m.Count {
 			continue
 		}
+		if d := metricByID(m.ID); d != nil && d.Kind == metricPenalty {
+			p.penalty, p.metrics = true, true
+			continue
+		}
 		p.items = append(p.items, gradeItem{kind: itemMetric, mcol: "m:" + m.ID, met: m.ID, cat: cat(m.MetricCat())})
 		p.metrics = true
 	}
@@ -187,7 +196,7 @@ func (p *gradePlan) item(it *gradeItem, cell *JournalCell, marks map[string]stor
 		if mk.Mark == store.JournalMarkExcused {
 			return 0, false
 		}
-		v, ok := metricGrade(mrow, it.met)
+		v, ok := metricGrade(mrow, it.met, p.cfg)
 		if !ok {
 			return 0, false
 		}
@@ -310,6 +319,12 @@ func (p *gradePlan) studentM(cells map[string]*JournalCell, marks map[string]sto
 	} else if n > 0 {
 		pct, has = all/float64(n), true
 	}
+	if has && p.penalty && marks["m:penalty"].Mark != store.JournalMarkExcused {
+		if v, ok := metricGrade(mrow, "penalty", cfg); ok && v > 0 {
+			pct = max(0, pct-v)
+			g.penalty = v
+		}
+	}
 	if has {
 		pr := gradeRound(pct, cfg.Round)
 		val := gradeRound(pr*cfg.OutOf/100, cfg.Round)
@@ -331,6 +346,9 @@ func (p *gradePlan) studentM(cells map[string]*JournalCell, marks map[string]sto
 	}
 	if g.missing > 0 {
 		g.Flags = append(g.Flags, "missing:"+strconv.Itoa(g.missing))
+	}
+	if g.penalty > 0 {
+		g.Flags = append(g.Flags, "penalty:"+gradeFmt(g.penalty))
 	}
 	return g
 }
