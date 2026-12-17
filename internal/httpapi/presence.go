@@ -290,6 +290,8 @@ func (s *Server) whereLabel(ctx context.Context, path, hash, act string) string 
 		return "Номын хуудас"
 	case "lab":
 		return "Виртуал лаборатори"
+	case "gamelab":
+		return "Тоглоомын лаборатори"
 	case "ar":
 		return "AR / 3D загвар"
 	case "me", "studio":

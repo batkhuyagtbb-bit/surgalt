@@ -392,8 +392,15 @@ func TestLabStaticCatalogue(t *testing.T) {
 			pending[q[1]] = true
 		}
 	}
+	game := map[string]bool{}
+	if m := regexp.MustCompile(`(?s)const GAME = new Set\(\[(.*?)\]\)`).FindStringSubmatch(string(src)); m != nil {
+		for _, q := range regexp.MustCompile(`"([a-z0-9]+)"`).FindAllStringSubmatch(m[1], -1) {
+			game[q[1]] = true
+		}
+	}
+	_, gbody := getPage(t, srv, "/gamelab")
 	catRe, key, n := regexp.MustCompile(`^\["([a-z0-9]+)", "`), "", 0
-	live, hidden := 0, 0
+	live, glive, hidden := 0, 0, 0
 	for _, ln := range strings.Split(strings.ReplaceAll(string(src), "\r", ""), "\n") {
 		if strings.HasPrefix(ln, "].map(") {
 			break
@@ -414,15 +421,27 @@ func TestLabStaticCatalogue(t *testing.T) {
 				open = true
 			}
 		}
-		link := `<li id="` + key + `-` + strconv.Itoa(n) + `"><h3><a href="/lab#` + key + `-` + strconv.Itoa(n) + `">`
+		// Тоглоомын (GAME) салбар /gamelab-д, бусад нь /lab-д; нөгөө хуудсанд огт гарахгүй.
+		pg, in, out := "/lab", body, gbody
+		if game[key] {
+			pg, in, out = "/gamelab", gbody, body
+		}
+		if strings.Contains(out, `<li id="`+key+`-`+strconv.Itoa(n)+`"`) {
+			t.Errorf("%s-%d (%s) буруу хуудсанд гарсан", key, n, parts[0])
+		}
+		link := `<li id="` + key + `-` + strconv.Itoa(n) + `"><h3><a href="` + pg + `#` + key + `-` + strconv.Itoa(n) + `">`
 		if open {
-			live++
-			if !strings.Contains(body, link) {
+			if game[key] {
+				glive++
+			} else {
+				live++
+			}
+			if !strings.Contains(in, link) {
 				t.Errorf("нээлттэй лаборатори %s-%d (%s) жагсаалтад алга", key, n, parts[0])
 			}
 		} else {
 			hidden++
-			if strings.Contains(body, link) {
+			if strings.Contains(in, link) {
 				t.Errorf("PENDING лаборатори %s-%d (%s) жагсаалтад гарсан", key, n, parts[0])
 			}
 		}
@@ -430,7 +449,45 @@ func TestLabStaticCatalogue(t *testing.T) {
 	if live != l.Labs || strings.Count(body, `<li id="`) != live {
 		t.Errorf("лабораторийн тоо: бие даасан %d, каталог %d, HTML %d", live, l.Labs, strings.Count(body, `<li id="`))
 	}
-	t.Logf("lab.js: %d салбар, %d нээлттэй, %d хүлээгдэж буй лаборатори", len(l.Cats), live, hidden)
+	if gl := gameLabs(); len(game) == 0 || glive == 0 || glive != gl.Labs || strings.Count(gbody, `<li id="`) != glive {
+		t.Errorf("тоглоомын тоо: GAME %v, бие даасан %d, каталог %d, HTML %d", game, glive, gl.Labs, strings.Count(gbody, `<li id="`))
+	}
+	t.Logf("lab.js: %d салбар, %d нээлттэй, %d тоглоом, %d хүлээгдэж буй лаборатори", len(l.Cats), live, glive, hidden)
+}
+
+// /gamelab — «Тоглоомын лаборатори»: ижил апп (data-lab-page="game"), өөрийн SEO толгой, зөвхөн тоглоомын салбар.
+func TestGameLabPage(t *testing.T) {
+	srv, _ := newTestServer(t)
+	defer srv.Close()
+	code, body := getPage(t, srv, "/gamelab")
+	if code != 200 {
+		t.Fatalf("/gamelab: %d", code)
+	}
+	for _, want := range []string{`<html lang="mn" data-lab-page="game">`, "<title>" + gameTitle + "</title>", `<h1>Тоглоомын лаборатори (GameLab)</h1>`,
+		`<link rel="canonical" href="/gamelab">`, `<h3><a href="/gamelab#mnread-1">`, "Уншиж сурах адал явдал", `href="/lab">Виртуал лаборатори</a>`,
+		`src="/static/lab.js?v=` + assetVersion + `"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/gamelab-д %q алга", want)
+		}
+	}
+	for _, bad := range []string{"Ерөнхий хими", "LAB_HEAD", "LAB_STATIC"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("/gamelab-д %q байх ёсгүй", bad)
+		}
+	}
+	_, lab := getPage(t, srv, "/lab")
+	if strings.Contains(lab, "Уншиж сурах адал явдал") || strings.Contains(lab, `data-lab-page="game"`) || !strings.Contains(lab, `href="/gamelab">Тоглоомын лаборатори</a>`) {
+		t.Error("/lab: тоглоомын салбар гарах ёсгүй, /gamelab холбоостой байх ёстой")
+	}
+	if _, sm := getPage(t, srv, "/sitemap.xml"); !strings.Contains(sm, "/gamelab</loc>") {
+		t.Error("sitemap-д /gamelab алга")
+	}
+	if _, txt := getPage(t, srv, "/llms.txt"); !strings.Contains(txt, "/gamelab)") {
+		t.Error("llms.txt-д /gamelab алга")
+	}
+	if ValidAdminPath("/gamelab") {
+		t.Fatal("/gamelab нь хянагчийн замд давхцахгүй")
+	}
 }
 
 // /llms.txt, сайтын дүрс (жинхэнэ файл), лого.

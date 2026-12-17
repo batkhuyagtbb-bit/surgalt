@@ -640,6 +640,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ar.html", permRedirect("/ar")) // давхардсан хаяг → гол хаяг руу 301
 	// «Хамтын ажиллагааны лаборатори» — виртуал 3D лаборатори (static/lab.html + lab.js; мобайл апп WebView-ээр нээнэ).
 	mux.HandleFunc("GET /lab", s.pageLab)
+	// «Тоглоомын лаборатори» (GameLab) — хүүхдэд зориулсан 3D сургалтын тоглоом (lab.js-ийн GAME салбарууд).
+	mux.HandleFunc("GET /gamelab", s.pageGameLab)
 	mux.HandleFunc("GET /terms", s.pageStatic("terms"))
 	mux.HandleFunc("GET /data-deletion", s.pageDataDeletion)
 	// /me — нэвтэрсэн хүний өөрийн хуудас руу шилжүүлнэ (багш: /t/<нэр>, суралцагч: /). Хуучин /studio холбоос ч мөн.

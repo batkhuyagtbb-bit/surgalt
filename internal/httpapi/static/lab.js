@@ -717,6 +717,10 @@ const PENDING = new Set([]);
 if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэлт: URL-д ?labdev бол бүгдийг нээнэ
 // Хөдөлгүүрийн хамаарал: түлхүүрийн файлаас өмнө утгын файлыг ачаална (abw, abs нь lab-sim-abc.js-ийн нийтлэг kit-ийг ашиглана)
 const SD = { abw: "abc", abs: "abc", abv: "abc" };
+// «Тоглоомын лаборатори» (GameLab, /gamelab): хүүхдэд зориулсан тоглоомын салбарууд. /lab-д харагдахгүй, /gamelab-д зөвхөн эдгээр;
+// id нь ижил дүрмээр («mnread-3») тул хичээлийн «lab» хэсэг, холбоос хэвээр ажиллана (буруу хуудаснаас зөв рүү нь шилжүүлнэ).
+// Сервер (lab_catalog.go) энэ мөрийг уншина — нэрийг өөрчилбөл тэндхийг ч засна.
+const GAME = new Set(["mnread"]);
 const LABS = [], LAB = {};
 for (const c of CATS) {
   c.labs = c.L.trim().split("\n").map((ln, i) => {
@@ -729,6 +733,12 @@ for (const c of CATS) {
   }).filter(Boolean);
 }
 for (let i = CATS.length; i--;) if (!CATS[i].labs.length) CATS.splice(i, 1);
+for (const c of CATS) c.game = GAME.has(c.k);
+// Одоогийн хуудасны (лаборатори эсвэл тоглоом) салбар, лабораториуд
+const pageCats = () => CATS.filter((c) => c.game === !!opts.game);
+const pageLabs = () => LABS.filter((l) => l.cat.game === !!opts.game);
+const homeTitle = () => (opts.game ? "Тоглоомын лаборатори" : "Хамтын ажиллагааны лаборатори");
+const homeSub = () => { const cs = pageCats(), n = cs.reduce((a, c) => a + c.labs.length, 0); return opts.game ? `${n} тоглоом · 3D` : `${cs.length} салбар · ${n} лаборатори · 3D`; };
 const exName = (ex) => SN[ex.key] || SN[ex.sim + "." + ex.mode] || ex.key;
 
 /* ===================== жижиг туслахууд ===================== */
@@ -864,11 +874,11 @@ const peers = new Map(); // uid → {n, lab, t}
 function shell() {
   root = document.createElement("div");
   root.className = "lab" + (opts.standalone ? " lab-page" : "");
-  root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Хамтын ажиллагааны лаборатори");
+  root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", homeTitle());
   root.innerHTML = `<header class="lab-top">
       <button type="button" class="lab-ib" data-l="back" aria-label="Буцах" hidden>${ico("back", 20)}</button>
       <span class="lab-logo" aria-hidden="true">${ico("flask", 20)}</span>
-      <div class="lab-ttl"><b>Хамтын ажиллагааны лаборатори</b><small>${CATS.length} салбар · ${LABS.length} лаборатори · 3D</small></div>
+      <div class="lab-ttl"><b></b><small></small></div>
       <div class="lab-sp"></div>
       <div class="lab-peers" hidden></div>
       <button type="button" class="lab-pill lab-share" data-l="share" hidden>${ico("users", 16)}<span>Хамт</span></button>
@@ -876,9 +886,9 @@ function shell() {
       <button type="button" class="lab-ib" data-l="close" aria-label="Хаах" ${opts.standalone ? "hidden" : ""}>${ico("x", 20)}</button>
     </header>
     <section class="lab-home">
-      <div class="lab-hero"><div><h2>Виртуал 3D лаборатори</h2><p>Салбараа сонгоод лабораторид орно. Багаж хэрэгслээ 3D-ээр эргүүлж харж, туршилтаа хийгээд хэмжилтээ хүснэгт, графикт буулгаарай.${opts.collab ? " Самбар дээрх хамтрагчидтайгаа нэг лабораторид зэрэг ажиллана." : ""}</p></div>
-        <label class="lab-search">${ico("search", 18)}<input type="search" placeholder="Лаборатори, туршилт хайх…" aria-label="Лаборатори хайх"></label></div>
-      <nav class="lab-cats" aria-label="Салбар"><button type="button" data-cat="" aria-pressed="true">Бүгд <i>${LABS.length}</i></button>${CATS.map((c) => `<button type="button" data-cat="${c.k}" aria-pressed="false" style="--c:${c.c}">${c.e} ${esc(c.n)} <i>${c.labs.length}</i></button>`).join("")}</nav>
+      <div class="lab-hero"><div><h2></h2><p></p></div>
+        <label class="lab-search">${ico("search", 18)}<input type="search"></label></div>
+      <nav class="lab-cats" aria-label="Салбар"></nav>
       <div class="lab-grid"></div>
     </section>
     <section class="lab-room" hidden>
@@ -908,13 +918,31 @@ function shell() {
   bindHold();
   // Самбар (host) доторх цонх: үйлдэл самбарын сонсогч хүртэл хөөрөхгүй
   for (const ev of ["click", "change", "input", "pointerdown", "wheel", "contextmenu"]) root.addEventListener(ev, (e) => e.stopPropagation());
-  renderGrid();
+  homeHead();
   syncDimBtns();
+}
+// Нүүрний толгой: гарчиг, тайлбар, хайлт, салбарын товч (лаборатори / тоглоомын хуудсаар өөр). open() бүрд дахин бөглөнө.
+let homeFor = null;
+function homeHead() {
+  const key = (opts.game ? "g" : "l") + (opts.collab ? "c" : "");
+  if (!cur.lab) { root.querySelector(".lab-ttl b").textContent = homeTitle(); root.querySelector(".lab-ttl small").textContent = homeSub(); }
+  root.setAttribute("aria-label", homeTitle());
+  if (homeFor === key) return; homeFor = key;
+  if (pageCats().every((c) => c.k !== catSel)) catSel = "";
+  const g = !!opts.game, cs = pageCats(), inp = root.querySelector(".lab-search input");
+  root.querySelector(".lab-hero h2").textContent = g ? "Тоглоомын лаборатори" : "Виртуал 3D лаборатори";
+  root.querySelector(".lab-hero p").textContent = g ? "Хүүхдэд зориулсан 3D сургалтын тоглоом: тоглоомоо сонгоод шууд эхэлнэ. Том дүрс товч, дуу авиа, одоор урамшуулна; эцэг эх, багшид зориулсан тайлбар тоглоом бүрт бий."
+    : "Салбараа сонгоод лабораторид орно. Багаж хэрэгслээ 3D-ээр эргүүлж харж, туршилтаа хийгээд хэмжилтээ хүснэгт, графикт буулгаарай." + (opts.collab ? " Самбар дээрх хамтрагчидтайгаа нэг лабораторид зэрэг ажиллана." : "");
+  inp.placeholder = g ? "Тоглоом хайх…" : "Лаборатори, туршилт хайх…"; inp.setAttribute("aria-label", g ? "Тоглоом хайх" : "Лаборатори хайх");
+  root.querySelector(".lab-cats").innerHTML = `<button type="button" data-cat="" aria-pressed="${!catSel}">Бүгд <i>${cs.reduce((a, c) => a + c.labs.length, 0)}</i></button>` +
+    cs.map((c) => `<button type="button" data-cat="${c.k}" aria-pressed="${c.k === catSel}" style="--c:${c.c}">${c.e} ${esc(c.n)} <i>${c.labs.length}</i></button>`).join("");
+  root.querySelector(".lab-cats").hidden = cs.length < 2; // ганц салбартай (тоглоом) бол «Бүгд» товч илүүц
+  renderGrid();
 }
 let catSel = "", query = "";
 function renderGrid() {
   const g = root.querySelector(".lab-grid"), q = query.trim().toLowerCase();
-  const list = LABS.filter((l) => (!catSel || l.cat.k === catSel) && (!q || (l.n + " " + l.d + " " + l.cat.n + " " + l.ex.map(exName).join(" ")).toLowerCase().includes(q)));
+  const list = pageLabs().filter((l) => (!catSel || l.cat.k === catSel) && (!q || (l.n + " " + l.d + " " + l.cat.n + " " + l.ex.map(exName).join(" ")).toLowerCase().includes(q)));
   g.innerHTML = list.length ? list.map((l) => `<button type="button" class="lab-card" data-lab="${l.id}" style="--c:${l.cat.c}">
       <span class="lab-card-h"><span class="lab-card-e" aria-hidden="true">${l.cat.e}</span><span class="lab-card-c">${esc(l.cat.n)}</span>${peerCount(l.id) ? `<span class="lab-card-live">${ico("users", 12)} ${peerCount(l.id)}</span>` : ""}</span>
       <b>${esc(l.n)}</b><p>${esc(l.d)}</p>
@@ -1724,7 +1752,7 @@ function disposeExp() {
 function backHome() {
   disposeExp(); visible = false;
   $room.hidden = true; $home.hidden = false; root.querySelector('[data-l="back"]').hidden = true;
-  root.querySelector(".lab-ttl b").textContent = "Хамтын ажиллагааны лаборатори"; root.querySelector(".lab-ttl small").textContent = `${CATS.length} салбар · ${LABS.length} лаборатори · 3D`;
+  root.querySelector(".lab-ttl b").textContent = homeTitle(); root.querySelector(".lab-ttl small").textContent = homeSub();
   if (cur.lab && shareOn && canSend()) send("x");
   cur = { lab: null, e: 0 }; syncShareBtn(); renderPeers(); renderGrid();
   if (opts.standalone) try { history.replaceState(null, "", location.pathname); } catch {}
@@ -2016,8 +2044,9 @@ function open(o = {}) {
   const keep = opts.collab && !o.collab ? { collab: opts.collab, addImage: opts.addImage, host: opts.host } : {};
   const next = Object.assign({}, keep, o);
   if (root && root.parentNode !== (next.host || document.body)) closeNow();
+  if (next.game == null && next.id && LAB[next.id]) next.game = LAB[next.id].cat.game;
   opts = next;
-  if (!root) shell();
+  if (!root) shell(); else homeHead();
   root.hidden = false; document.documentElement.classList.add("lab-on");
   root.tabIndex = -1; if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }); // Esc лабораторид очно
   if ($invite && !root.contains($invite)) $invite.hidden = true;
@@ -2031,7 +2060,7 @@ function close() {
   disposeExp(); visible = false; cur = { lab: null, e: 0 };
   root.hidden = true; document.documentElement.classList.remove("lab-on");
   $room.hidden = true; $home.hidden = false; root.querySelector('[data-l="back"]').hidden = true;
-  root.querySelector(".lab-ttl b").textContent = "Хамтын ажиллагааны лаборатори";
+  root.querySelector(".lab-ttl b").textContent = homeTitle();
   opts.onClose?.();
 }
 // closeNow — самбар хаагдахад: бүх зүйлийг цэвэрлэнэ (WebGL контекст ч)
@@ -2052,8 +2081,13 @@ window.SGLab = {
 
 // /lab хуудас (lab.html: <html data-lab-page>): шууд каталогоос эхэлнэ, #лабID/туршилт холбоосыг дэмжинэ
 if (document.documentElement.hasAttribute("data-lab-page")) {
-  const boot = () => { const [id, e] = location.hash.slice(1).split("/"); open({ standalone: true, id: LAB[id] ? id : "", e: +e || 0 }); };
+  const game = document.documentElement.getAttribute("data-lab-page") === "game";
+  const boot = () => {
+    const [id, e] = location.hash.slice(1).split("/");
+    if (LAB[id] && LAB[id].cat.game !== game) { location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); return; }
+    open({ standalone: true, game, id: LAB[id] ? id : "", e: +e || 0 });
+  };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
-  addEventListener("hashchange", () => { const [id, e] = location.hash.slice(1).split("/"); if (LAB[id] && cur.lab?.id !== id) openLab(id, +e || 0); });
+  addEventListener("hashchange", () => { const [id, e] = location.hash.slice(1).split("/"); if (!LAB[id] || cur.lab?.id === id) return; if (LAB[id].cat.game !== game) location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); else openLab(id, +e || 0); });
 }
 })();
