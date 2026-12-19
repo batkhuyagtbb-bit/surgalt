@@ -590,15 +590,15 @@ PLC, SCADA автоматжуулалтын лаборатори|PLC-ийн ша
 Геотехникийн тооцоолол, загварчлалын лаборатори|Улирлын хөлдөлтийн гүн, хүйтний овойлт, цэвдгийн гэсэлтийн суулт, налуугийн тогтворжилт, хавтгай хүчдэлийн FEM шинжилгээ.|egeo.frost,geot.slope,struct.plate
 `],
 ["mnread", "Уншиж сурах адал явдал (6 нас)", "🔤", "#f59e0b", `
-Үсгийн арал — 35 үсэг|Үсгийн нэрийг биш авиаг нь таниулна: үсэг бүрийн авиагаар эхэлсэн зургийг олж, элсэн самбар дээр хуруугаараа үсгээ зурна.|abc.sound,abc.trace
-Авианы ой — авиа ялгах, үе холих|Үгийн эхний, дунд, төгсгөлийн авиаг ялгаж, гийгүүлэгч ба эгшгийг нийлүүлж үе бүтээн гүүр барина (м + а = ма).|abc.ear,abc.blend
-Үгийн уул — 1–2 үетэй үг|Зураг харж үеийн шоонуудыг зөв дараалалд өрж богино үг бүтээн уншина.|abw.word:1,abw.word:2
-Үгийн уул — 3 үетэй үг|Гурван үеийг эвлүүлж үг бүтээн, үеэр нь алгадаж уншина.|abw.word:3
-Үгийн уул — 4 үетэй үг|Дөрвөн үетэй урт үгийг үе үеэр нь эвлүүлж уншина.|abw.word:4
-Үгийн уул — 5 үетэй үг|Таван үетэй хамгийн урт үгсийг үеэр нь эвлүүлж оргилд гарна.|abw.word:5
-Өгүүлбэрийн цайз — энгийн өгүүлбэр|Үгсийг зөв дараалалд өрж энгийн өгүүлбэр бүтээнэ; зурагт үлгэрийг чиглүүлгээр уншиж, асуултад хариулж, үргэлжлэлийг таамаглана.|abw.sent,abs.story
-Үсэг үгийн дэлгүүр|Дэлгүүр тоглоно: худалдан авагчийн үгтэй картыг уншиж, лангуунаас зөв барааг олж өгнө.|abs.shop
-Ботгоны шоон арал — үсэг, үг, өгүүлбэр|Шоогоор бүтсэн арал дээр үсгэн шоо олж цуглуулан, үеэр үг угсарч гэр, мод, амьтны шоон загвар барина; самбарын өгүүлбэрийг уншиж даалгаврыг гүйцэтгэн ертөнцөө амилуулна.|abv.letter,abv.word,abv.sent
+Үсгийн арал — 35 үсэг|Үсгийн нэрийг биш авиаг нь таниулна: үсэг бүрийн авиагаар эхэлсэн зургийг олж, элсэн самбар дээр хуруугаараа үсгээ зурна.|abc.sound,abc.trace|space
+Авианы ой — авиа ялгах, үе холих|Үгийн эхний, дунд, төгсгөлийн авиаг ялгаж, гийгүүлэгч ба эгшгийг нийлүүлж үе бүтээн гүүр барина (м + а = ма).|abc.ear,abc.blend|dino
+Үгийн уул — 1–2 үетэй үг|Зураг харж үеийн шоонуудыг зөв дараалалд өрж богино үг бүтээн уншина.|abw.word:1,abw.word:2|ocean
+Үгийн уул — 3 үетэй үг|Гурван үеийг эвлүүлж үг бүтээн, үеэр нь алгадаж уншина.|abw.word:3|robot
+Үгийн уул — 4 үетэй үг|Дөрвөн үетэй урт үгийг үе үеэр нь эвлүүлж уншина.|abw.word:4|eng
+Үгийн уул — 5 үетэй үг|Таван үетэй хамгийн урт үгсийг үеэр нь эвлүүлж оргилд гарна.|abw.word:5|art
+Өгүүлбэрийн цайз — энгийн өгүүлбэр|Үгсийг зөв дараалалд өрж энгийн өгүүлбэр бүтээнэ; зурагт үлгэрийг чиглүүлгээр уншиж, асуултад хариулж, үргэлжлэлийг таамаглана.|abw.sent,abs.story|nature
+Үсэг үгийн дэлгүүр|Дэлгүүр тоглоно: худалдан авагчийн үгтэй картыг уншиж, лангуунаас зөв барааг олж өгнө.|abs.shop|health
+Ботгоны шоон арал — үсэг, үг, өгүүлбэр|Шоогоор бүтсэн арал дээр үсгэн шоо олж цуглуулан, үеэр үг угсарч гэр, мод, амьтны шоон загвар барина; самбарын өгүүлбэрийг уншиж даалгаврыг гүйцэтгэн ертөнцөө амилуулна.|abv.letter,abv.word,abv.sent|sci
 `],
 ].map(([k, n, e, c, L]) => ({ k, n, e, c, L }));
 
@@ -721,14 +721,17 @@ const SD = { abw: "abc", abs: "abc", abv: "abc" };
 // id нь ижил дүрмээр («mnread-3») тул хичээлийн «lab» хэсэг, холбоос хэвээр ажиллана (буруу хуудаснаас зөв рүү нь шилжүүлнэ).
 // Сервер (lab_catalog.go) энэ мөрийг уншина — нэрийг өөрчилбөл тэндхийг ч засна.
 const GAME = new Set(["mnread"]);
+// Тоглоомын ертөнцүүд (каталогийн мөрийн 4-р багана): шоон хэв маягийн өөр өөр орчин — lab-sim-abc.js WORLDS
+const WN = { space: "🚀 Сансрын ертөнц", dino: "🦕 Үлэг гүрвэлийн арал", ocean: "🐠 Усан доорх ертөнц", robot: "🤖 Роботын хот", eng: "🏗️ Инженерчлэлийн хот",
+  art: "🎨 Урлагийн хот", nature: "🌳 Байгалийн ертөнц", health: "🍎 Эрүүл мэндийн хот", sci: "🔬 Шинжлэх ухааны хот" };
 const LABS = [], LAB = {};
 for (const c of CATS) {
   c.labs = c.L.trim().split("\n").map((ln, i) => {
-    const [n, d, s] = ln.split("|").map((x) => x.trim());
+    const [n, d, s, w = ""] = ln.split("|").map((x) => x.trim()); // w — тоглоомын ертөнц (K.world-ийн сэдэв, WN)
     const ex = s.split(",").map((x) => { const [sm, sub = ""] = x.trim().split(":"); const [sim, mode] = sm.split("."); return { sim, mode, sub, key: sm + (sub ? ":" + sub : "") }; })
       .filter((e) => !PENDING.has(e.sim) && !PENDING.has(e.sim + "." + e.mode));
     if (!ex.length) return null;
-    const lab = { id: c.k + "-" + (i + 1), cat: c, n, d, ex };
+    const lab = { id: c.k + "-" + (i + 1), cat: c, n, d, ex, w };
     LABS.push(lab); LAB[lab.id] = lab; return lab;
   }).filter(Boolean);
 }
@@ -966,7 +969,7 @@ function renderGrid() {
   const dn = doneAll(), seq = (l) => (opts.game ? seqState(l, dn) : null);
   const badge = { done: `<span class="lab-seq done">✓ Дууссан</span>`, cur: `<span class="lab-seq cur">▶ Тоглох</span>`, lock: `<span class="lab-seq lock">🔒</span>` };
   g.innerHTML = list.length ? list.map((l) => { const sq = seq(l), n = sq ? l.cat.labs.indexOf(l) + 1 : 0; return `<button type="button" class="lab-card${sq ? " seq-" + sq : ""}" data-lab="${l.id}" style="--c:${l.cat.c}"${sq === "lock" ? ` aria-disabled="true" aria-label="${esc(n + ". " + l.n)} — түгжээтэй"` : ""}>
-      <span class="lab-card-h">${sq ? `<span class="lab-seq-n" aria-hidden="true">${n}</span>` : ""}<span class="lab-card-e" aria-hidden="true">${l.cat.e}</span><span class="lab-card-c">${esc(l.cat.n)}</span>${sq ? badge[sq] : ""}${peerCount(l.id) ? `<span class="lab-card-live">${ico("users", 12)} ${peerCount(l.id)}</span>` : ""}</span>
+      <span class="lab-card-h">${sq ? `<span class="lab-seq-n" aria-hidden="true">${n}</span>` : ""}<span class="lab-card-e" aria-hidden="true">${l.cat.e}</span><span class="lab-card-c">${esc(l.w && WN[l.w] ? WN[l.w] : l.cat.n)}</span>${sq ? badge[sq] : ""}${peerCount(l.id) ? `<span class="lab-card-live">${ico("users", 12)} ${peerCount(l.id)}</span>` : ""}</span>
       <b>${esc(l.n)}</b><p>${esc(l.d)}</p>
       <span class="lab-chips">${l.ex.map((x, i) => `<i${sq && dn[l.id + "/" + i] ? ' class="ok"' : ""}>${sq && dn[l.id + "/" + i] ? "✓ " : ""}${esc(exName(x))}</i>`).join("")}</span></button>`; }).join("")
     : `<p class="lab-empty">«${esc(query)}» олдсонгүй</p>`;
@@ -1725,7 +1728,7 @@ async function openLab(id, e = 0, snap) {
   const lab = LAB[id]; if (!lab) return;
   cur = { lab, e: clamp(e, 0, lab.ex.length - 1) };
   $home.hidden = true; $room.hidden = false; root.querySelector('[data-l="back"]').hidden = false;
-  root.querySelector(".lab-ttl b").textContent = lab.n; root.querySelector(".lab-ttl small").textContent = lab.cat.e + " " + lab.cat.n;
+  root.querySelector(".lab-ttl b").textContent = lab.n; root.querySelector(".lab-ttl small").textContent = lab.w && WN[lab.w] ? WN[lab.w] : lab.cat.e + " " + lab.cat.n;
   syncShareBtn(); renderPeers();
   if (opts.standalone) try { history.replaceState(null, "", "#" + id + (cur.e ? "/" + cur.e : "")); } catch {}
   initGL();

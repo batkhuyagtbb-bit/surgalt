@@ -410,7 +410,7 @@ func TestLabStaticCatalogue(t *testing.T) {
 			continue
 		}
 		parts := strings.Split(ln, "|")
-		if key == "" || len(parts) != 3 {
+		if key == "" || len(parts) < 3 {
 			continue
 		}
 		n++
