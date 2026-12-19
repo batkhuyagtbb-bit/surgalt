@@ -13,6 +13,11 @@ const SANS = "Manrope, system-ui, sans-serif";
 // fx(v, d) — d орны нарийвчлалтай, илүү тэггүй, «−» тэмдэгтэй тоо
 const fx = (v, d = 2) => { if (!Number.isFinite(v)) return "—"; let s = (+v).toFixed(d); if (d > 0) s = s.replace(/\.?0+$/, ""); if (s === "-0") s = "0"; return s.replace("-", "−"); };
 const sg = (v, d = 2) => (v < 0 ? " − " : " + ") + fx(Math.abs(v), d);
+// Хамтрагчаас ирсэн snapshot-ийг load() дотор шалгах (гүнзгий хамгаалалт): төгсгөлтэй, мужид хавчсан тоо; урт хязгаартай мөр; [x, y, …] цэгийн жагсаалт
+const sNum = (v, a, b, d = 0) => { v = +v; return typeof v === "number" && Number.isFinite(v) ? clamp(v, a, b) : d; };
+const sInt = (v, a, b, d = 0) => Math.round(sNum(v, a, b, d));
+const sStr = (v, n = 300) => (typeof v === "string" ? v.slice(0, n) : "");
+const sPts = (a, n = 600) => (Array.isArray(a) ? a.slice(-n).filter((p) => Array.isArray(p) && p.length >= 2).map((p) => [sNum(p[0], -1e9, 1e9), sNum(p[1], -1e9, 1e9), ...p.slice(2, 3).map((t) => sStr(t, 16))]) : []);
 function txt(c, s, x, y, px, color = "#0f172a", align = "left", w = 700, maxW = 0) {
   c.font = `${w} ${px}px ${SANS}`;
   if (maxW) { const mw = c.measureText(s).width; if (mw > maxW) c.font = `${w} ${Math.max(10, Math.floor(px * maxW / mw))}px ${SANS}`; }
@@ -477,6 +482,14 @@ P.net = (X, K) => {
     const mx = Math.min(...cells.map((p) => p[0])), my = Math.min(...cells.map((p) => p[1])); cells = cells.map(([x, y]) => [x - mx, y - my]);
     qn++; quiz = { cells, valid: want, ans: null }; foldT = 0; foldTo = null; X.result(null); rebuild(); setShow(); setFold(0);
   }
+  // хамтрагчийн сорил: яг 6 нүдтэй холбоост гексомино байх ёстой; «дэлгээс мөн эсэх»-ийг өөрсдөө дахин тооцно
+  function cleanQuiz(q) {
+    if (!q || typeof q !== "object" || !Array.isArray(q.cells) || q.cells.length !== 6) return null;
+    const ok = (v) => Number.isInteger(v) && v >= 0 && v <= 5;
+    if (!q.cells.every((p) => Array.isArray(p) && ok(p[0]) && ok(p[1]))) return null;
+    const cells = q.cells.map((p) => [p[0], p[1]]), ck = canon(cells); if (!hexominoes().some((h) => JSON.stringify(h) === ck)) return null;
+    return { cells, valid: new Set(rollFaces(cells)).size === 6, ans: typeof q.ans === "boolean" ? q.ans : null };
+  }
   function answer(yes) {
     if (!quiz) { X.note("Эхлээд «Сорил: шинэ дүрс» товчийг дарна уу"); return; }
     if (quiz.ans != null) { X.note("Энэ сорилд хариулсан — дараагийн сорилыг ав"); return; }
@@ -562,7 +575,7 @@ P.net = (X, K) => {
     },
     busy: () => foldTo != null,
     snap: () => ({ q: quiz, qn, qok, f: foldT, sw: sweep }),
-    load(s) { if (!s) return; quiz = s.q || null; qn = s.qn || 0; qok = s.qok || 0; foldT = s.f || 0; foldTo = null; sweep = s.sw || []; rebuild(); setShow(); placeNet(); markQuiz(); drawBoard(); if (sweep.length) X.plotSet(0, sweep); },
+    load(s) { if (!s) return; quiz = cleanQuiz(s.q); qn = sInt(s.qn, 0, 1e6); qok = sInt(s.qok, 0, qn); foldT = sNum(s.f, 0, 1); foldTo = null; sweep = sPts(s.sw); rebuild(); setShow(); placeNet(); markQuiz(); drawBoard(); if (sweep.length) X.plotSet(0, sweep); },
     dispose() { [...faceMats, redMat, gore2, edgeMat].forEach((m) => m.dispose()); },
   };
 };
@@ -745,7 +758,8 @@ P.solid = (X, K) => {
       if (p.ph > 3) { p.ph = 0; if (p.i >= p.n) { finishPour(); return; } } }
   }
   function finishPour() {
-    const sh = X.p.shape, d = D(), R = calc(sh === "cyl" ? "cone" : sh, d, pv()), pp = pour; pour = null; // цилиндр сонгосон үед ч конусыг юүлнэ; π-ийн сонголт самбар, заалттай ижил rig.stream.visible = false; drawBoard();
+    const sh = X.p.shape, d = D(), R = calc(sh === "cyl" ? "cone" : sh, d, pv()), pp = pour; pour = null; // цилиндр сонгосон үед ч конусыг юүлнэ; π-ийн сонголт самбар, заалттай ижил
+    rig.stream.visible = false; drawBoard();
     const msg = sh === "sph" ? `2 хагас бөмбөрцөг (нэг бүтэн бөмбөрцөг) усаар цилиндрийн <b>⅔</b>-ыг дүүргэлээ. V<sub>цил</sub> = πr²·2r = 2πr³ ⇒ V<sub>бөм</sub> = ⅔·2πr³ = <b>⁴⁄₃πr³</b> = ${fx(R.V, 2)} см³ (Архимед).`
       : sh === "pyr" ? `Пирамидын усыг ${pp.n} удаа юүлэхэд ижил суурь, өндөртэй призм дүүрлээ ⇒ V<sub>пир</sub> = <b>⅓</b>·S<sub>суурь</sub>·h = ${fx(R.V, 2)} см³.`
         : `Конусын усыг ${pp.n} удаа юүлэхэд ижил r, h-тай цилиндр дүүрлээ ⇒ V<sub>конус</sub> = <b>⅓</b>πr²h = ${fx(R.V, 2)} см³.`;
@@ -755,20 +769,38 @@ P.solid = (X, K) => {
   /* ---- бодлого (самбарын доорх хариу оруулах хэсэг) ---- */
   function genProblem() {
     const sh = X.p.shape, ask = rnd() < 0.5 ? "S" : "V", ri = (a, b) => a + Math.floor(rnd() * (b - a + 1)), pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-    const what = ask === "S" ? "бүтэн гадаргуугийн талбайг" : "эзлэхүүнийг", unit2 = ask === "S" ? "см²" : "см³", pin = " (π ≈ 3.14)";
-    let d = { a: 0, b: 0, c: 0, r: 0, h: 0 }, t;
-    if (sh === "cube") { d.a = ri(2, 12); t = `Кубын ирмэг a = ${d.a} см. Түүний ${what} ол.`; }
-    else if (sh === "box") { d.a = ri(2, 10); d.b = ri(2, 8); d.c = ri(2, 9); t = `Тэгш өнцөгт параллелепипедийн хэмжээс a = ${d.a} см, b = ${d.b} см, c = ${d.c} см. Түүний ${what} ол.`; }
-    else if (sh === "tri") { const [x, y] = pick([[3, 4], [6, 8], [5, 12], [4, 3], [8, 6]]); d.a = x; d.b = y; d.h = ri(3, 10); t = `Призмийн суурь нь катет нь a = ${x} см, b = ${y} см тэгш өнцөгт гурвалжин, өндөр h = ${d.h} см. Призмийн ${what} ол.`; }
-    else if (sh === "pyr") { const [x, y, z] = pick([[3, 4, 5], [6, 8, 10], [4, 3, 5], [5, 12, 13], [8, 6, 10]]); d.a = 2 * x; d.h = y;
-      t = ask === "S" ? `Дөрвөн өнцөгт зөв пирамидын суурийн ирмэг a = ${2 * x} см, апофем (хажуу талын өндөр) m = ${z} см. Түүний ${what} ол.` : `Дөрвөн өнцөгт зөв пирамидын суурийн ирмэг a = ${2 * x} см, өндөр h = ${y} см. Түүний ${what} ол.`; }
-    else if (sh === "cyl") { d.r = ri(2, 8); d.h = ri(3, 12); t = `Цилиндрийн суурийн радиус r = ${d.r} см, өндөр h = ${d.h} см. Түүний ${what} ол${pin}.`; }
-    else if (sh === "cone") { const [x, y, z] = pick([[3, 4, 5], [6, 8, 10], [5, 12, 13], [9, 12, 15], [8, 6, 10]]); d.r = x; d.h = y;
-      t = ask === "S" ? `Конусын суурийн радиус r = ${x} см, үүсгэгч (налуу өндөр) l = ${z} см. Түүний ${what} ол${pin}.` : `Конусын суурийн радиус r = ${x} см, өндөр h = ${y} см. Түүний ${what} ол${pin}.`; }
-    else { d.r = ri(2, 10); t = `Бөмбөрцгийн радиус r = ${d.r} см. Түүний ${what} ол${pin}.`; }
-    const piS = sh === "cyl" || sh === "cone" || sh === "sph", R = calc(sh, d, piS ? 3.14 : Math.PI), R2 = calc(sh, d); prN++; wrong = 0; fb = "";
-    pr = { sh, ask, d, text: t, ans: ask === "S" ? R.S : R.V, alt: ask === "S" ? R2.S : R2.V, piS, unit: unit2 }; // ans — бодлогын нөхцөлөөр (π ≈ 3.14), alt — яг π-ээр
+    const d = { a: 0, b: 0, c: 0, r: 0, h: 0 };
+    if (sh === "cube") d.a = ri(2, 12);
+    else if (sh === "box") { d.a = ri(2, 10); d.b = ri(2, 8); d.c = ri(2, 9); }
+    else if (sh === "tri") { const [x, y] = pick([[3, 4], [6, 8], [5, 12], [4, 3], [8, 6]]); d.a = x; d.b = y; d.h = ri(3, 10); }
+    else if (sh === "pyr") { const [x, y] = pick([[3, 4, 5], [6, 8, 10], [4, 3, 5], [5, 12, 13], [8, 6, 10]]); d.a = 2 * x; d.h = y; }
+    else if (sh === "cyl") { d.r = ri(2, 8); d.h = ri(3, 12); }
+    else if (sh === "cone") { const [x, y] = pick([[3, 4, 5], [6, 8, 10], [5, 12, 13], [9, 12, 15], [8, 6, 10]]); d.r = x; d.h = y; }
+    else d.r = ri(2, 10);
+    prN++; wrong = 0; fb = "";
+    pr = mkPr(sh, ask, d, false);
     renderUI();
+  }
+  // бодлогын текст — зөвхөн биет, асуулт, хэмжээсээс (хамтрагчийн snapshot-оос текст авахгүй, дахин үүсгэнэ)
+  function prText(sh, ask, d) {
+    const what = ask === "S" ? "бүтэн гадаргуугийн талбайг" : "эзлэхүүнийг", pin = " (π ≈ 3.14)", n = (v) => +v.toFixed(3);
+    if (sh === "cube") return `Кубын ирмэг a = ${n(d.a)} см. Түүний ${what} ол.`;
+    if (sh === "box") return `Тэгш өнцөгт параллелепипедийн хэмжээс a = ${n(d.a)} см, b = ${n(d.b)} см, c = ${n(d.c)} см. Түүний ${what} ол.`;
+    if (sh === "tri") return `Призмийн суурь нь катет нь a = ${n(d.a)} см, b = ${n(d.b)} см тэгш өнцөгт гурвалжин, өндөр h = ${n(d.h)} см. Призмийн ${what} ол.`;
+    if (sh === "pyr") return ask === "S" ? `Дөрвөн өнцөгт зөв пирамидын суурийн ирмэг a = ${n(d.a)} см, апофем (хажуу талын өндөр) m = ${n(Math.hypot(d.a / 2, d.h))} см. Түүний ${what} ол.` : `Дөрвөн өнцөгт зөв пирамидын суурийн ирмэг a = ${n(d.a)} см, өндөр h = ${n(d.h)} см. Түүний ${what} ол.`;
+    if (sh === "cyl") return `Цилиндрийн суурийн радиус r = ${n(d.r)} см, өндөр h = ${n(d.h)} см. Түүний ${what} ол${pin}.`;
+    if (sh === "cone") return ask === "S" ? `Конусын суурийн радиус r = ${n(d.r)} см, үүсгэгч (налуу өндөр) l = ${n(Math.hypot(d.r, d.h))} см. Түүний ${what} ол${pin}.` : `Конусын суурийн радиус r = ${n(d.r)} см, өндөр h = ${n(d.h)} см. Түүний ${what} ол${pin}.`;
+    return `Бөмбөрцгийн радиус r = ${n(d.r)} см. Түүний ${what} ол${pin}.`;
+  }
+  function mkPr(sh, ask, d, done) {
+    const piS = sh === "cyl" || sh === "cone" || sh === "sph", R = calc(sh, d, piS ? 3.14 : Math.PI), R2 = calc(sh, d);
+    return { sh, ask, d, text: prText(sh, ask, d), ans: ask === "S" ? R.S : R.V, alt: ask === "S" ? R2.S : R2.V, piS, unit: ask === "S" ? "см²" : "см³", done }; // ans — бодлогын нөхцөлөөр (π ≈ 3.14), alt — яг π-ээр
+  }
+  // хамтрагчийн бодлого: биет, асуултыг мэдэгдэх жагсаалтаар, хэмжээсийг тоогоор шалгаж, текст/хариу/нэгжийг өөрсдөө дахин тооцно
+  function cleanPr(p) {
+    if (!p || typeof p !== "object" || typeof p.sh !== "string" || !Object.prototype.hasOwnProperty.call(NM, p.sh) || (p.ask !== "S" && p.ask !== "V")) return null;
+    const s = p.d && typeof p.d === "object" ? p.d : {}, d = {}; for (const k of ["a", "b", "c", "r", "h"]) d[k] = sNum(s[k], 0, 100);
+    return mkPr(p.sh, p.ask, d, p.done === true);
   }
   const HINT = { cube: ["S = 6a²", "V = a³"], box: ["S = 2(ab + bc + ac)", "V = abc"], tri: ["S = ab + (a + b + c)h, c = √(a² + b²)", "V = ½ab·h"], pyr: ["S = a² + 2am", "V = ⅓a²h"],
     cyl: ["S = 2πr(r + h)", "V = πr²h"], cone: ["S = πr(r + l)", "V = ⅓πr²h"], sph: ["S = 4πr²", "V = ⁴⁄₃πr³"] };
@@ -784,9 +816,9 @@ P.solid = (X, K) => {
   }
   function renderUI() {
     const box = X.ui(`<div style="border:1px solid #ddd6fe;border-radius:12px;padding:10px 12px;background:#faf5ff;line-height:1.45">
-      <div style="display:flex;justify-content:space-between;gap:8px"><b>Бодлого${pr ? " №" + prN : ""}</b><b style="color:#7c3aed">Оноо: ${score} / ${tried}</b></div>
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>Бодлого${pr ? " №" + (prN | 0) : ""}</b><b style="color:#7c3aed">Оноо: ${score | 0} / ${tried | 0}</b></div>
       <p style="margin:6px 0 8px">${pr ? esc(pr.text) : "«Бодлого» товчийг дарж сонгосон биетийн шинэ бодлого ав. Хариугаа 0.1-ийн нарийвчлалтай оруул."}</p>
-      ${pr && !pr.done ? `<div style="display:flex;gap:6px;align-items:center"><input class="mp-in" type="text" inputmode="decimal" autocomplete="off" placeholder="Хариу" style="flex:1;min-width:0;padding:7px 9px;border:1px solid #c4b5fd;border-radius:8px;font:inherit"><span>${pr.unit}</span><button type="button" class="lab-btn pri mp-ok">Шалгах</button></div>` : ""}
+      ${pr && !pr.done ? `<div style="display:flex;gap:6px;align-items:center"><input class="mp-in" type="text" inputmode="decimal" autocomplete="off" placeholder="Хариу" style="flex:1;min-width:0;padding:7px 9px;border:1px solid #c4b5fd;border-radius:8px;font:inherit"><span>${esc(pr.unit)}</span><button type="button" class="lab-btn pri mp-ok">Шалгах</button></div>` : ""}
       ${fb ? `<p style="margin:8px 0 0;font-weight:700;color:${fbOk ? "#15803d" : "#b91c1c"}">${esc(fb)}</p>` : ""}</div>`);
     const inp = box.querySelector(".mp-in"), btn = box.querySelector(".mp-ok");
     if (btn && inp) { btn.addEventListener("click", () => check(inp.value)); inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); check(inp.value); } }); }
@@ -875,7 +907,7 @@ P.solid = (X, K) => {
       if (R.l) o.push([sh === "pyr" ? "Апофем m" : "Налуу өндөр l", fx(R.l, 2), "см"]); if (fill) o.push(["Нэгж шоо", `${Math.floor(fill.k)} / ${fill.n}`]); if (pour) o.push(["Юүлэлт", `${pour.i} / ${pour.n}`]); return o; },
     busy: () => !!pour || !!(fill && fill.k < fill.n),
     snap: () => ({ pr, prN, score, tried, fb, fbOk, sw: sweepPts, rc: recPts.slice(-40) }),
-    load(s) { if (!s) return; pr = s.pr || null; prN = s.prN || 0; score = s.score || 0; tried = s.tried || 0; fb = s.fb || ""; fbOk = s.fbOk !== false; sweepPts = s.sw || []; recPts = s.rc || [];
+    load(s) { if (!s) return; pr = cleanPr(s.pr); prN = sInt(s.prN, 0, 1e6); tried = sInt(s.tried, 0, 1e6); score = sInt(s.score, 0, tried); fb = sStr(s.fb, 300); fbOk = s.fbOk !== false; sweepPts = sPts(s.sw); recPts = sPts(s.rc, 40);
       apply(true); renderUI(); X.plotSet(0, sweepPts); X.plotSet(1, recPts.filter((p) => p[2] === X.p.shape + varKey()).map((p) => [p[0], p[1]])); },
     dispose() { clearRig(); [solidMat, edgeM, dashM, glassM, waterM, rimM, cubeM].forEach((m) => m.dispose()); },
   };
@@ -1057,6 +1089,12 @@ P.func = (X, K) => {
     task = { p, n: (task?.n || 0) + 1, tries: 0, ok: false, show: false }; X.result(null); dirty = true;
     X.note("Улбар шар тасархай муруйтай давхцтал параметрүүдийг тааруул");
   }
+  // хамтрагчийн даалгавар: төрлийг мэдэгдэх жагсаалтаар, коэффициентийг тоогоор шалгана
+  function cleanTask(t) {
+    if (!t || typeof t !== "object" || !t.p || typeof t.p !== "object" || typeof t.p.type !== "string" || !Object.prototype.hasOwnProperty.call(PK, t.p.type)) return null;
+    const p = { type: t.p.type }; for (const k of PK[p.type]) p[k] = sNum(t.p[k], -1000, 1000);
+    return { p, n: sInt(t.n, 0, 1e6), tries: sInt(t.tries, 0, 1e7), ok: t.ok === true, show: t.show === true };
+  }
   function startAnim() {
     if (anim) return; const keys = PK[X.p.type].slice(), v0 = {}; keys.forEach((k) => (v0[k] = X.p[k]));
     anim = { keys, i: 0, t: 0, v0, ghost: null }; setGhost(); X.step(1);
@@ -1138,7 +1176,7 @@ P.func = (X, K) => {
       if (task) o.push(["Таах", task.ok ? "✓" : `${task.tries} өөрчлөлт`]); return o; },
     busy: () => !!anim,
     snap: () => ({ task, solvedN }),
-    load(s) { if (!s) return; task = s.task || null; solvedN = s.solvedN || 0; anim = null; setType(); dirty = true; draw(); },
+    load(s) { if (!s) return; task = cleanTask(s.task); solvedN = sInt(s.solvedN, 0, 1e6); anim = null; setType(); dirty = true; draw(); },
   };
 };
 
@@ -1367,7 +1405,10 @@ P.prob = (X, K) => {
       if (N * P0 * (1 - P0) >= 5) o.push(["95%-ийн хязгаар", "±" + fx(1.96 * Math.sqrt(P0 * (1 - P0) / N), 4)]); return o; },
     busy: () => !!cur,
     snap: () => ({ N, m, cnt, lln: lln.slice(-300), last, runs }),
-    load(s) { if (!s) return; queue = []; cur = null; runInfo = null; idlePose(); N = s.N || 0; m = s.m || 0; cnt = s.cnt && s.cnt.length === ncat() ? s.cnt.slice() : new Array(ncat()).fill(0); lln = s.lln || []; last = s.last || null; runs = s.runs || 0; seqN = 0;
+    load(s) { if (!s) return; queue = []; cur = null; runInfo = null; idlePose(); N = sInt(s.N, 0, seq.length); m = sInt(s.m, 0, N); cnt = Array.isArray(s.cnt) && s.cnt.length === ncat() ? s.cnt.map((v) => sInt(v, 0, N)) : new Array(ncat()).fill(0); lln = sPts(s.lln, 2000).map((p) => [p[0], p[1]]); runs = sInt(s.runs, 0, 1e6); seqN = 0;
+      last = null; { const l = s.last; if (l && typeof l === "object" && Array.isArray(l.vals)) { // сүүлийн шидэлт: зоос — ≤ 8 boolean, шоо — 1–2 ширхэг 1…6
+        const co = ex() === "coin", vals = co ? l.vals.slice(0, coins.length).map((v) => v === true) : l.vals.slice(0, ex() === "d1" ? 1 : 2).map((v) => sInt(v, 1, 6, 1));
+        if (co || vals.length === (ex() === "d1" ? 1 : 2)) last = { code: co ? vals.filter(Boolean).length : ex() === "d1" ? vals[0] - 1 : (vals[0] - 1) * 6 + vals[1] - 1, vals }; } }
       if (last && Array.isArray(last.vals)) last.vals.forEach((v, i) => { // сүүлийн шидэлтийн үр дүнг 3D дээр сэргээнэ
         if (ex() === "coin") { if (!v && coins[i]) coins[i].m.quaternion.setFromAxisAngle(vA.set(1, 0, 0), Math.PI); }
         else if (dice[i] && FN[v]) dice[i].m.quaternion.setFromUnitVectors(vA.set(...FN[v]), UP); });
