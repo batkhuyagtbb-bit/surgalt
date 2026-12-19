@@ -300,7 +300,7 @@ const MOUTH_CSS = `
 .abk-mouth .mw{display:block;margin-top:4px;font-size:22px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .abk-mouth .mw i{font-style:normal;color:#b8afc4}.abk-mouth .mw b{color:#e11d48;font-size:1.2em}
 .abk-mouth .mt{display:block;margin-top:3px;font-size:11px;font-weight:700;color:#6b5f7a;line-height:1.25;min-height:2.5em}
-@media (max-width:560px){.abk-mouth{top:84px;right:8px;width:118px;padding:6px 6px 7px}.abk-mouth svg{width:104px;height:78px}.abk-mouth .mw{font-size:19px}.abk-mouth .mt{font-size:10px}}
+@media (max-width:560px){.abk-mouth{top:84px;right:8px;width:96px;padding:5px 5px 6px;border-radius:18px}.abk-mouth svg{width:84px;height:63px}.abk-mouth .mw{font-size:17px;margin-top:2px}.abk-mouth .mt{display:none}}
 @media (max-height:520px){.abk-mouth{top:70px;width:110px}.abk-mouth svg{width:96px;height:68px}.abk-mouth .mt{display:none}}`;
 let MOUTH = null; // одоогийн тоглоомын амны самбар (kit үүсгэнэ)
 function mouthPanel(X) {
@@ -917,7 +917,7 @@ function kit(X) {
       const fishes = Array.from({ length: 7 }, (_, i) => { const c = ["#ffb020", "#ff5a63", "#4cc9f0", "#ffd23f", "#b392ff", "#3fdc8a", "#ff8c42"][i];
         const f = K.vox([[0, 0, 0, 1.4, 0.9, 0.5, c], [-1, 0, 0, 0.6, 0.8, 0.15, shade(c, -0.15)], [0.5, 0.15, 0.26, 0.18, 0.18, 0.05, "#24172a"], [0.5, 0.15, -0.26, 0.18, 0.18, 0.05, "#24172a"], [0, 0.55, 0, 0.6, 0.3, 0.1, shade(c, -0.1)]]);
         const r0 = 12 + R() * 14, y0 = 2 + R() * 8, sp = (0.15 + R() * 0.2) * (i % 2 ? 1 : -1), ph = R() * 6; f.scale.setScalar(0.8 + R() * 0.8); wg.add(f); f.userData.ns = 1;
-        K.live(f, (dt, t) => { const a = t * sp + ph; f.position.set(Math.cos(a) * r0 * 1.3, y0 + Math.sin(t * 1.3 + ph) * 0.5, -10 + Math.sin(a) * r0 * 0.6); f.rotation.y = -a + (sp > 0 ? -Math.PI / 2 : Math.PI / 2); }); return f; });
+        K.live(f, (dt, t) => { const a = t * sp + ph; f.position.set(Math.cos(a) * r0 * 1.3, y0 + Math.sin(t * 1.3 + ph) * 0.5, -17 + Math.sin(a) * r0 * 0.35); /* тоглоомын талбайн ард л сэлнэ (z ≤ −7) */ f.rotation.y = -a + (sp > 0 ? -Math.PI / 2 : Math.PI / 2); }); return f; });
       void fishes;
       for (let i = 0; i < 8; i++) { const [x, z] = SPOTS[(i + 5) % SPOTS.length], s = put(K.vox([[0, 0.1, 0, 1.4, 0.2, 0.4, "#ff8a5c"], [0, 0.1, 0, 0.4, 0.2, 1.4, "#ff8a5c"]]), x * 0.7 + 2, 0, z * 0.5 + 6, R() * 6, 0.7); void s; }
       // гэрлийн туяа (дээрээс)
