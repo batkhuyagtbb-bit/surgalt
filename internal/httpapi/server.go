@@ -51,6 +51,8 @@ type Config struct {
 	ServiceFeePct float64
 	// PixabayKey — цагаан самбарын зураг хайлтад Pixabay (SafeSearch) ашиглах түлхүүр (хоосон бол Openverse + Wikimedia).
 	PixabayKey string
+	// TTS — тоглоомын лабораторийн монгол дуу хоолой (Azure Speech; tts.go). Түлхүүргүй бол унтраалттай.
+	TTS TTSConfig
 	// Хянагчийн самбар (admin.go): тусдаа зам ба нууц үгээр нэвтрэх (хоосон бол /admin, зөвхөн ADMIN_EMAILS).
 	AdminPath     string
 	AdminLogin    string
@@ -124,6 +126,7 @@ type Server struct {
 	pushLim      *ratelimit.Limiter // гар утасны төхөөрөмж бүртгэх (хэрэглэгч тус бүрт; push_devices.go)
 	peerAl       peerAlertDedup     // харилцан үнэлгээний анхааруулга: (сургалт, хүүхэд) бүрт өдөрт нэг (peer_ratings.go)
 	imgs         imgSearch          // зураг хайлтын кэш, орчуулга (board_images.go)
+	tts          *ttsService        // /api/tts — монгол дуу хоолой (tts.go)
 	hits         hitBuf             // сайтын хандалтын түр сан (admin.go)
 	adm          adminCache         // хянагчийн самбарын агшин зураг
 	load         *loadMon           // ачааллын хяналт (loadmon.go)
@@ -198,6 +201,7 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 		phoneLim:     ratelimit.New(0.05, 8),
 		resetLim:     ratelimit.New(1.0/120, 2),
 		wipeLim:      ratelimit.New(1.0/60, 3),
+		tts:          newTTS(cfg.TTS),
 		wipeSem:      make(chan struct{}, 1),
 		markLim:      ratelimit.New(journalMarkRate, journalMarkBurst),
 		markCells:    ratelimit.New(journalCellsPerDay/86400, journalCellsPerDay),
@@ -288,6 +292,7 @@ func (s *Server) Background(ctx context.Context) {
 	go s.phoneLim.Janitor(ctx)
 	go s.resetLim.Janitor(ctx)
 	go s.wipeLim.Janitor(ctx)
+	go s.tts.lim.Janitor(ctx)
 	go s.markLim.Janitor(ctx)
 	go s.markCells.Janitor(ctx)
 	go s.jcfgLim.Janitor(ctx)
@@ -640,6 +645,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ar.html", permRedirect("/ar")) // давхардсан хаяг → гол хаяг руу 301
 	// «Хамтын ажиллагааны лаборатори» — виртуал 3D лаборатори (static/lab.html + lab.js; мобайл апп WebView-ээр нээнэ).
 	mux.HandleFunc("GET /lab", s.pageLab)
+	// «Тоглоомын лаборатори» (GameLab) — хүүхдэд зориулсан 3D сургалтын тоглоом (lab.js-ийн GAME салбарууд).
+	mux.HandleFunc("GET /gamelab", s.pageGameLab)
+	// Тоглоомын лабораторийн монгол дуу хоолой (Azure Speech → mp3 кэш; tts.go).
+	mux.HandleFunc("GET /api/tts", s.handleTTS)
 	mux.HandleFunc("GET /terms", s.pageStatic("terms"))
 	mux.HandleFunc("GET /data-deletion", s.pageDataDeletion)
 	// /me — нэвтэрсэн хүний өөрийн хуудас руу шилжүүлнэ (багш: /t/<нэр>, суралцагч: /). Хуучин /studio холбоос ч мөн.

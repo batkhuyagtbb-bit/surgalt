@@ -372,7 +372,7 @@ func (s *Server) handleLLMs(w http.ResponseWriter, r *http.Request) {
 	if base == "" {
 		base = s.baseURL(r)
 	}
-	cat, l := s.catalog(r.Context()), labs()
+	cat, l, gl := s.catalog(r.Context()), labs(), gameLabs()
 	md := func(s string) string { // Markdown холбоосын текстэд хаалт, мөр таслалгүй
 		return strings.NewReplacer("[", "(", "]", ")", "\n", " ", "\r", " ").Replace(strings.Join(strings.Fields(s), " "))
 	}
@@ -389,6 +389,9 @@ func (s *Server) handleLLMs(w http.ResponseWriter, r *http.Request) {
 	b.WriteString("- [Нүүр хуудас](" + base + "/): платформын танилцуулга, багш ба байгууллагын багцын үнэ, түгээмэл асуулт\n")
 	b.WriteString("- [Онлайн сургалтууд](" + base + "/courses): нийтлэгдсэн " + strconv.Itoa(len(cat.Courses)) + " сургалтын жагсаалт\n")
 	b.WriteString("- [Виртуал 3D лаборатори](" + base + "/lab): " + strconv.Itoa(len(l.Cats)) + " салбарын " + strconv.Itoa(l.Labs) + " лаборатори, нэр, тайлбартайгаа\n")
+	if gl.Labs > 0 {
+		b.WriteString("- [Тоглоомын лаборатори (GameLab)](" + base + "/gamelab): хүүхдэд зориулсан " + strconv.Itoa(gl.Labs) + " 3D сургалтын тоглоом — монгол хэлээр уншиж сурах\n")
+	}
 	b.WriteString("- [Систем хэрхэн ажилладаг вэ](" + base + "/ar): платформын 3D тайлбар\n")
 	b.WriteString("- [Үйлчилгээний нөхцөл](" + base + "/terms)\n")
 	b.WriteString("- [Нууцлалын бодлого](" + base + "/privacy)\n")

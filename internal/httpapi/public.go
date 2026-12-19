@@ -636,8 +636,13 @@ func (s *Server) pageAR(w http.ResponseWriter, r *http.Request) {
 // ?v=<assetVersion>-тэй холбоно; lab.js туршилтын файлуудаа (lab-sim-*.js) өөрийн v-ээр ачаална. SEO толгой (title,
 // canonical, JSON-LD) болон бүх салбар, лабораторийн нэр, тайлбарын жагсаалтыг lab.js-ийн каталогоос серверт
 // суулгана (lab_catalog.go) — JS ажиллуулдаггүй мөлхөгч, AI хайлт агуулгыг уншина.
-func (s *Server) pageLab(w http.ResponseWriter, r *http.Request) {
-	b, err := labPageHTML(strings.TrimRight(s.cfg.PublicURL, "/"))
+func (s *Server) pageLab(w http.ResponseWriter, r *http.Request) { s.labPage(w, r, labPageLab) }
+
+// pageGameLab — «Тоглоомын лаборатори» (/gamelab): ижил lab.html + lab.js, зөвхөн lab.js-ийн GAME салбарууд (хүүхдийн тоглоом).
+func (s *Server) pageGameLab(w http.ResponseWriter, r *http.Request) { s.labPage(w, r, labPageGame) }
+
+func (s *Server) labPage(w http.ResponseWriter, r *http.Request, pg labPage) {
+	b, err := labPageHTML(strings.TrimRight(s.cfg.PublicURL, "/"), pg)
 	if err != nil {
 		http.NotFound(w, r)
 		return

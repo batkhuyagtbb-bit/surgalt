@@ -14,7 +14,8 @@ import (
 // сурвалж хэвээр, тоо (салбар, лаборатори) хаана ч гараар бичигдэхгүй. Дүрэм нь lab.js-ийнхтэй яг ижил:
 //   - лабораторийн id = «<салбар>-<мөрийн дугаар>» (нуусан мөр бусдын id-г хөдөлгөхгүй);
 //   - туршилт нь PENDING-д (хөдөлгүүр «sim» эсвэл «sim.mode») байвал хасагдана; бүх туршилт нь хасагдсан лаборатори
-//     болон лабораторигүй үлдсэн салбар жагсаалтад гарахгүй.
+//     болон лабораторигүй үлдсэн салбар жагсаалтад гарахгүй;
+//   - GAME-д бичигдсэн салбар (хүүхдийн сургалтын тоглоом) /lab-д биш, тусдаа /gamelab хуудсанд гарна.
 
 type labItem struct {
 	ID, Name, Desc string
@@ -23,6 +24,7 @@ type labItem struct {
 
 type labCat struct {
 	Key, Name, Emoji string
+	Game             bool // GAME-д бичигдсэн: /gamelab-ийн салбар
 	Labs             []labItem
 }
 
@@ -34,6 +36,7 @@ type labCatalog struct {
 var (
 	labCatsRe    = regexp.MustCompile(`(?s)const CATS = \[(.*?)\n\]\.map\(`)
 	labCatRe     = regexp.MustCompile("(?s)\\[\\s*(\"(?:[^\"\\\\]|\\\\.)*\")\\s*,\\s*(\"(?:[^\"\\\\]|\\\\.)*\")\\s*,\\s*(\"(?:[^\"\\\\]|\\\\.)*\")\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\"\\s*,\\s*`([^`]*)`\\s*\\]")
+	labGameRe    = regexp.MustCompile(`(?s)const GAME = new Set\(\[(.*?)\]\)`)
 	labPendingRe = regexp.MustCompile(`(?s)const PENDING = new Set\(\[(.*?)\]\)`)
 	labNamesRe   = regexp.MustCompile(`(?s)const SN = \{(.*?)\n\};`)
 	labPairRe    = regexp.MustCompile(`("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")`)
@@ -56,6 +59,12 @@ func parseLabCatalog(src string) labCatalog {
 			pending[q[1]] = true
 		}
 	}
+	game := map[string]bool{}
+	if m := labGameRe.FindStringSubmatch(src); m != nil {
+		for _, q := range labStrRe.FindAllStringSubmatch(m[1], -1) {
+			game[q[1]] = true
+		}
+	}
 	names := map[string]string{}
 	if m := labNamesRe.FindStringSubmatch(src); m != nil {
 		for _, p := range labPairRe.FindAllStringSubmatch(m[1], -1) {
@@ -69,6 +78,7 @@ func parseLabCatalog(src string) labCatalog {
 	}
 	for _, m := range labCatRe.FindAllStringSubmatch(block[1], -1) {
 		cat := labCat{Key: jsStr(m[1]), Name: jsStr(m[2]), Emoji: jsStr(m[3])}
+		cat.Game = game[cat.Key]
 		for i, ln := range strings.Split(strings.TrimSpace(m[4]), "\n") {
 			parts := strings.Split(ln, "|")
 			if len(parts) < 3 {
@@ -108,20 +118,37 @@ func parseLabCatalog(src string) labCatalog {
 	return out
 }
 
-var labsCache struct {
-	once sync.Once
-	c    labCatalog
+// only — зөвхөн тоглоомын (game=true) эсвэл зөвхөн лабораторийн салбарууд.
+func (c labCatalog) only(game bool) labCatalog {
+	var o labCatalog
+	for _, k := range c.Cats {
+		if k.Game == game {
+			o.Cats = append(o.Cats, k)
+			o.Labs += len(k.Labs)
+		}
+	}
+	return o
 }
 
-// labs — embed хийсэн lab.js-ийн каталог (нэг удаа уншина).
-func labs() labCatalog {
+var labsCache struct {
+	once       sync.Once
+	lab, games labCatalog
+}
+
+func loadLabs() {
 	labsCache.once.Do(func() {
 		if b, err := staticFS.ReadFile("static/lab.js"); err == nil {
-			labsCache.c = parseLabCatalog(string(b))
+			all := parseLabCatalog(string(b))
+			labsCache.lab, labsCache.games = all.only(false), all.only(true)
 		}
 	})
-	return labsCache.c
 }
+
+// labs — embed хийсэн lab.js-ийн /lab-ийн каталог (тоглоомын салбаргүй; нэг удаа уншина).
+func labs() labCatalog { loadLabs(); return labsCache.lab }
+
+// gameLabs — /gamelab-ийн каталог (lab.js-ийн GAME салбарууд).
+func gameLabs() labCatalog { loadLabs(); return labsCache.games }
 
 // approxCount — «300 гаруй»: зуутаар доош бүхэлтгэнэ (100-аас бага бол яг тоо). Тоо нь каталогоос гардаг тул
 // лаборатори нэмэгдэхэд текст дагаж өөрчлөгдөнө.
@@ -132,19 +159,61 @@ func approxCount(n int) string {
 	return strconv.Itoa(n/100*100) + " гаруй"
 }
 
-const labTitle = "Виртуал лаборатори — хими, физик, биологийн 3D туршилт онлайн | surgalt.mn"
+const (
+	labTitle  = "Виртуал лаборатори — хими, физик, биологийн 3D туршилт онлайн | surgalt.mn"
+	gameTitle = "Тоглоомын лаборатори — хүүхдэд зориулсан 3D сургалтын тоглоом | surgalt.mn"
+)
 
 func labDesc(c labCatalog) string {
 	return "Хими, физик, биологи, инженерчлэл зэрэг " + strconv.Itoa(len(c.Cats)) + " салбарын " + approxCount(c.Labs) +
 		" виртуал 3D лаборатори. Туршилтаа хөтөч дээрээ хийж, хэмжилтээ график, хүснэгтэд буулгаарай."
 }
 
+func gameDesc(c labCatalog) string {
+	ns := make([]string, len(c.Cats))
+	for i, k := range c.Cats {
+		ns[i] = k.Name
+	}
+	return "Хүүхдэд зориулсан " + strconv.Itoa(c.Labs) + " 3D сургалтын тоглоом: " + strings.Join(ns, ", ") +
+		". Монгол хэлээр үсэг, авиа, үе, үг, өгүүлбэр уншиж сурах тоглоомыг хөтөч дээрээ шууд тоглоно."
+}
+
+// labPage — /lab ба /gamelab хуудасны ялгаатай хэсэг (ижил lab.html, lab.js).
+type labPage struct {
+	path, title, h1, ogTitle, ogAlt, crumb, listName, resType, unit, exLabel string
+	desc, lead                                                               func(labCatalog) string
+	other                                                                    [2]string // нөгөө хуудасны холбоос: зам, нэр
+	game                                                                     bool
+	cat                                                                      func() labCatalog
+}
+
+var (
+	labPageLab = labPage{path: "/lab", title: labTitle, h1: "Виртуал 3D лаборатори", ogTitle: "Виртуал 3D лаборатори — surgalt.mn",
+		ogAlt: "surgalt.mn — виртуал 3D лаборатори", crumb: "Виртуал лаборатори", listName: "Виртуал лабораторийн салбарууд",
+		resType: "Виртуал лаборатори", unit: "лаборатори", exLabel: "Туршилт", desc: labDesc, cat: labs,
+		other: [2]string{"/gamelab", "Тоглоомын лаборатори"},
+		lead: func(c labCatalog) string {
+			return `surgalt.mn-ийн виртуал лаборатори нь ` + strconv.Itoa(len(c.Cats)) + ` салбарын ` + strconv.Itoa(c.Labs) + ` лабораторийн ажлыг хөтөч дээрээ, 3D орчинд хийх боломж олгоно. ` +
+				`Багаж, төхөөрөмжөө сонгож туршилтаа явуулаад, хэмжилтээ хүснэгт, графикт буулгана. Програм суулгах, бүртгүүлэх шаардлагагүй — лабораторио сонгоод шууд эхэлнэ.`
+		}}
+	labPageGame = labPage{path: "/gamelab", title: gameTitle, h1: "Тоглоомын лаборатори (GameLab)", ogTitle: "Тоглоомын лаборатори (GameLab) — surgalt.mn",
+		ogAlt: "surgalt.mn — хүүхдэд зориулсан 3D сургалтын тоглоом", crumb: "Тоглоомын лаборатори", listName: "Сургалтын тоглоомын цуглуулгууд",
+		resType: "Сургалтын тоглоом", unit: "тоглоом", exLabel: "Тоглоом", desc: gameDesc, cat: gameLabs, game: true,
+		other: [2]string{"/lab", "Виртуал лаборатори"},
+		lead: func(c labCatalog) string {
+			return `surgalt.mn-ийн тоглоомын лаборатори нь хүүхдэд зориулсан ` + strconv.Itoa(c.Labs) + ` 3D сургалтын тоглоомыг хөтөч дээр шууд тоглох боломж олгоно. ` +
+				`Том дүрс товч, дуу авиа, од, наалтаар урамшуулж, хүүхэд өөрөө тоглон суралцана; эцэг эх, багшид зориулсан зорилго, арга зүйн тайлбар тоглоом бүрт бий. Програм суулгах, бүртгүүлэх шаардлагагүй.`
+		}}
+)
+
 // labHead — /lab-ийн <head>-ийн SEO хэсэг (title, description, canonical, Open Graph, JSON-LD).
-func labHead(c labCatalog, base string) string {
+func labHead(c labCatalog, base string) string { return labPageLab.head(c, base) }
+
+func (pg labPage) head(c labCatalog, base string) string {
 	e := html.EscapeString
-	url, desc := base+"/lab", labDesc(c)
+	url, desc := base+pg.path, pg.desc(c)
 	var b strings.Builder
-	b.WriteString("<title>" + e(labTitle) + "</title>\n")
+	b.WriteString("<title>" + e(pg.title) + "</title>\n")
 	b.WriteString(`<meta name="description" content="` + e(desc) + `">` + "\n")
 	b.WriteString(`<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">` + "\n")
 	b.WriteString(`<link rel="canonical" href="` + e(url) + `">` + "\n")
@@ -153,11 +222,11 @@ func labHead(c labCatalog, base string) string {
 	b.WriteString(`<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png">` + "\n")
 	b.WriteString(`<meta property="og:site_name" content="surgalt.mn"><meta property="og:locale" content="mn_MN"><meta property="og:type" content="website">` + "\n")
 	b.WriteString(`<meta property="og:url" content="` + e(url) + `">` + "\n")
-	b.WriteString(`<meta property="og:title" content="Виртуал 3D лаборатори — surgalt.mn">` + "\n")
+	b.WriteString(`<meta property="og:title" content="` + e(pg.ogTitle) + `">` + "\n")
 	b.WriteString(`<meta property="og:description" content="` + e(desc) + `">` + "\n")
 	img := base + "/og.jpg"
 	b.WriteString(`<meta property="og:image" content="` + e(img) + `"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` +
-		`<meta property="og:image:alt" content="surgalt.mn — виртуал 3D лаборатори"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="` + e(img) + `">` + "\n")
+		`<meta property="og:image:alt" content="` + e(pg.ogAlt) + `"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="` + e(img) + `">` + "\n")
 
 	// JSON-LD: CollectionPage + замын мөр + салбаруудын жагсаалт (салбар бүр LearningResource; холбоос нь эхний лаборатори руу).
 	items := make([]map[string]any, 0, len(c.Cats))
@@ -167,40 +236,48 @@ func labHead(c labCatalog, base string) string {
 			ns[j] = l.Name
 		}
 		items = append(items, map[string]any{"@type": "ListItem", "position": i + 1, "item": map[string]any{
-			"@type": "LearningResource", "name": cat.Name + " — виртуал лаборатори", "learningResourceType": "Виртуал лаборатори",
-			"inLanguage": "mn", "url": url + "#" + cat.Labs[0].ID, "description": metaDesc(strconv.Itoa(len(cat.Labs)) + " лаборатори: " + strings.Join(ns, ", "))}})
+			"@type": "LearningResource", "name": cat.Name + " — " + pg.crumbLower(), "learningResourceType": pg.resType,
+			"inLanguage": "mn", "url": url + "#" + cat.Labs[0].ID, "description": metaDesc(strconv.Itoa(len(cat.Labs)) + " " + pg.unit + ": " + strings.Join(ns, ", "))}})
 	}
-	page := map[string]any{"@type": "CollectionPage", "@id": url, "url": url, "name": "Виртуал 3D лаборатори", "description": desc, "inLanguage": "mn",
+	page := map[string]any{"@type": "CollectionPage", "@id": url, "url": url, "name": pg.h1, "description": desc, "inLanguage": "mn",
 		"isPartOf": ldWebsiteRef(base), "primaryImageOfPage": img}
-	list := map[string]any{"@type": "ItemList", "name": "Виртуал лабораторийн салбарууд", "numberOfItems": len(items), "itemListElement": items}
-	crumbs := ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{"Виртуал лаборатори", url})
+	list := map[string]any{"@type": "ItemList", "name": pg.listName, "numberOfItems": len(items), "itemListElement": items}
+	crumbs := ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{pg.crumb, url})
 	b.WriteString(`<script type="application/ld+json">` + string(ldJS(map[string]any{"@context": "https://schema.org", "@graph": []any{page, list, crumbs}})) + `</script>`)
 	return b.String()
+}
+
+// crumbLower — JSON-LD-ийн салбарын нэрийн дагавар («виртуал лаборатори», «тоглоомын лаборатори»).
+func (pg labPage) crumbLower() string {
+	if pg.game {
+		return "тоглоомын лаборатори"
+	}
+	return "виртуал лаборатори"
 }
 
 // labStatic — каталогийн серверээс гарах HTML: H1, оршил, салбар бүр (h2), лаборатори бүр (h3 + тайлбар + туршилтын
 // нэрс, /lab#<id> холбоос). JS-гүй уншигчид (хайлтын болон AI бот) бүх лабораторийг эндээс уншина; lab.js ачаалмагц
 // lab-static.js энэ блокийг нууж, интерактив апп (бүтэн дэлгэц) дээр нь нээгдэнэ.
-func labStatic(c labCatalog) string {
+func labStatic(c labCatalog) string { return labPageLab.static(c) }
+
+func (pg labPage) static(c labCatalog) string {
 	e := html.EscapeString
 	var b strings.Builder
-	nc, nl := strconv.Itoa(len(c.Cats)), strconv.Itoa(c.Labs)
 	b.WriteString(`<main class="lab-static" id="labStatic">` + "\n")
-	b.WriteString(`<header class="ls-top"><a class="ls-brand" href="/">surgalt<b>.mn</b></a><nav aria-label="Сайтын цэс"><a href="/courses">Сургалтууд</a><a href="/">Нүүр хуудас</a></nav></header>` + "\n")
-	b.WriteString(`<h1>Виртуал 3D лаборатори</h1>` + "\n")
-	b.WriteString(`<p class="ls-lead">surgalt.mn-ийн виртуал лаборатори нь ` + nc + ` салбарын ` + nl + ` лабораторийн ажлыг хөтөч дээрээ, 3D орчинд хийх боломж олгоно. ` +
-		`Багаж, төхөөрөмжөө сонгож туршилтаа явуулаад, хэмжилтээ хүснэгт, графикт буулгана. Програм суулгах, бүртгүүлэх шаардлагагүй — лабораторио сонгоод шууд эхэлнэ.</p>` + "\n")
+	b.WriteString(`<header class="ls-top"><a class="ls-brand" href="/">surgalt<b>.mn</b></a><nav aria-label="Сайтын цэс"><a href="/courses">Сургалтууд</a><a href="` + pg.other[0] + `">` + e(pg.other[1]) + `</a><a href="/">Нүүр хуудас</a></nav></header>` + "\n")
+	b.WriteString(`<h1>` + e(pg.h1) + `</h1>` + "\n")
+	b.WriteString(`<p class="ls-lead">` + pg.lead(c) + `</p>` + "\n")
 	b.WriteString(`<nav class="ls-cats" aria-label="Салбарууд">`)
 	for _, cat := range c.Cats {
 		b.WriteString(`<a href="#s-` + e(cat.Key) + `"><span aria-hidden="true">` + e(cat.Emoji) + `</span> ` + e(cat.Name) + ` <i>` + strconv.Itoa(len(cat.Labs)) + `</i></a>`)
 	}
 	b.WriteString("</nav>\n")
 	for _, cat := range c.Cats {
-		b.WriteString(`<section id="s-` + e(cat.Key) + `"><h2><span aria-hidden="true">` + e(cat.Emoji) + `</span> ` + e(cat.Name) + ` <small>` + strconv.Itoa(len(cat.Labs)) + ` лаборатори</small></h2><ul>` + "\n")
+		b.WriteString(`<section id="s-` + e(cat.Key) + `"><h2><span aria-hidden="true">` + e(cat.Emoji) + `</span> ` + e(cat.Name) + ` <small>` + strconv.Itoa(len(cat.Labs)) + ` ` + pg.unit + `</small></h2><ul>` + "\n")
 		for _, l := range cat.Labs {
-			b.WriteString(`<li id="` + e(l.ID) + `"><h3><a href="/lab#` + e(l.ID) + `">` + e(l.Name) + `</a></h3><p>` + e(l.Desc) + `</p>`)
+			b.WriteString(`<li id="` + e(l.ID) + `"><h3><a href="` + pg.path + `#` + e(l.ID) + `">` + e(l.Name) + `</a></h3><p>` + e(l.Desc) + `</p>`)
 			if len(l.Exps) > 0 {
-				b.WriteString(`<p class="ls-ex"><b>Туршилт:</b> ` + e(strings.Join(l.Exps, " · ")) + `</p>`)
+				b.WriteString(`<p class="ls-ex"><b>` + pg.exLabel + `:</b> ` + e(strings.Join(l.Exps, " · ")) + `</p>`)
 			}
 			b.WriteString("</li>\n")
 		}
@@ -213,26 +290,31 @@ func labStatic(c labCatalog) string {
 var (
 	labHeadRe   = regexp.MustCompile(`(?s)<!--LAB_HEAD-->.*?<!--/LAB_HEAD-->`)
 	labStaticRe = regexp.MustCompile(`(?s)<!--LAB_STATIC-->.*?<!--/LAB_STATIC-->`)
-	labPages    sync.Map // base URL → []byte (бэлэн хуудас; embed файл, каталог өөрчлөгддөггүй)
+	labPages    sync.Map // base URL + зам → []byte (бэлэн хуудас; embed файл, каталог өөрчлөгддөггүй)
 )
 
 // labPageHTML — static/lab.html-д SEO толгой, каталогийн жагсаалтыг суулгаж, скрипт/CSS-д ?v= залгасан бэлэн хуудас.
-func labPageHTML(base string) ([]byte, error) {
-	if v, ok := labPages.Load(base); ok {
+// /gamelab нь ижил апп: <html data-lab-page="game"> — lab.js зөвхөн тоглоомын салбаруудыг харуулна.
+func labPageHTML(base string, pg labPage) ([]byte, error) {
+	key := base + "\x00" + pg.path
+	if v, ok := labPages.Load(key); ok {
 		return v.([]byte), nil
 	}
 	b, err := staticFS.ReadFile("static/lab.html")
 	if err != nil {
 		return nil, err
 	}
-	c := labs()
-	b = labHeadRe.ReplaceAllLiteral(b, []byte(labHead(c, base)))
-	b = labStaticRe.ReplaceAllLiteral(b, []byte(labStatic(c)))
+	c := pg.cat()
+	b = labHeadRe.ReplaceAllLiteral(b, []byte(pg.head(c, base)))
+	b = labStaticRe.ReplaceAllLiteral(b, []byte(pg.static(c)))
+	if pg.game {
+		b = bytes.Replace(b, []byte("<html lang=\"mn\" data-lab-page>"), []byte("<html lang=\"mn\" data-lab-page=\"game\">"), 1)
+	}
 	for _, f := range []string{"/static/lab.js", "/static/vendor/three-r128.min.js", "/static/bgc.js", "/static/lab-static.js"} {
 		b = bytes.ReplaceAll(b, []byte(`src="`+f+`"`), []byte(`src="`+f+`?v=`+assetVersion+`"`))
 	}
 	b = bytes.ReplaceAll(b, []byte(`href="/static/lab.css"`), []byte(`href="/static/lab.css?v=`+assetVersion+`"`))
 	b = bytes.ReplaceAll(b, []byte(`href="/static/favicon.svg"`), []byte(`href="/static/favicon.svg?v=`+assetVersion+`"`))
-	labPages.Store(base, b)
+	labPages.Store(key, b)
 	return b, nil
 }

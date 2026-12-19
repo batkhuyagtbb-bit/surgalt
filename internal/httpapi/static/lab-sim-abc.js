@@ -163,7 +163,7 @@ function audio() {
   } catch { AC = null; return null; }
   return AC.state === "running" ? AC : null;
 }
-function setMute(v) { prog.mute = v; if (MASTER) MASTER.gain.value = v ? 0 : 0.55; if (v) { try { speechSynthesis.cancel(); } catch {} } }
+function setMute(v) { prog.mute = v; if (MASTER) MASTER.gain.value = v ? 0 : 0.55; if (v) stopVoice(); }
 function osc(type, f0, f1, t0, dur, vol, att = 0.006) {
   const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + att); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -201,14 +201,175 @@ try { pickVoice(); window.speechSynthesis?.addEventListener?.("voiceschanged", p
 // сунгасан авиа («м-м-м») бүхий үгсийг хасна (зөвхөн бүтэн үг, үе, ганц эгшиг үлдэнэ). Үлдэх зүйлгүй бол "" — дуугүй, зөвхөн дүрс.
 const BARE = /^([бвгджзйклмнпрстфхцчшщъь])(?:-?\1)*$/i;
 const sayable = (text) => String(text || "").split(/\s+/).filter((tok) => { const core = tok.replace(/[^а-яёөүА-ЯЁӨҮ-]/g, "").replace(/^-+|-+$/g, ""); return core && !BARE.test(core); }).join(" ").replace(/^[\s.,…:;+=–—-]+/, "").trim();
-const canSpeak = (text) => !!CLIPS[String(text || "").trim().toLowerCase()] || (!!VOICE && !!sayable(text));
-function speak(X, text, rate = 0.85) {
-  text = String(text || "").trim(); if (!text || prog.mute) return false;
-  const url = CLIPS[text.toLowerCase()];
-  if (url) { try { clipEl?.pause(); clipEl = new Audio(url); clipEl.play().catch(() => {}); return true; } catch {} }
-  const say = sayable(text); if (!VOICE || !say) return false;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(say); u.voice = VOICE; u.lang = VOICE.lang; u.rate = rate; u.pitch = 1.08; speechSynthesis.speak(u); return true; } catch { return false; }
+// Серверийн монгол дуу хоолой (/api/tts — Azure neural, нэг удаа нийлэгжүүлээд серверт хадгална): утас, таблетад
+// монгол TTS ихэвчлэн суугаагүй тул үүгээр уншина. WebAudio-оор тоглуулна — iPhone дээр хүрэлтээс хойш хугацааны дараа
+// (K.later) уншихад ч хаагдахгүй (AudioContext анхны даралтаар асдаг). Нэг бичлэгийг хуудсанд нэг л удаа татна.
+let SRV = null; const SRVBUF = new Map(); let srvSrc = null, srvSeq = 0;
+const SRVP = (async () => { try { const r = await fetch("/api/tts", { credentials: "same-origin" }); SRV = r.ok ? !!(await r.json())?.on : false; } catch { SRV = false; } })();
+const srvKey = (say, rate) => (Math.round(rate * 20) / 20).toFixed(2) + "|" + say;
+function srvBuf(say, rate) {
+  const k = srvKey(say, rate); let p = SRVBUF.get(k);
+  if (!p) {
+    p = fetch("/api/tts?t=" + encodeURIComponent(say) + "&r=" + (Math.round(rate * 20) / 20).toFixed(2), { credentials: "same-origin" })
+      .then((r) => { if (!r.ok) throw new Error("tts " + r.status); return r.arrayBuffer(); })
+      .then((ab) => new Promise((res, rej) => { audio(); if (!AC) return rej(new Error("no audio")); const r = AC.decodeAudioData(ab, res, rej); if (r?.then) r.then(res, rej); })); // хуучин Safari: callback
+    p.catch(() => SRVBUF.delete(k)); SRVBUF.set(k, p);
+  }
+  return p;
 }
+function stopVoice() { srvSeq++; try { MOUTH?.stop(); } catch {} try { srvSrc?.stop(); } catch {} srvSrc = null; try { clipEl?.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} }
+function srvSay(say, rate) {
+  audio(); const my = ++srvSeq;
+  srvBuf(say, rate).then((buf) => {
+    if (my !== srvSeq || prog.mute || !AC) return;
+    const go = () => { if (my !== srvSeq) return; try { srvSrc?.stop(); } catch {} const s = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1; s.buffer = buf; s.connect(g); g.connect(AC.destination); s.start(); srvSrc = s; mouthCue(say, rate, buf.duration); };
+    if (AC.state === "running") go(); else AC.resume().then(go).catch(() => mouthCue(say, rate));
+  }).catch(() => { if (my === srvSeq) mouthCue(say, rate); });
+}
+const canSpeak = (text) => !!CLIPS[String(text || "").trim().toLowerCase()] || ((!!VOICE || SRV === true) && !!sayable(text));
+// Амны хөдөлгөөн (mouthCue) дуутай зэрэг эхэлнэ: бичлэг/серверийн дууны уртад тааруулна; дуу гарахгүй үед (дуугүй горим,
+// монгол хоолойгүй, ганц гийгүүлэгч «м-м-м») ч амыг хөдөлгөж харуулна — эцэг эх хамт дуудна.
+function speak(X, text, rate = 0.85) {
+  text = String(text || "").trim(); if (!text) return false;
+  if (prog.mute) { mouthCue(text, rate); return false; }
+  const url = CLIPS[text.toLowerCase()];
+  if (url) { try { stopVoice(); const el = clipEl = new Audio(url); el.onplaying = () => mouthCue(text, rate, el.duration); el.play().catch(() => mouthCue(text, rate)); return true; } catch {} }
+  const say = sayable(text); if (!say) { mouthCue(text, rate); return false; }
+  if (SRV === true) { try { speechSynthesis.cancel(); } catch {} srvSay(say, rate); return true; } // серверийн neural хоолой төхөөрөмжийнхөөс илүү
+  if (!VOICE) { mouthCue(text, rate); return false; }
+  try { stopVoice(); const u = new SpeechSynthesisUtterance(say); u.voice = VOICE; u.lang = VOICE.lang; u.rate = rate; u.pitch = 1.08; u.onstart = () => mouthCue(say, rate); speechSynthesis.speak(u); return true; } catch { mouthCue(text, rate); return false; }
+}
+/* ======================= амны хөдөлгөөн: үсэг, үгийг дуудахад ам (уруул, шүд, хэл) хэрхэн хөдлөхийг харуулна ======================= */
+// Үсэг бүр → амны хэлбэр (viseme): o — ангайлт 0…1, w — өргөн (0.45 дугуй … 1.25 инээмсэглэл), r — уруулыг дугуйлах 0…1,
+// t — хэл: low (доор) | tip (үзүүр дээд шүдний ард) | back (ар тал дээш), teeth — шүд ойртоно (исгэрэх), f — дээд шүд доод уруул дээр,
+// z — хэлний үзүүр чичирнэ (р), c — уруул нийлнэ. tip — эцэг эх, хүүхдэд хэлэх товч заавар.
+const VIS = {
+  rest: { o: 0.06, w: 1, r: 0, t: "low" },
+  "а": { o: 1, w: 1.02, r: 0, t: "low", tip: "Амаа том ангай" },
+  "э": { o: 0.62, w: 1.15, r: 0, t: "low", tip: "Амаа дунд зэрэг ангайж, инээмсэглэ" },
+  "и": { o: 0.3, w: 1.25, r: 0, t: "low", teeth: 1, tip: "Уруулаа хажуу тийш татаж инээмсэглэ" },
+  "ы": { o: 0.3, w: 1.12, r: 0, t: "back", tip: "Амаа бага ангайж, хэлээ хойш тат" },
+  "о": { o: 0.72, w: 0.72, r: 0.62, t: "low", tip: "Уруулаа дугуйл, амаа ангай" },
+  "ө": { o: 0.55, w: 0.66, r: 0.72, t: "low", tip: "Уруулаа дугуйлж бага зэрэг урагш" },
+  "у": { o: 0.36, w: 0.5, r: 1, t: "back", tip: "Уруулаа жижиг дугуй болгож урагш сунга" },
+  "ү": { o: 0.3, w: 0.46, r: 1, t: "low", tip: "Уруулаа жижиг дугуйлж урагш сунга" },
+  "м": { o: 0, w: 0.96, r: 0, t: "low", c: 1, tip: "Уруулаа нийлүүлж хамраараа «ммм»" },
+  "б": { o: 0, w: 0.96, r: 0, t: "low", c: 1, tip: "Уруулаа нийлүүлээд нээ" },
+  "п": { o: 0, w: 0.96, r: 0, t: "low", c: 1, tip: "Уруулаа нийлүүлээд агаараа үлээ" },
+  "в": { o: 0.14, w: 1.05, r: 0, t: "low", f: 1, tip: "Дээд шүдээ доод уруул дээрээ тавь" },
+  "ф": { o: 0.14, w: 1.05, r: 0, t: "low", f: 1, tip: "Дээд шүдээ доод уруул дээр тавьж үлээ" },
+  "н": { o: 0.34, w: 1.02, r: 0, t: "tip", tip: "Хэлний үзүүрээ дээд шүднийхээ ард хүргэ" },
+  "т": { o: 0.3, w: 1.02, r: 0, t: "tip", tip: "Хэлний үзүүрийг дээд шүдний ард тулгаад сална" },
+  "д": { o: 0.32, w: 1.02, r: 0, t: "tip", tip: "Хэлний үзүүрийг дээд шүдний ард тулга" },
+  "л": { o: 0.38, w: 1.02, r: 0, t: "tip", tip: "Хэлний үзүүр дээш, агаар хажуугаар гарна" },
+  "р": { o: 0.38, w: 1, r: 0, t: "tip", z: 1, tip: "Хэлний үзүүрийг дээш өргөж чичирүүл «ррр»" },
+  "с": { o: 0.12, w: 1.18, r: 0, t: "tip", teeth: 1, tip: "Шүдээ ойртуулж исгэр «ссс»" },
+  "з": { o: 0.12, w: 1.16, r: 0, t: "tip", teeth: 1, tip: "Шүдээ ойртуулж «ззз»" },
+  "ц": { o: 0.14, w: 1.12, r: 0, t: "tip", teeth: 1, tip: "Хэлээ тулгаад шүдээр исгэр" },
+  "ш": { o: 0.22, w: 0.76, r: 0.5, t: "tip", teeth: 1, tip: "Уруулаа урагш, шүдээ ойртуулж «шшш»" },
+  "ж": { o: 0.22, w: 0.76, r: 0.5, t: "tip", teeth: 1, tip: "Уруулаа урагш, шүдээ ойртуул" },
+  "ч": { o: 0.22, w: 0.78, r: 0.45, t: "tip", teeth: 1, tip: "Уруулаа урагш, хэлээ тулгаад сал" },
+  "щ": { o: 0.22, w: 0.76, r: 0.5, t: "tip", teeth: 1, tip: "Уруулаа урагш, шүдээ ойртуул" },
+  "г": { o: 0.44, w: 1, r: 0, t: "back", tip: "Хэлний ар талаа дээш өргө" },
+  "к": { o: 0.44, w: 1, r: 0, t: "back", tip: "Хэлний ар талаа дээш өргөөд сал" },
+  "х": { o: 0.48, w: 1, r: 0, t: "back", tip: "Хоолойгоороо агаар гарга «ххх»" },
+  "й": { o: 0.28, w: 1.22, r: 0, t: "low", teeth: 1, tip: "Инээмсэглэж «й»" },
+};
+const VGLIDE = { "я": ["й", "а"], "е": ["й", "э"], "ё": ["й", "о"], "ю": ["й", "у"] };
+const VOWELS = new Set([..."аэиыоөуүяеёю"]);
+// mouthSeq(text) → [{v, ch, i, d}] — i: тэмдэгтийн байрлал (тодруулахад), d: нэрлэсэн хугацаа (сек)
+function mouthSeq(text) {
+  const s = String(text || "").toLowerCase(), out = [];
+  const letters = [...s].filter((c) => VIS[c] || VGLIDE[c]);
+  const solo = new Set(letters).size === 1; // ганц үсгийг заах («м-м-м», «а») — удаан барина
+  [...s].forEach((c, i) => {
+    const seg = VGLIDE[c] || (VIS[c] && c !== "rest" ? [c] : null);
+    if (!seg) { if (c === "ъ" || c === "ь") return; const p = out[out.length - 1]; if (p && p.v !== "rest") out.push({ v: "rest", ch: c, i, d: /[\s]/.test(c) ? 0.07 : 0.16 }); return; }
+    seg.forEach((v, k) => {
+      const p = out[out.length - 1], base = solo ? 0.55 : VOWELS.has(c) ? 0.17 : 0.11, d = seg.length > 1 && k === 0 ? 0.07 : base;
+      if (p && p.v === v && p.i === i - 1 && VOWELS.has(c)) { p.d += d * 0.8; p.i2 = i; return; } // урт эгшиг (аа, оо)
+      out.push({ v, ch: c, i, d });
+    });
+  });
+  return out.slice(0, 80);
+}
+const MOUTH_CSS = `
+.abk-mouth{position:absolute;right:max(12px,env(safe-area-inset-right));top:96px;z-index:5;width:136px;padding:8px 8px 9px;border:0;border-radius:22px;background:rgba(255,255,255,.95);box-shadow:0 6px 0 rgba(59,47,74,.12),0 10px 24px -10px rgba(59,47,74,.45);color:#3b2f4a;font:800 13px/1.2 Manrope,system-ui,sans-serif;text-align:center;pointer-events:auto;cursor:pointer;touch-action:manipulation;opacity:0;transform:translateY(-8px) scale(.94);transition:opacity .2s,transform .2s;visibility:hidden}
+.abk-mouth.on{opacity:1;transform:none;visibility:visible}
+.abk-mouth svg{display:block;width:120px;height:90px;margin:0 auto}
+.abk-mouth .mw{display:block;margin-top:4px;font-size:22px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abk-mouth .mw i{font-style:normal;color:#b8afc4}.abk-mouth .mw b{color:#e11d48;font-size:1.2em}
+.abk-mouth .mt{display:block;margin-top:3px;font-size:11px;font-weight:700;color:#6b5f7a;line-height:1.25;min-height:2.5em}
+@media (max-width:560px){.abk-mouth{top:84px;right:8px;width:96px;padding:5px 5px 6px;border-radius:18px}.abk-mouth svg{width:84px;height:63px}.abk-mouth .mw{font-size:17px;margin-top:2px}.abk-mouth .mt{display:none}}
+@media (max-height:520px){.abk-mouth{top:70px;width:110px}.abk-mouth svg{width:96px;height:68px}.abk-mouth .mt{display:none}}`;
+let MOUTH = null; // одоогийн тоглоомын амны самбар (kit үүсгэнэ)
+function mouthPanel(X) {
+  if (!document.getElementById("abk-mouth-css")) { const st = document.createElement("style"); st.id = "abk-mouth-css"; st.textContent = MOUTH_CSS; document.head.append(st); }
+  const host = X.hud(`<button type="button" class="abk-mouth" aria-label="Ам хэрхэн хөдлөхийг дахин харах" title="Ам хэрхэн хөдлөх вэ — дахин харах">
+    <svg viewBox="0 0 120 90" aria-hidden="true"><defs><clipPath id="abkMc"><path class="mc"/></clipPath></defs>
+      <ellipse cx="60" cy="46" rx="56" ry="42" fill="#ffd8b5"/><path d="M52 14 Q60 22 68 14" fill="none" stroke="#e8a77f" stroke-width="3" stroke-linecap="round"/>
+      <path class="mc" fill="#5b1220"/>
+      <g clip-path="url(#abkMc)"><rect class="tu" fill="#fff"/><rect class="tl" fill="#fff"/><ellipse class="tg" fill="#ec7a8f"/></g>
+      <path class="lp" fill="none" stroke="#d9485f" stroke-linejoin="round" stroke-linecap="round"/>
+      <rect class="tf" fill="#fff" rx="2"/>
+    </svg><span class="mw"></span><span class="mt"></span></button>`);
+  const b = host.querySelector(".abk-mouth"), $ = (s) => b.querySelector(s), mc = b.querySelectorAll(".mc");
+  const P = { o: 0.06, w: 1, r: 0, tx: 0, ty: 0, te: 0, f: 0, c: 0 };
+  let tl = [], t0 = 0, raf = 0, last = 0, lastText = "", lastRate = 0.85, hideT = 0, curK = -1;
+  const tgtOf = (v) => { const V = VIS[v] || VIS.rest; return { o: V.c ? 0 : V.o, w: V.w, r: V.r, tx: V.t === "tip" ? 1 : 0, ty: V.t === "back" ? 1 : 0, te: V.teeth ? 1 : 0, f: V.f ? 1 : 0, c: V.c ? 1 : 0 }; };
+  function draw(time) {
+    const cx = 60, cy = 50, hw = 31 * P.w * (1 - 0.28 * P.r), uh = 1 + 9 * P.o, lh = 1.5 + 17 * P.o;
+    const d = `M${cx - hw} ${cy} C${cx - hw * 0.55} ${cy - uh * 1.3} ${cx + hw * 0.55} ${cy - uh * 1.3} ${cx + hw} ${cy} C${cx + hw * 0.55} ${cy + lh * 1.3} ${cx - hw * 0.55} ${cy + lh * 1.3} ${cx - hw} ${cy}Z`;
+    mc.forEach((m) => m.setAttribute("d", d));
+    const lp = $(".lp"); lp.setAttribute("d", P.c > 0.5 ? `M${cx - hw} ${cy} Q${cx} ${cy + 3} ${cx + hw} ${cy}` : d); lp.setAttribute("stroke-width", (7 + 5 * P.r + 2 * P.c).toFixed(1));
+    const tu = $(".tu"), tlw = $(".tl"), tw = hw * 1.15;
+    tu.setAttribute("x", cx - tw / 2); tu.setAttribute("width", tw); tu.setAttribute("y", cy - uh * 1.1 - 2); tu.setAttribute("height", Math.max(0, 4 + 2 * P.te));
+    tlw.setAttribute("x", cx - tw / 2); tlw.setAttribute("width", tw); tlw.setAttribute("y", cy + lh * (1 - P.te) * 0.95 + (P.te ? 0.5 : 2)); tlw.setAttribute("height", 3 + 3 * P.te);
+    // хэл: доор (low) · үзүүр дээш (tip) · ар тал дээш (back); р — үзүүр чичирнэ
+    const jit = VIS[tl[curK]?.v]?.z ? Math.sin(time / 1000 * 2 * Math.PI * 28) * 1.6 : 0, tg = $(".tg");
+    tg.setAttribute("cx", cx); tg.setAttribute("rx", hw * (0.72 - 0.18 * P.tx));
+    tg.setAttribute("cy", cy + lh * (0.95 - 0.75 * P.tx - 0.35 * P.ty) + jit); tg.setAttribute("ry", Math.max(2, lh * (0.55 + 0.35 * P.tx + 0.2 * P.ty)));
+    const tf = $(".tf"); tf.setAttribute("opacity", P.f.toFixed(2)); tf.setAttribute("x", cx - hw * 0.5); tf.setAttribute("width", hw); tf.setAttribute("y", cy - 3); tf.setAttribute("height", 6);
+  }
+  function label(k) {
+    const seg = tl[k]; if (!seg || seg.v === "rest") return;
+    const chars = [...lastText], a = seg.i, z = seg.i2 ?? seg.i;
+    let s = 0, e = chars.length; for (let j = a; j >= 0; j--) if (/\s/.test(chars[j])) { s = j + 1; break; } for (let j = z; j < chars.length; j++) if (/\s/.test(chars[j])) { e = j; break; }
+    const esc = (x) => x.replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[m]);
+    $(".mw").innerHTML = esc(chars.slice(s, a).join("")).replace(/^/, "<i>") + "</i><b>" + esc(chars.slice(a, z + 1).join("")) + "</b><i>" + esc(chars.slice(z + 1, e).join("")) + "</i>";
+    const V = VIS[seg.v === "й" && VGLIDE[seg.ch] ? VGLIDE[seg.ch][1] : seg.v]; $(".mt").textContent = V?.tip || "";
+  }
+  function frame(now) {
+    if (!b.isConnected) { raf = 0; return; }
+    const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+    const el = (now - t0) / 1000; let k = -1, acc = 0;
+    for (let j = 0; j < tl.length; j++) { acc += tl[j].d; if (el < acc) { k = j; break; } }
+    if (k !== curK) { curK = k; if (k >= 0) label(k); }
+    const T = tgtOf(k >= 0 ? tl[k].v : "rest"), a = 1 - Math.exp(-dt * 24);
+    for (const key in P) P[key] += (T[key] - P[key]) * a;
+    draw(now);
+    if (k < 0 && el > acc + 0.25) { raf = 0; clearTimeout(hideT); hideT = setTimeout(() => b.classList.remove("on"), 2500); return; }
+    raf = requestAnimationFrame(frame);
+  }
+  const api = {
+    // play(text, rate, dur) — dur (сек) мэдэгдэж байвал (бичлэгийн урт) хөдөлгөөнийг түүнд тааруулна
+    play(text, rate = 0.85, dur = null) {
+      const seq = mouthSeq(text); if (!seq.length || !b.isConnected) return;
+      lastText = String(text); lastRate = rate;
+      const nom = seq.reduce((s2, x) => s2 + x.d, 0), sc = dur && dur > 0.2 ? Math.max(0.4, Math.min(3, (dur * 0.9) / nom)) : 1 / Math.max(0.5, rate);
+      tl = seq.map((x) => Object.assign({}, x, { d: x.d * sc })); t0 = performance.now() + (dur ? 60 : 0); curK = -1;
+      clearTimeout(hideT); b.classList.add("on"); if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
+    },
+    stop() { tl = []; },
+    get el() { return b; },
+  };
+  b.addEventListener("click", (e) => { e.stopPropagation(); if (lastText) speak(X, lastText, Math.min(lastRate, 0.7)); });
+  draw(0);
+  return api;
+}
+// Амны хөдөлгөөнийг одоогийн тоглоомын самбарт (байвал)
+const mouthCue = (text, rate, dur) => { try { MOUTH?.play(text, rate, dur); } catch {} };
+
 
 /* ======================= канвас: үсэг, үг (тоглоомон хэв маяг) ======================= */
 let fontReady = false;
@@ -657,21 +818,357 @@ function kit(X) {
   K.blob = (r = 1, op = 0.24) => { const m = mesh(K.geo("blob", () => new T.PlaneGeometry(2, 2)), new T.MeshBasicMaterial({ map: blobT ||= radTex("rgba(40,55,20,1)", "rgba(40,55,20,0)"), transparent: true, depthWrite: false, opacity: op, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     m.rotation.x = -Math.PI / 2; m.position.y = 0.02; m.scale.set(r, r, 1); m.renderOrder = 1; m.raycast = () => {}; return m; };
   // waterTex(давталт x, y) — цэнхэр усны долгионтой давтагдах бүрхэвч (арлын далай, гол)
-  K.waterTex = (rx, ry) => { const R = rnd(11), wc = canvas(128, 128), wx = wc.getContext("2d"); wx.fillStyle = PAL.sea; wx.fillRect(0, 0, 128, 128);
+  K.waterTex = (rx, ry, col, dots) => { const R = rnd(11), wc = canvas(128, 128), wx = wc.getContext("2d"); wx.fillStyle = col || PAL.sea; wx.fillRect(0, 0, 128, 128);
+    if (dots) { for (let i = 0; i < 26; i++) { wx.fillStyle = `rgba(255,255,255,${0.35 + R() * 0.6})`; const r = 0.6 + R() * 1.4; wx.beginPath(); wx.arc(R() * 128, R() * 128, r, 0, TAU); wx.fill(); } const t2 = ctex(wc); t2.wrapS = t2.wrapT = T.RepeatWrapping; t2.repeat.set(rx, ry); return t2; } // сансрын од
     for (let i = 0; i < 40; i++) { wx.strokeStyle = `rgba(255,255,255,${0.22 + R() * 0.3})`; wx.lineWidth = 2 + R() * 2; wx.lineCap = "round"; const x = R() * 128, y = R() * 128, l = 8 + R() * 18; wx.beginPath(); wx.moveTo(x, y); wx.quadraticCurveTo(x + l / 2, y - 3, x + l, y); wx.stroke(); }
     const wt = ctex(wc); wt.wrapS = wt.wrapT = T.RepeatWrapping; wt.repeat.set(rx, ry); return wt; };
   const wg = new T.Group(); X.g.add(wg); K.wg = wg; // ертөнцийн чимэглэл (сүүдэр цутгахгүй, дарагдахгүй)
+  /* ---------- ЕРТӨНЦҮҮД (лабораторийн сэдэв): шоон (блок) хэв маягийн өөр өөр орчин — каталогийн 4-р багана (lab.w) ----------
+     space · dino · ocean · robot · eng · art · nature · health · sci. K.world() өнгө, тэнгэр, газар, чимэглэлээ эндээс авна;
+     K.decor(theme) — тоглоомын талбайгаас гадна (ар, хажуу) хөдөлгөөнтэй шоон биетүүд. Бүх биет нэг геометрт нийлсэн (утсанд хөнгөн). */
+  const WORLDS = {
+    space: { sky: ["#05061c", "#1d1b52", "#3b2f72"], ground: ["#b9bccb", "#a3a7ba", "#d5d8e4"], hills: false, mount: false, snow: false,
+      sun: false, clouds: false, gers: 0, flowers: [], tufts: false, critters: false, stars: 1, sea: "#141038", motes: ["#ffffff", "#c9d6ff", "#fff3b0"], fog: [60, 170] },
+    dino: { sky: ["#3f9fd8", "#a8e2c4", "#ecfbe6"], ground: ["#6fbf4a", "#5aa83c", "#8ed063"], hills: ["#3f8f3a", "#4ea345", "#357a31", "#5cb24f"], mount: "#7a5a4a", snow: false,
+      flowers: ["#ff6b6b", "#ffd23f", "#ff9f1c", "#ffffff"], tuft: ["#2f7a2c", "#8ad35f"], gers: 0, birds: "#8a5a3c" },
+    ocean: { sky: ["#063a6e", "#1576b8", "#4fbfe6"], ground: ["#e9d49c", "#dcc183", "#f3e3b8"], hills: ["#ff8a80", "#ffb74d", "#ba68c8", "#4dd0e1"], mount: "#2a6e9e", snow: false,
+      sun: false, clouds: false, gers: 0, flowers: ["#ff6f91", "#ffc75f", "#f9f871", "#ff9671", "#c493ff"], tuft: ["#1f7a4a", "#6fe0a0"], tuftS: 1.3, critters: false,
+      motes: ["#ffffff", "#d8f6ff", "#bdefff"], fog: [18, 95], rays: 1, sea: "#2c8fd0" },
+    robot: { sky: ["#2f5fd0", "#8fb4ff", "#e3ecff"], ground: ["#aab4c3", "#9aa5b6", "#c4ccd8"], grid: "#7f8aa0", hills: false, mount: "#8a96b4", snow: false,
+      gers: 0, flowers: [], tufts: false, critters: false },
+    eng: { sky: ["#3d8fe0", "#ffd59a", "#fff0d8"], ground: ["#c2b9a6", "#b1a893", "#d6cfbf"], hills: ["#d9b98c", "#cba57a", "#e4c79e", "#bf9a6c"], mount: "#c99f7c", snow: false,
+      gers: 0, flowers: ["#ffb020", "#ffffff"], tuft: ["#8f8a4a", "#d8d089"], critters: false },
+    art: { sky: ["#7a7cff", "#ffc6e8", "#fff2f9"], ground: ["#ffe3f1", "#dff0ff", "#fff6c8"], hills: ["#ffb3d1", "#b9a6ff", "#9ee6c8", "#ffd59e"], mount: "#c9b3ff", snow: true,
+      gers: 0, flowers: ["#ff5a8a", "#ffd23f", "#4cc9f0", "#7b61ff", "#3fdc8a", "#ff8c42"] },
+    nature: { gers: 2 },
+    health: { sky: ["#3fb0e6", "#a8e6ff", "#effcff"], ground: ["#bfecd9", "#aee2cb", "#d6f6e8"], hills: ["#8fd8a8", "#7ccc98", "#a6e3ba", "#6fc28c"], mount: "#9ccfe0",
+      gers: 0, flowers: ["#ff6b6b", "#ffd23f", "#ffffff"] },
+    sci: { sky: ["#3f4fd0", "#a3b2ff", "#e9ecff"], ground: ["#ccd0ea", "#bcc1df", "#e0e3f5"], grid: "#a6acd6", hills: ["#a7b0e8", "#9aa3df", "#b8bfee", "#8d96d6"], mount: "#9ea6d8",
+      gers: 0, flowers: ["#7b61ff", "#4cc9f0", "#ffffff"], tufts: false, critters: false },
+  };
+  K.worlds = WORLDS;
+  const BOX = () => K.geo("vbox", () => new T.BoxGeometry(1, 1, 1));
+  // vox([[x, y, z, sx, sy, sz, hex], …], {e, ei, r}) — шоонуудыг нэг mesh болгоно (оройн өнгө); y — шооны ТӨВ
+  K.vox = (list, o = {}) => {
+    const items = list.map(([x, y, z, sx, sy, sz, c]) => ({ geo: BOX(), m: m4.clone().compose(v3.set(x, y, z), q4.identity(), s3.set(sx, sy, sz)), c: lin(c) }));
+    const m = mesh(merge(items), K.m("#ffffff", { r: o.r ?? 0.85, vc: true, flat: true, e: o.e, ei: o.ei })); m.userData.ns = 1; m.raycast = () => {}; return m;
+  };
+  // стек: суурь y=0-ээс эхэлсэн шоо (y — доод тал)
+  const bx = (x, y, z, sx, sy, sz, c) => [x, y + sy / 2, z, sx, sy, sz, c];
+  let DP = wg; // чимэглэлийн эцэг бүлэг (K.decor-ийн 3-р аргумент; анхдагч — ертөнц)
+  const put = (o, x, y, z, ry = 0, s = 1) => { o.position.set(x, y, z); o.rotation.y = ry; o.scale.setScalar(s); DP.add(o); return o; };
+  const grp = (...ms) => { const g = new T.Group(); ms.forEach((m) => g.add(m)); g.userData.ns = 1; return g; };
+  // нэг давхар зурвас (ар, хажуу) — тоглоомын талбайг хаахгүй байрлалууд
+  const SPOTS = [[-15, -13], [-9, -19], [-2, -23], [6, -21], [13, -16], [19, -10], [-20, -6], [21, -2], [-23, 2], [24, 5]];
+  const decor = {
+    space(R) {
+      // гариг (цагирагтай), сар, од эрхис, пуужин, хиймэл дагуул, хөвөгч астероид, тогоо
+      const pl = mesh(K.unit(32), K.m("#ff9e6b", { r: 0.9, e: "#ff7a3c", ei: 0.25 })); pl.scale.setScalar(8); put(pl, -30, 13, -62);
+      const ring = mesh(K.geo("pring", () => new T.TorusGeometry(14, 1.3, 6, 48)), K.m("#ffd59a", { r: 0.7, e: "#ffb870", ei: 0.3 })); ring.rotation.x = 1.25; ring.position.set(-30, 13, -62); ring.userData.ns = 1; DP.add(ring);
+      const p2 = mesh(K.unit(24), K.m("#7fd3ff", { r: 0.8, e: "#4aa8ff", ei: 0.3 })); p2.scale.setScalar(4.5); put(p2, 34, 11, -56);
+      const moon = mesh(K.unit(16), K.m("#e9e6ff", { r: 1, e: "#ffffff", ei: 0.35 })); moon.scale.setScalar(2.4); put(moon, 12, 18, -70);
+      K.live(ring, (dt, t) => { ring.rotation.z = t * 0.05; });
+      // пуужин
+      const rk = grp(K.vox([bx(0, 0, 0, 1.6, 4.2, 1.6, "#f4f6ff"), bx(0, 4.2, 0, 1.1, 0.8, 1.1, "#ff5a63"), bx(0, 5, 0, 0.6, 0.6, 0.6, "#ff5a63"), bx(0, 2.6, 0.82, 0.7, 0.7, 0.1, "#4cc9f0"),
+        bx(-1.1, 0, 0, 0.6, 1.4, 0.3, "#ff5a63"), bx(1.1, 0, 0, 0.6, 1.4, 0.3, "#ff5a63"), bx(0, 0, -1.1, 0.3, 1.4, 0.6, "#ff5a63")]));
+      const fl = K.vox([bx(0, -1, 0, 0.9, 1, 0.9, "#ffd23f"), bx(0, -1.6, 0, 0.5, 0.6, 0.5, "#ff8c42")], { e: "#ffb020", ei: 0.9 }); rk.add(fl);
+      put(rk, 20, 0, -21, 0.3, 1.1); K.live(rk, (dt, t) => { const k = (t * 0.25) % 1; rk.position.y = k < 0.55 ? 0 : (k - 0.55) * (k - 0.55) * 160; fl.visible = k > 0.4; fl.scale.y = 0.8 + Math.sin(t * 30) * 0.25; if (k > 0.98) rk.position.y = 0; });
+      // хиймэл дагуул
+      const sat = grp(K.vox([bx(0, 0, 0, 1, 1, 1, "#d7dbe8"), [-1.6, 0.5, 0, 2, 0.1, 1, "#3f6fd8"], [1.6, 0.5, 0, 2, 0.1, 1, "#3f6fd8"], bx(0, 1, 0, 0.15, 0.8, 0.15, "#aab")]));
+      put(sat, 0, 16, -30); K.live(sat, (dt, t) => { sat.position.x = Math.sin(t * 0.15) * 26; sat.rotation.y = t * 0.6; sat.rotation.z = Math.sin(t) * 0.2; });
+      // хөвөгч шоон астероид
+      for (let i = 0; i < 9; i++) { const s = 0.8 + R() * 1.6, c = ["#8d8a9e", "#a09cb4", "#77748a"][i % 3];
+        const a = K.vox([bx(0, -s / 2, 0, s, s, s, c), bx(s * 0.3, s * 0.2, s * 0.2, s * 0.6, s * 0.6, s * 0.6, shade(c, 0.15)), bx(-s * 0.35, -s * 0.3, -s * 0.1, s * 0.5, s * 0.5, s * 0.5, shade(c, -0.15))]);
+        const [x, z] = SPOTS[i]; const y0 = 4 + R() * 9; put(a, x * 1.2, y0, z - 4); const ph = R() * 6; K.live(a, (dt, t) => { a.rotation.x = t * 0.3 + ph; a.rotation.y = t * 0.2; a.position.y = y0 + Math.sin(t * 0.6 + ph) * 0.8; }); }
+      // тогоо (хавтгай цагираг)
+      for (let i = 0; i < 7; i++) { const [x, z] = SPOTS[(i + 3) % SPOTS.length], c = mesh(K.geo("crater", () => new T.RingGeometry(0.6, 1, 20)), K.m("#8f93a8", { r: 1 }));
+        c.rotation.x = -Math.PI / 2; c.scale.setScalar(1.2 + R() * 1.6); c.position.set(x * 0.8, 0.03, z * 0.6 + 3); c.userData.ns = 1; DP.add(c); }
+    },
+    dino(R) {
+      // галт уул (шатлалтай шоо) + лаав + утаа
+      const vc = "#7a5a4a", v = K.vox([bx(0, 0, 0, 16, 3, 16, vc), bx(0, 3, 0, 12, 3, 12, shade(vc, 0.06)), bx(0, 6, 0, 8.5, 3, 8.5, shade(vc, 0.12)), bx(0, 9, 0, 5.5, 2.5, 5.5, shade(vc, 0.18)),
+        bx(2.2, 3, 4.5, 1.6, 6, 1.4, "#ff7a1a"), bx(2.2, 1, 6.2, 1.8, 2, 1.6, "#ff9f1c")]);
+      put(v, -26, 0, -38);
+      const lava = K.vox([bx(0, 11.4, 0, 4, 0.3, 4, "#ffb020")], { e: "#ff6a00", ei: 1.2 }); put(lava, -26, 0, -38);
+      const puffs = Array.from({ length: 5 }, (_, i) => { const p = mesh(K.unit(10), new T.MeshStandardMaterial({ color: X.col("#d9d4cf"), roughness: 1, transparent: true, depthWrite: false })); p.userData.ns = 1; DP.add(p); return { p, ph: i / 5 }; });
+      K.live(lava, (dt, t) => { lava.material.emissiveIntensity = 1 + Math.sin(t * 3) * 0.3; puffs.forEach((q) => { const k = (t * 0.15 + q.ph) % 1; q.p.position.set(-26 + k * 4, 12 + k * 14, -38); q.p.scale.setScalar(1.2 + k * 3); q.p.material.opacity = 0.8 * (1 - k); }); });
+      // далдуу мод
+      const palm = (h) => K.vox([...Array.from({ length: h }, (_, i) => bx(i * 0.08, i * 0.9, 0, 0.6, 0.9, 0.6, i % 2 ? "#a8683a" : "#c2814a")),
+        bx(0.08 * h, h * 0.9, 0, 4.4, 0.35, 1, "#3fa34d"), bx(0.08 * h, h * 0.9, 0, 1, 0.35, 4.4, "#4fbf5a"), bx(0.08 * h, h * 0.9 + 0.35, 0, 1.2, 0.5, 1.2, "#2f8a3c"), bx(0.08 * h + 0.4, h * 0.9 - 0.6, 0.3, 0.5, 0.5, 0.5, "#8a5a2c")]);
+      [[-16, -14, 7], [-11, -21, 8], [11, -20, 6], [18, -12, 7], [23, -4, 6], [-22, -3, 8]].forEach(([x, z, h]) => put(palm(h), x, 0, z, R() * 6));
+      // урт хүзүүт үлэг гүрвэл (толгой нь хөдөлнө)
+      const body = K.vox([bx(0, 2, 0, 5, 2.6, 2.4, "#6fcf7a"), bx(-1.8, 0, -0.8, 0.9, 2, 0.9, "#5fb86a"), bx(1.8, 0, -0.8, 0.9, 2, 0.9, "#5fb86a"), bx(-1.8, 0, 0.8, 0.9, 2, 0.9, "#5fb86a"), bx(1.8, 0, 0.8, 0.9, 2, 0.9, "#5fb86a"),
+        bx(-3.6, 2.6, 0, 2.6, 0.9, 0.9, "#6fcf7a"), bx(-5.2, 2.3, 0, 1.4, 0.6, 0.6, "#6fcf7a"), bx(0, 4.6, 0, 1.6, 0.3, 1.6, "#ffd23f")]);
+      const neck = new T.Group(); neck.position.set(2.2, 4, 0);
+      neck.add(K.vox([[0.6, 1.6, 0, 1, 3.6, 1, "#6fcf7a"], [1.2, 3.6, 0, 2, 1.1, 1.1, "#7ad885"], [2, 3.8, 0.4, 0.25, 0.25, 0.1, "#24172a"], [2, 3.8, -0.4, 0.25, 0.25, 0.1, "#24172a"]]));
+      const dino = grp(body, neck); put(dino, 17, 0, -24, -0.4, 1.1); K.live(dino, (dt, t) => { neck.rotation.z = -0.25 + Math.sin(t * 0.8) * 0.18; neck.rotation.y = Math.sin(t * 0.5) * 0.3; });
+      // жижиг үлэг гүрвэл (нааш цааш алхана)
+      const rx = K.vox([bx(0, 1.2, 0, 2.2, 1.4, 1.2, "#ff8c42"), bx(1.3, 2.2, 0, 1.4, 1, 1, "#ff9f5a"), bx(-1.6, 1.6, 0, 1.6, 0.6, 0.6, "#ff8c42"), bx(-0.4, 0, 0, 0.5, 1.2, 0.5, "#e8732a"), bx(0.5, 0, 0, 0.5, 1.2, 0.5, "#e8732a"),
+        bx(1.7, 2.6, 0.52, 0.2, 0.2, 0.05, "#24172a"), bx(1.7, 2.6, -0.52, 0.2, 0.2, 0.05, "#24172a"), bx(0.6, 1.9, 0.62, 0.4, 0.2, 0.1, "#ffffff")]);
+      put(rx, -14, 0, -10); K.live(rx, (dt, t) => { const k = Math.sin(t * 0.35); rx.position.x = -16 + k * 4; rx.rotation.y = Math.cos(t * 0.35) > 0 ? 0 : Math.PI; rx.position.y = Math.abs(Math.sin(t * 5)) * 0.25; });
+      // өндөг
+      [[-9, -13], [-8, -13.6], [-8.6, -12.4]].forEach(([x, z], i) => { const e = mesh(K.unit(14), K.m(["#fff6e0", "#e8f6ff", "#fff0f6"][i], { r: 0.6 })); e.scale.set(0.5, 0.7, 0.5); put(e, x, 0.6, z); });
+    },
+    ocean(R) {
+      // шүрэн хад, загас, далайн од, гэрлийн туяа
+      const corals = ["#ff6f91", "#ffc75f", "#c493ff", "#ff9671", "#4dd0e1", "#f9f871"];
+      SPOTS.forEach(([x, z], i) => { const c = corals[i % corals.length], h = 2 + R() * 4, L = [bx(0, 0, 0, 1.2, h, 1.2, c)];
+        for (let k = 0; k < 3; k++) { const a = R() * 6, yy = 0.8 + R() * h * 0.7; L.push(bx(Math.cos(a) * 0.9, yy, Math.sin(a) * 0.9, 0.7, 1.4 + R() * 1.6, 0.7, shade(c, 0.12))); }
+        put(K.vox(L), x, 0, z, R() * 6); });
+      const fishes = Array.from({ length: 7 }, (_, i) => { const c = ["#ffb020", "#ff5a63", "#4cc9f0", "#ffd23f", "#b392ff", "#3fdc8a", "#ff8c42"][i];
+        const f = K.vox([[0, 0, 0, 1.4, 0.9, 0.5, c], [-1, 0, 0, 0.6, 0.8, 0.15, shade(c, -0.15)], [0.5, 0.15, 0.26, 0.18, 0.18, 0.05, "#24172a"], [0.5, 0.15, -0.26, 0.18, 0.18, 0.05, "#24172a"], [0, 0.55, 0, 0.6, 0.3, 0.1, shade(c, -0.1)]]);
+        const r0 = 12 + R() * 14, y0 = 2 + R() * 8, sp = (0.15 + R() * 0.2) * (i % 2 ? 1 : -1), ph = R() * 6; f.scale.setScalar(0.8 + R() * 0.8); DP.add(f); f.userData.ns = 1;
+        K.live(f, (dt, t) => { const a = t * sp + ph; f.position.set(Math.cos(a) * r0 * 1.3, y0 + Math.sin(t * 1.3 + ph) * 0.5, -17 + Math.sin(a) * r0 * 0.35); /* тоглоомын талбайн ард л сэлнэ (z ≤ −7) */ f.rotation.y = -a + (sp > 0 ? -Math.PI / 2 : Math.PI / 2); }); return f; });
+      void fishes;
+      for (let i = 0; i < 8; i++) { const [x, z] = SPOTS[(i + 5) % SPOTS.length], s = put(K.vox([[0, 0.1, 0, 1.4, 0.2, 0.4, "#ff8a5c"], [0, 0.1, 0, 0.4, 0.2, 1.4, "#ff8a5c"]]), x * 0.7 + 2, 0, z * 0.5 + 6, R() * 6, 0.7); void s; }
+      // гэрлийн туяа (дээрээс)
+      const rayM = new T.MeshBasicMaterial({ color: X.col("#e8fbff"), transparent: true, opacity: 0.12, depthWrite: false, side: T.DoubleSide, toneMapped: false, blending: T.AdditiveBlending });
+      for (let i = 0; i < 6; i++) { const r = mesh(K.geo("ray", () => new T.PlaneGeometry(3, 40)), rayM); r.position.set(-24 + i * 9 + R() * 3, 18, -18 - R() * 10); r.rotation.z = 0.25; r.userData.ns = 1; r.userData.ray = 1; r.raycast = () => {}; DP.add(r); }
+      K.live(wg, (dt, t) => { rayM.opacity = 0.1 + Math.sin(t * 0.7) * 0.04; });
+    },
+    robot(R) {
+      // гэрэлтэй цонхтой барилгууд, явагч робот, эргэх араа, дрон
+      const tower = (w, h, c) => { const L = [bx(0, 0, 0, w, h, w, c), bx(0, h, 0, w * 0.6, 0.6, w * 0.6, shade(c, -0.15)), bx(0, h + 0.6, 0, 0.15, 1.6, 0.15, "#cfd6e4")], W = [];
+        for (let y = 1; y < h - 0.6; y += 1.3) for (let k = -1; k <= 1; k++) W.push([k * w * 0.28, y + 0.4, w / 2 + 0.02, w * 0.18, 0.55, 0.05, "#7fe7ff"]);
+        const g = grp(K.vox(L), K.vox(W, { e: "#4cc9f0", ei: 0.8 })), top = mesh(K.unit(8), K.m("#ff5a63", { e: "#ff2a3a", ei: 1 })); top.scale.setScalar(0.25); top.position.y = h + 2.4; g.add(top);
+        K.live(top, (dt, t) => { top.visible = Math.sin(t * 3 + w) > 0; }); return g; };
+      SPOTS.forEach(([x, z], i) => put(tower(2.6 + R() * 2, 6 + R() * 10, ["#8fa3c8", "#a9b8d6", "#7f93ba", "#b8c4dc"][i % 4]), x * 1.15, 0, z - 4, 0));
+      const robo = (c) => { const legL = K.vox([bx(0, 0, 0, 0.5, 1.3, 0.5, "#5b6b88")]), legR = K.vox([bx(0, 0, 0, 0.5, 1.3, 0.5, "#5b6b88")]); legL.position.set(-0.4, 0, 0); legR.position.set(0.4, 0, 0);
+        const body = K.vox([bx(0, 1.3, 0, 1.6, 1.6, 1, c), bx(0, 2.9, 0, 1.2, 1, 0.9, shade(c, 0.15)), bx(-0.25, 3.3, 0.46, 0.25, 0.25, 0.05, "#24172a"), bx(0.25, 3.3, 0.46, 0.25, 0.25, 0.05, "#24172a"), bx(0, 3.9, 0, 0.1, 0.6, 0.1, "#cfd6e4"), bx(-1.05, 1.5, 0, 0.4, 1.2, 0.4, shade(c, -0.1)), bx(1.05, 1.5, 0, 0.4, 1.2, 0.4, shade(c, -0.1))]);
+        const eye = mesh(K.unit(8), K.m("#7fe7ff", { e: "#4cc9f0", ei: 1.2 })); eye.scale.setScalar(0.18); eye.position.set(0, 4.5, 0); return { g: grp(legL, legR, body, eye), legL, legR }; };
+      [[-12, -9, "#ffb020"], [12, -11, "#4cc9f0"], [-19, 1, "#ff5a8a"]].forEach(([x, z, c], i) => { const r = robo(c); put(r.g, x, 0, z, 0, 0.9);
+        K.live(r.g, (dt, t) => { const k = t * 0.4 + i * 2; r.g.position.x = x + Math.sin(k) * 3; r.g.rotation.y = Math.cos(k) > 0 ? Math.PI / 2 : -Math.PI / 2; const sw = Math.sin(t * 6 + i) * 0.5; r.legL.rotation.x = sw; r.legR.rotation.x = -sw; }); });
+      const gear = mesh(K.geo("gear", () => { const g = new T.CylinderGeometry(3, 3, 0.8, 12); return g; }), K.m("#f0b429", { r: 0.5, flat: true })); gear.rotation.x = Math.PI / 2;
+      const gg = grp(gear); for (let k = 0; k < 12; k++) { const tth = K.vox([[0, 3.4, 0, 0.9, 1, 0.8, "#f0b429"]]); tth.rotation.z = k * TAU / 12; gg.add(tth); } put(gg, -4, 10, -26); K.live(gg, (dt, t) => { gg.rotation.z = t * 0.4; });
+      for (let i = 0; i < 3; i++) { const d = K.vox([[0, 0, 0, 1.2, 0.4, 1.2, "#e3e8f2"], [0.9, 0.25, 0.9, 0.8, 0.08, 0.8, "#9aa5b6"], [-0.9, 0.25, -0.9, 0.8, 0.08, 0.8, "#9aa5b6"], [0.9, 0.25, -0.9, 0.8, 0.08, 0.8, "#9aa5b6"], [-0.9, 0.25, 0.9, 0.8, 0.08, 0.8, "#9aa5b6"]]);
+        DP.add(d); const ph = i * 2.1; K.live(d, (dt, t) => { d.position.set(Math.sin(t * 0.3 + ph) * 20, 9 + Math.sin(t + ph) * 1.2, -14 + Math.cos(t * 0.3 + ph) * 5); }); }
+    },
+    eng(R) {
+      // цамхаг кран (эргэнэ), баригдаж буй барилга, гүүр, конус, ачааны машин
+      const crane = () => { const mast = [], jib = new T.Group(); for (let y = 0; y < 14; y += 1) mast.push(bx(0, y, 0, 1, 1, 1, y % 2 ? "#ffb020" : "#f59e0b"));
+        jib.add(K.vox([[3.5, 0, 0, 11, 0.8, 0.8, "#ffb020"], [-3, 0, 0, 3, 1.2, 1.2, "#7a7f8a"], [0, 0.9, 0, 1.4, 1, 1.4, "#3f6fd8"], [7, -2.5, 0, 0.08, 5, 0.08, "#333"], [7, -5.2, 0, 1.2, 0.6, 1.2, "#8a5a3c"]]));
+        jib.position.y = 14.4; return { g: grp(K.vox(mast), jib), jib }; };
+      [[-17, -18], [16, -20]].forEach(([x, z], i) => { const c = crane(); put(c.g, x, 0, z); K.live(c.g, (dt, t) => { c.jib.rotation.y = Math.sin(t * 0.2 + i * 2) * 1.2; }); });
+      const site = []; for (let f = 0; f < 4; f++) { [[-2, -2], [2, -2], [-2, 2], [2, 2]].forEach(([x, z]) => site.push(bx(x, f * 2.4, z, 0.5, 2.4, 0.5, "#9aa5b6"))); site.push(bx(0, f * 2.4 + 2.3, 0, 4.6, 0.2, 4.6, "#c9cfd8")); }
+      site.push(bx(0, 0, 0, 3, 4, 3, "#e8705a")); put(K.vox(site), -6, 0, -24); put(K.vox(site.slice(0, 13)), 7, 0, -27, 0.4);
+      const bridge = []; for (let i = -6; i <= 6; i++) { const h = 3 - (i * i) / 14; bridge.push([i * 1.2, 1.2 + h, 0, 1.2, 0.4, 1, "#e85d4a"]); bridge.push(bx(i * 1.2, 0, 0, 0.2, 1.2 + h, 0.2, "#c9c3b5")); } bridge.push([0, 1.1, 0, 16, 0.4, 2, "#7a7f8a"]);
+      put(K.vox(bridge), 22, 0, -6, Math.PI / 2);
+      for (let i = 0; i < 6; i++) { const [x, z] = SPOTS[(i + 2) % SPOTS.length]; put(K.vox([bx(0, 0, 0, 0.8, 0.15, 0.8, "#ff7a1a"), bx(0, 0.15, 0, 0.5, 0.5, 0.5, "#ff8c42"), bx(0, 0.4, 0, 0.52, 0.15, 0.52, "#ffffff"), bx(0, 0.65, 0, 0.3, 0.4, 0.3, "#ff8c42")]), x * 0.6, 0, z * 0.4 + 6, 0, 1.2); }
+      const truck = K.vox([bx(0, 0.5, 0, 3.2, 1.4, 1.6, "#ffd23f"), bx(1.9, 0.5, 0, 1.2, 1.9, 1.5, "#ffb020"), bx(2.4, 1.6, 0, 0.1, 0.6, 1.2, "#7fe7ff"), bx(-1, 0, 0.85, 0.9, 0.9, 0.2, "#333"), bx(1.6, 0, 0.85, 0.9, 0.9, 0.2, "#333"), bx(-1, 0, -0.85, 0.9, 0.9, 0.2, "#333"), bx(1.6, 0, -0.85, 0.9, 0.9, 0.2, "#333")]);
+      put(truck, 0, 0, -12); K.live(truck, (dt, t) => { const k = Math.sin(t * 0.25); truck.position.x = k * 14; truck.rotation.y = Math.cos(t * 0.25) > 0 ? 0 : Math.PI; });
+    },
+    art(R) {
+      // өнгөлөг байшингууд, аварга харандаа, будгийн самбар, шоон солонго
+      const cols = ["#ff5a8a", "#ffd23f", "#4cc9f0", "#7b61ff", "#3fdc8a", "#ff8c42"];
+      SPOTS.forEach(([x, z], i) => { const c = cols[i % cols.length], w = 2.6 + R() * 1.6, h = 2.6 + R() * 3;
+        put(K.vox([bx(0, 0, 0, w, h, w, c), bx(0, h, 0, w + 0.4, 0.6, w + 0.4, cols[(i + 2) % cols.length]), bx(0, h + 0.6, 0, w * 0.6, 0.6, w * 0.6, cols[(i + 3) % cols.length]),
+          bx(0, 0, w / 2 + 0.02, 0.8, 1.4, 0.05, "#ffffff"), bx(-w * 0.28, h * 0.55, w / 2 + 0.02, 0.6, 0.6, 0.05, "#fff6c8"), bx(w * 0.28, h * 0.55, w / 2 + 0.02, 0.6, 0.6, 0.05, "#fff6c8")]), x * 1.1, 0, z - 3, R() * 0.6 - 0.3); });
+      const pencil = (c) => K.vox([bx(0, 0, 0, 0.9, 5, 0.9, c), bx(0, 5, 0, 0.7, 0.6, 0.7, "#f3d9a8"), bx(0, 5.6, 0, 0.35, 0.5, 0.35, shade(c, -0.2)), bx(0, -0.01, 0, 0.92, 0.5, 0.92, "#ff9ec7")]);
+      [[-13, -8], [-11.8, -8.6], [12.5, -9], [13.6, -8.2]].forEach(([x, z], i) => { const p = pencil(cols[i]); put(p, x, 0, z, R(), 1.1); p.rotation.z = (i % 2 ? 1 : -1) * 0.12; });
+      const easel = K.vox([[0, 2, 0, 0.2, 4, 0.2, "#a8683a"], [-1, 2, 0.4, 0.2, 4, 0.2, "#a8683a"], [1, 2, 0.4, 0.2, 4, 0.2, "#a8683a"], [0, 3, 0.55, 3, 2.2, 0.1, "#ffffff"],
+        [-0.6, 3.3, 0.62, 0.8, 0.6, 0.02, "#ff5a8a"], [0.5, 2.7, 0.62, 0.9, 0.5, 0.02, "#4cc9f0"], [0.2, 3.5, 0.62, 0.5, 0.5, 0.02, "#ffd23f"]]);
+      put(easel, 18, 0, -12, -0.5, 1.2);
+      const rb = []; ["#ff5a63", "#ff9f1c", "#ffd23f", "#3fdc8a", "#4cc9f0", "#7b61ff"].forEach((c, k) => { const r = 16 - k * 1.1; for (let a = 0; a <= 20; a++) { const th = Math.PI * a / 20; rb.push([Math.cos(th) * r, Math.sin(th) * r, 0, 1.1, 1.1, 1, c]); } });
+      put(K.vox(rb, { e: "#ffffff", ei: 0.15 }), 0, 0, -48);
+      for (let i = 0; i < 10; i++) { const d = mesh(K.unit(10), K.m(cols[i % cols.length], { r: 0.4 })); d.scale.set(0.5, 0.65, 0.5); d.userData.ns = 1; DP.add(d); const x0 = -20 + R() * 40, z0 = -8 - R() * 16, ph = R();
+        K.live(d, (dt, t) => { const k = (t * 0.3 + ph) % 1; d.position.set(x0, 14 - k * 14, z0); d.visible = k < 0.97; }); }
+    },
+    nature(R) {
+      // ой (нарс, навчит мод), буга, хад чулуу
+      const pine = (h) => K.vox([bx(0, 0, 0, 0.6, 1.4, 0.6, "#8a5a3c"), bx(0, 1.4, 0, 3, 1.2, 3, "#2f8a3c"), bx(0, 2.6, 0, 2.2, 1.2, 2.2, "#3a9a46"), bx(0, 3.8, 0, 1.4, 1.2, 1.4, "#4caf50"), bx(0, 5, 0, 0.7, 0.8, 0.7, "#5cc062")].map((b) => (b[4] *= h, b[1] *= h, b)));
+      const oak = (h) => K.vox([bx(0, 0, 0, 0.7, 2.2 * h, 0.7, "#9a6a40"), bx(0, 2.2 * h, 0, 3.2, 2.4, 3.2, "#6cc04a"), bx(0.8, 2.2 * h + 1.6, 0.4, 2, 1.6, 2, "#7fd35a"), bx(-0.9, 2.2 * h + 0.6, -0.5, 1.6, 1.4, 1.6, "#5fb244"), bx(0.6, 2.2 * h + 0.3, 1.2, 0.35, 0.35, 0.35, "#ff5a63")]);
+      for (let i = 0; i < 16; i++) { const a = -1.3 + (i / 15) * 2.6, d = 17 + R() * 12; put(i % 3 ? pine(0.9 + R() * 0.6) : oak(0.9 + R() * 0.5), Math.sin(a) * d * 1.2, 0, -Math.cos(a) * d - 3, R() * 6); }
+      const deer = K.vox([bx(0, 1.2, 0, 2, 1, 0.8, "#c2814a"), bx(1.1, 2, 0, 0.6, 1.2, 0.5, "#c2814a"), bx(1.5, 2.9, 0, 0.9, 0.6, 0.55, "#d0925a"), bx(-0.7, 0, -0.25, 0.25, 1.2, 0.25, "#a8683a"), bx(0.7, 0, -0.25, 0.25, 1.2, 0.25, "#a8683a"), bx(-0.7, 0, 0.25, 0.25, 1.2, 0.25, "#a8683a"), bx(0.7, 0, 0.25, 0.25, 1.2, 0.25, "#a8683a"),
+        bx(1.3, 3.5, 0.2, 0.12, 0.8, 0.12, "#7a5030"), bx(1.3, 3.5, -0.2, 0.12, 0.8, 0.12, "#7a5030"), bx(1.85, 3.1, 0.29, 0.12, 0.12, 0.02, "#24172a"), bx(1.85, 3.1, -0.29, 0.12, 0.12, 0.02, "#24172a")]);
+      put(deer, -15, 0, -11, 0.4); K.live(deer, (dt, t) => { deer.rotation.z = Math.max(0, Math.sin(t * 0.5)) * 0.12; });
+      for (let i = 0; i < 6; i++) { const [x, z] = SPOTS[(i + 4) % SPOTS.length]; put(K.vox([bx(0, 0, 0, 1.6, 0.9, 1.2, "#a9a59c"), bx(0.4, 0.9, 0.1, 0.9, 0.6, 0.8, "#bdb9b0")]), x * 0.75, 0, z * 0.5 + 4, R() * 6); }
+    },
+    health(R) {
+      // эмнэлэг (улаан загалмай), аварга жимс, ногоо, зүрх, шүдний сойз
+      const hosp = K.vox([bx(0, 0, 0, 9, 6, 5, "#ffffff"), bx(0, 6, 0, 9.4, 0.4, 5.4, "#d7f3ff"), bx(0, 6.4, 2.6, 0.9, 3, 0.3, "#ff3b4a"), bx(0, 7.5, 2.6, 3, 0.9, 0.3, "#ff3b4a"),
+        bx(0, 0, 2.52, 2, 2.6, 0.05, "#7fd3ff"), ...[-3, -1.5, 1.5, 3].flatMap((x) => [bx(x, 3.4, 2.52, 1, 1, 0.05, "#7fd3ff"), bx(x, 1.2, 2.52, 1, 1, 0.05, "#7fd3ff")])]);
+      put(hosp, -4, 0, -26);
+      const apple = K.vox([bx(0, 0, 0, 2.4, 2.2, 2.4, "#ff4d5a"), bx(0, 0.4, 0, 2.8, 1.4, 2.8, "#ff5f6b"), bx(0, 2.2, 0, 0.3, 0.7, 0.3, "#8a5a3c"), bx(0.5, 2.5, 0, 0.9, 0.2, 0.5, "#3fbf5a")]);
+      const carrot = K.vox([bx(0, 0, 0, 0.5, 0.8, 0.5, "#ff8c1a"), bx(0, 0.8, 0, 0.9, 1, 0.9, "#ff8c1a"), bx(0, 1.8, 0, 1.2, 1.2, 1.2, "#ff9f2a"), bx(0, 3, 0, 0.3, 1.2, 0.3, "#3fbf5a"), bx(0.35, 3, 0, 0.25, 0.9, 0.25, "#4fd06a")]);
+      const broc = K.vox([bx(0, 0, 0, 0.8, 1.6, 0.8, "#8fd16a"), bx(0, 1.6, 0, 2.2, 1.2, 2.2, "#2f9a3c"), bx(0.6, 2.4, 0.4, 1.1, 0.9, 1.1, "#3aab48"), bx(-0.6, 2.3, -0.3, 1.1, 0.9, 1.1, "#2f9a3c")]);
+      const brush = K.vox([[0, 3, 0, 0.4, 6, 0.4, "#4cc9f0"], [0, 6.3, 0.2, 0.5, 1, 0.5, "#ffffff"]]); brush.rotation.z = 0.2;
+      [[apple, -14, -12, 1], [carrot, 14, -13, 1.3], [broc, -19, -3, 1.2], [apple, 19, -5, 0.8], [carrot, -10, -19, 1]].forEach(([m, x, z, s], i) => put(i > 2 ? m.clone() : m, x, 0, z, R() * 6, s));
+      put(brush, 10, 0, -22);
+      const heart = K.vox([[-0.6, 0.6, 0, 1.1, 1.1, 0.8, "#ff3b6b"], [0.6, 0.6, 0, 1.1, 1.1, 0.8, "#ff3b6b"], [0, 0, 0, 1.9, 1, 0.8, "#ff3b6b"], [0, -0.7, 0, 1, 0.8, 0.8, "#ff3b6b"], [0, -1.2, 0, 0.4, 0.4, 0.8, "#ff3b6b"]], { e: "#ff2a5a", ei: 0.35 });
+      put(heart, 0, 12, -24, 0, 2); K.live(heart, (dt, t) => { const b = 2 + Math.max(0, Math.sin(t * 4)) * 0.25; heart.scale.setScalar(b); heart.rotation.y = t * 0.5; });
+    },
+    sci(R) {
+      // одон орон судлалын бөмбөгөр, лабораторийн цамхаг, эргэх атом, ДНХ, аварга колба
+      const obs = grp(K.vox([bx(0, 0, 0, 6, 3.5, 6, "#e9ecff"), bx(0, 0, 3.02, 1.6, 2.4, 0.05, "#5b6bd8")]));
+      const dome = mesh(K.geo("dome", () => new T.SphereGeometry(3, 16, 8, 0, TAU, 0, Math.PI / 2)), K.m("#c9d0ff", { r: 0.5, flat: true })); dome.position.y = 3.5; obs.add(dome);
+      const scope = K.vox([[0, 0, 0, 0.8, 0.8, 4, "#5b6bd8"]]); scope.position.set(0, 5.4, 1); scope.rotation.x = -0.6; obs.add(scope); put(obs, -16, 0, -20, 0.4);
+      const lab = K.vox([bx(0, 0, 0, 5, 9, 5, "#b8c0f5"), bx(0, 9, 0, 3.4, 2, 3.4, "#a6aef0"), ...[1.5, 4, 6.5].flatMap((y) => [-1.4, 0, 1.4].map((x) => bx(x, y, 2.52, 0.9, 1.2, 0.05, "#7fe7ff")))]);
+      put(lab, 14, 0, -24, -0.3);
+      const atom = new T.Group(), nuc = mesh(K.unit(16), K.m("#ff5a8a", { e: "#ff2a6a", ei: 0.5 })); nuc.scale.setScalar(1); atom.add(nuc);
+      for (let k = 0; k < 3; k++) { const ring = mesh(K.geo("orbit", () => new T.TorusGeometry(3, 0.08, 6, 48)), K.m("#7b61ff", { e: "#7b61ff", ei: 0.6 })), e = mesh(K.unit(10), K.m("#4cc9f0", { e: "#4cc9f0", ei: 1 }));
+        e.scale.setScalar(0.35); const o = new T.Group(); o.add(ring, e); o.rotation.set(k * 1.05, k * 0.6, 0); atom.add(o); K.live(e, (dt, t) => { const a = t * (1.6 + k * 0.4); e.position.set(Math.cos(a) * 3, Math.sin(a) * 3, 0); }); }
+      atom.userData.ns = 1; put(atom, 0, 13, -28, 0, 1.3); K.live(atom, (dt, t) => { atom.rotation.y = t * 0.4; });
+      const dna = []; for (let i = 0; i < 16; i++) { const a = i * 0.55; dna.push([Math.cos(a) * 1.6, i * 0.7, Math.sin(a) * 1.6, 0.6, 0.6, 0.6, "#3fdc8a"], [-Math.cos(a) * 1.6, i * 0.7, -Math.sin(a) * 1.6, 0.6, 0.6, 0.6, "#ffb020"], [0, i * 0.7, 0, 2.6, 0.15, 0.15, "#c9d0ff"]); }
+      const dn = K.vox(dna); dn.rotation.y = 0; put(dn, 21, 0.5, -10); K.live(dn, (dt, t) => { dn.rotation.y = t * 0.6; });
+      const flask = (c) => grp(K.vox([bx(0, 0, 0, 2.4, 1.8, 2.4, "#e8f4ff"), bx(0, 1.8, 0, 0.8, 1.6, 0.8, "#e8f4ff"), bx(0, 0.1, 0, 2.2, 1.3, 2.2, c)], { e: c, ei: 0.25 }));
+      [[-20, -6, "#3fdc8a"], [-12, -12, "#ff5a8a"], [9, -13, "#4cc9f0"]].forEach(([x, z, c]) => { const f = flask(c); put(f, x, 0, z, R() * 6); const b = mesh(K.unit(8), K.m(c, { e: c, ei: 0.8, op: 0.8 })); b.userData.ns = 1; DP.add(b);
+        K.live(b, (dt, t) => { const k = (t * 0.5 + x) % 1; b.position.set(x, 3.4 + k * 2.4, z); b.scale.setScalar(0.25 + k * 0.2); b.material.opacity = 0.8 * (1 - k); }); });
+    },
+  };
+  K.decor = (theme, seed = 5, par) => { const f = decor[theme]; DP = par || wg; if (f) try { f(rnd(seed)); } catch (err) { console.error(err); } DP = wg; };
+  /* ---------- АЯЛАЛ: үе давах бүрт нээгдэх ШИНЭ газар — шоон газар (хөндий, толгод), ертөнцийн чимэглэл, онцлох газар, 5 од, хаалга ----------
+     K.explore({hero, lv, key, onExit(won)}) → {stop()}. Ботгыг жойстик, сум/WASD, эсвэл газар товшиж алхуулна (камер ардаас дагана).
+     Газар бүр (лаборатори × үе) өөр: онцлох газар, газрын хэлбэр, өдрийн цаг нь seed-ээр сонгогдоно. */
+  const PLACES = [
+    ["🏰", "Цайзын хөндий", (L) => { const w = "#c9c3d9", t = "#a99fc4"; for (let i = -3; i <= 3; i++) { L.push(bx(i, 0, -3, 1, 2.4, 1, w), bx(i, 0, 3, 1, 2.4, 1, w)); if (Math.abs(i) < 3) L.push(bx(-3, 0, i, 1, 2.4, 1, w), bx(3, 0, i, 1, 2.4, 1, w)); if (i % 2 === 0) L.push(bx(i, 2.4, -3, 1, 0.6, 1, w), bx(i, 2.4, 3, 1, 0.6, 1, w)); }
+      [[-3, -3], [3, -3], [-3, 3], [3, 3]].forEach(([x, z]) => L.push(bx(x, 0, z, 1.8, 4.2, 1.8, t), bx(x, 4.2, z, 2.2, 0.5, 2.2, "#ff5a63"), bx(x, 4.7, z, 1.2, 1.2, 1.2, "#ff7a84"))); L.push(bx(0, 0, 3, 1.6, 1.9, 1.2, "#8a5a3c"), bx(0, 0, 0, 2.6, 3, 2.6, t), bx(0, 3, 0, 3, 0.5, 3, "#ffd23f")); return 4.2; }],
+    ["🗼", "Гэрэлт цамхагийн эрэг", (L) => { for (let y = 0; y < 8; y++) L.push(bx(0, y * 1.1, 0, 2.4 - y * 0.12, 1.1, 2.4 - y * 0.12, y % 2 ? "#ffffff" : "#ff5a63")); L.push(bx(0, 8.8, 0, 1.9, 1.2, 1.9, "#ffe27a"), bx(0, 10, 0, 2.2, 0.5, 2.2, "#3b2f4a"), bx(0, 0, 1.25, 0.9, 1.6, 0.1, "#8a5a3c")); return 1.8; }],
+    ["🌳", "Модон байшингийн ой", (L) => { L.push(bx(0, 0, 0, 1.6, 6, 1.6, "#9a6a40"), bx(0, 6, 0, 7, 0.4, 7, "#c2814a"), bx(0, 6.4, 0, 4, 2.6, 4, "#ffcf8f"), bx(0, 9, 0, 4.8, 0.6, 4.8, "#ff7a5c"), bx(0, 6.4, 2.02, 1, 1.6, 0.05, "#8a5a3c"),
+      bx(0, 9.6, 0, 6, 2.4, 6, "#5cc062"), bx(2.4, 7.4, -1.6, 3, 2.4, 3, "#4caf50"), bx(-2.4, 7.4, 1.4, 2.6, 2.2, 2.6, "#6ccf6a")); for (let y = 0; y < 6; y += 0.6) L.push(bx(1.2, y, 0.9, 0.7, 0.12, 0.2, "#7a5030")); return 2; }],
+    ["🔺", "Пирамидын нууц", (L) => { for (let k = 0; k < 6; k++) L.push(bx(0, k * 0.9, 0, 9 - k * 1.5, 0.9, 9 - k * 1.5, k % 2 ? "#f0cd88" : "#e2b46c")); L.push(bx(0, 0, 4.5, 1.4, 1.8, 0.2, "#3b2f4a"), bx(0, 5.4, 0, 0.8, 0.8, 0.8, "#ffd23f")); return 4.6; }],
+    ["🌬️", "Салхин тээрмийн тал", (L) => { L.push(bx(0, 0, 0, 3.4, 5, 3.4, "#fff6e0"), bx(0, 5, 0, 3.8, 0.6, 3.8, "#ff8c42"), bx(0, 5.6, 0, 2.4, 1.2, 2.4, "#ff9f5a"), bx(0, 0, 1.72, 1, 1.8, 0.05, "#8a5a3c"), bx(0, 2.6, 1.72, 0.9, 0.9, 0.05, "#7fd3ff")); return 2.4; },
+      (g, R, live) => { const bl = new T.Group(); bl.add(K.vox([[0, 2.2, 0, 0.6, 4.4, 0.12, "#ffffff"], [0, -2.2, 0, 0.6, 4.4, 0.12, "#ffffff"], [2.2, 0, 0, 4.4, 0.6, 0.12, "#ffffff"], [-2.2, 0, 0, 4.4, 0.6, 0.12, "#ffffff"], [0, 0, 0, 0.7, 0.7, 0.4, "#8a5a3c"]])); bl.position.set(0, 4.4, 1.9); g.add(bl); live(bl, (dt, t) => { bl.rotation.z = t * 1.2; }); }],
+    ["💎", "Эрдэнэсийн арал", (L) => { L.push(bx(0, 0, 0, 3.2, 1, 3.2, "#c9c3b5"), bx(0, 1, 0, 2.4, 1.2, 1.6, "#a8683a"), bx(0, 2.2, 0, 2.5, 0.5, 1.7, "#c2814a"), bx(0, 1.5, 0.82, 0.4, 0.5, 0.05, "#ffd23f"), bx(-1.2, 1, 1.2, 0.5, 0.5, 0.5, "#4cc9f0"), bx(1.3, 1, -1.1, 0.6, 0.6, 0.6, "#ff5a8a"), bx(1.4, 1, 1.2, 0.45, 0.45, 0.45, "#3fdc8a")); return 2; },
+      (g, R, live) => { for (let i = 0; i < 4; i++) { const gm = mesh(K.geo("gem", () => new T.OctahedronGeometry(0.4)), K.m(["#4cc9f0", "#ff5a8a", "#3fdc8a", "#ffd23f"][i], { e: ["#4cc9f0", "#ff5a8a", "#3fdc8a", "#ffd23f"][i], ei: 0.6, r: 0.3 })); gm.position.set(Math.cos(i * 1.57) * 2.4, 3.4, Math.sin(i * 1.57) * 2.4); g.add(gm); live(gm, (dt, t) => { gm.rotation.y = t * 2; gm.position.y = 3.4 + Math.sin(t * 2 + i) * 0.3; }); } }],
+    ["🍄", "Аварга мөөгний ой", (L) => { [[0, 0, 5, "#ff5a63"], [-3, 2, 3.4, "#ffb020"], [3, 1.5, 4, "#b392ff"], [1.5, -2.5, 2.6, "#4cc9f0"]].forEach(([x, z, h, c]) => { L.push(bx(x, 0, z, 0.9, h, 0.9, "#fff6e0"), bx(x, h, z, h * 0.8, 0.8, h * 0.8, c), bx(x, h + 0.8, z, h * 0.5, 0.5, h * 0.5, c), bx(x + h * 0.2, h + 0.5, z + h * 0.42, 0.4, 0.3, 0.05, "#ffffff")); }); return 3.4; }],
+    ["🌈", "Солонгон гүүр", (L) => { ["#ff5a63", "#ff9f1c", "#ffd23f", "#3fdc8a", "#4cc9f0", "#7b61ff"].forEach((c, k) => { const r = 6 - k * 0.6; for (let a = 0; a <= 16; a++) { const th = Math.PI * a / 16; L.push([Math.cos(th) * r, Math.sin(th) * r * 0.9 + 0.3, 0, 0.75, 0.75, 1.2, c]); } }); L.push(bx(-6.3, 0, 0, 1.6, 0.6, 1.6, "#ffffff"), bx(6.3, 0, 0, 1.6, 0.6, 1.6, "#ffffff")); return 0; }],
+    ["💧", "Хүрхрээтэй хад", (L) => { L.push(bx(0, 0, -1, 8, 7, 3, "#8d8a9e"), bx(-2.6, 7, -1, 2.8, 1, 3, "#5cc062"), bx(2.6, 7, -1, 2.8, 1, 3, "#5cc062"), bx(0, 0, 1.6, 6, 0.3, 3, "#4cbcef")); return 4; },
+      (g, R, live) => { const wf = mesh(K.geo("wf", () => new T.BoxGeometry(2.2, 7, 0.4)), K.m("#7fd3ff", { e: "#4cbcef", ei: 0.4, op: 0.8 })); wf.position.set(0, 3.6, 0.6); g.add(wf); live(wf, (dt, t) => { wf.material.emissiveIntensity = 0.35 + Math.sin(t * 6) * 0.12; }); }],
+    ["🔭", "Одон орны толгод", (L) => { L.push(bx(0, 0, 0, 4.6, 4, 4.6, "#e9ecff"), bx(0, 0, 2.32, 1.2, 1.9, 0.05, "#5b6bd8")); return 2.8; },
+      (g, R, live) => { const d = mesh(K.geo("odome", () => new T.SphereGeometry(2.3, 16, 8, 0, TAU, 0, Math.PI / 2)), K.m("#c9d0ff", { r: 0.5, flat: true })); d.position.y = 4; g.add(d); const sc = K.vox([[0, 0, 0, 0.7, 0.7, 3.4, "#5b6bd8"]]); sc.position.set(0, 5.4, 1); sc.rotation.x = -0.7; g.add(sc); live(sc, (dt, t) => { sc.rotation.y = Math.sin(t * 0.4) * 0.8; }); }],
+    ["🌸", "Цэцэгт бөмбөгөр", (L) => { for (let a = 0; a < 12; a++) { const th = a / 12 * TAU; L.push(bx(Math.cos(th) * 3.4, 0, Math.sin(th) * 3.4, 0.4, 3, 0.4, "#ffffff")); } [[0, 0], [1.4, 0.8], [-1.2, -1], [0.5, -1.6], [-1.6, 1]].forEach(([x, z], i) => L.push(bx(x, 0, z, 0.25, 0.9, 0.25, "#4f9a3a"), bx(x, 0.9, z, 0.7, 0.5, 0.7, ["#ff5a8a", "#ffd23f", "#b392ff", "#ff8c42", "#4cc9f0"][i]))); return 3.6; },
+      (g) => { const d = mesh(K.geo("gdome", () => new T.SphereGeometry(3.6, 18, 9, 0, TAU, 0, Math.PI / 2)), K.m("#dff6ff", { op: 0.35, r: 0.1 })); d.position.y = 2.6; g.add(d); }],
+    ["🌋", "Галт уулын агуй", (L) => { L.push(bx(-2.6, 0, 0, 2.4, 4, 4, "#7a5a4a"), bx(2.6, 0, 0, 2.4, 4, 4, "#7a5a4a"), bx(0, 4, 0, 7.6, 1.8, 4, "#8a6a58"), bx(0, 5.8, 0, 5, 1.4, 3.4, "#9a7a66"), bx(0, 0, -1.8, 2.8, 3.6, 0.4, "#3b2f4a"), bx(0, 7.2, 0, 2.4, 0.3, 2.4, "#ffb020")); return 4.2; }],
+  ];
+  const SKYV = [["#3f9ef0", "#8fd0ff", "#d9f1ff"], ["#3f97e8", "#ffcf8f", "#ffe6c2"], ["#7299ee", "#ffc2da", "#ffeef4"], ["#3ea8e0", "#b5ecd6", "#e8fff3"], ["#6788ee", "#c6bcff", "#eeeaff"]];
+  const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  K.place = (key, lv) => PLACES[(hash(key) + lv * 5) % PLACES.length];
+  K.explore = (o) => {
+    const theme = K.theme || X.lab?.w || "", TH = WORLDS[theme] || {}, seed = hash((o.key || "") + "|" + o.lv), R = rnd(seed), PL = K.place(o.key || "", o.lv);
+    const N = 36, C = 1.25, HALF = (N * C) / 2, STEP = 0.5;
+    const EG = new T.Group(); EG.userData.ns = 1; X.g.add(EG);
+    const live = (obj, fn) => K.live(obj, fn);
+    // тэнгэр (ертөнцийн өнгө эсвэл үеийн өдрийн цаг)
+    const skyC = TH.sky || SKYV[(seed >>> 3) % SKYV.length], skc = canvas(4, 512), sx = skc.getContext("2d"), sg = sx.createLinearGradient(0, 0, 0, 512);
+    sg.addColorStop(0, skyC[0]); sg.addColorStop(0.32, skyC[1]); sg.addColorStop(0.5, skyC[2]); sg.addColorStop(1, skyC[2]); sx.fillStyle = sg; sx.fillRect(0, 0, 4, 512);
+    const sky = mesh(new T.SphereGeometry(150, 32, 16), new T.MeshBasicMaterial({ map: ctex(skc), side: T.BackSide, fog: false, depthWrite: false, toneMapped: false })); sky.renderOrder = -10; sky.raycast = () => {}; EG.add(sky);
+    const sc = X.g.parent, fog0 = sc?.fog ? [sc.fog.color.clone(), sc.fog.near, sc.fog.far, sc.background] : null;
+    if (sc?.fog) { sc.fog.color.copy(X.col(skyC[2])); sc.fog.near = 30; sc.fog.far = 110; sc.background = X.col(skyC[2]); }
+    // газрын өндөр (шоо бүр STEP өндөр): төв нь тэгш, тойрон толгод, захдаа хана
+    const ph1 = R() * 6, ph2 = R() * 6, HT = new Int8Array(N * N);
+    const idx = (i, j) => j * N + i, cxz = (i) => -HALF + (i + 0.5) * C, cell = (x) => Math.floor((x + HALF) / C);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = cxz(i), z = cxz(j), r = Math.hypot(x, z);
+      let h = r < 10 ? 0 : Math.max(0, Math.round((Math.sin(x * 0.35 + ph1) + Math.cos(z * 0.3 + ph2) + 1.2) * (r - 10) / 6));
+      if (r > HALF - 2.5) h = Math.max(h, 6); HT[idx(i, j)] = Math.min(8, h); }
+    const hAt = (x, z) => { const i = cell(x), j = cell(z); return i < 0 || j < 0 || i >= N || j >= N ? 99 : HT[idx(i, j)]; };
+    const gc = TH.ground || PAL.grass, side = shade(gc[1], -0.25);
+    const im = new T.InstancedMesh(BOX(), new T.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), N * N), col = new T.Color();
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const h = HT[idx(i, j)], hh = (h + 1) * STEP;
+      m4.compose(v3.set(cxz(i), hh / 2 - STEP, cxz(j)), q4.identity(), s3.set(C * 0.985, hh, C * 0.985)); im.setMatrixAt(idx(i, j), m4);
+      col.set(h >= 5 ? side : gc[(i * 7 + j * 3) % 3]).convertSRGBToLinear(); im.setColorAt(idx(i, j), col); }
+    im.instanceColor.needsUpdate = true; im.receiveShadow = true; im.userData.ns = 1; EG.add(im);
+    // ертөнцийн чимэглэл (өөр seed) — газрын өндөрт суулгана
+    const DG = new T.Group(); EG.add(DG); K.decor(theme || "nature", seed % 997, DG);
+    for (const c of DG.children) { if (c.userData.ray) { c.visible = false; continue; } const h = hAt(c.position.x, c.position.z); if (h < 99) c.position.y += h * STEP; }
+    // онцлох газар (z = −9)
+    const LG = new T.Group(); LG.position.set(0, 0, -9); EG.add(LG); const LL = []; const lr = PL[2](LL); LG.add(K.vox(LL)); PL[3]?.(LG, R, live);
+    // мөргөлдөх тойргууд (xz): чимэглэл + онцлох газар
+    const circ = []; const bb = new T.Box3(), bs = new T.Vector3();
+    for (const c of DG.children) { bb.setFromObject(c); if (bb.isEmpty() || bb.min.y > 2.5 + hAt(c.position.x, c.position.z) * STEP) continue; bb.getSize(bs); const r = Math.min(3, Math.max(bs.x, bs.z) / 2 * 0.8); if (r > 0.25) circ.push([c.position.x, c.position.z, r]); }
+    if (lr) circ.push([0, -9, lr]);
+    // одод (5) — алхаж хүрч болох газарт
+    const starG = K.geo("estar", () => new T.OctahedronGeometry(0.42)), starM = K.m("#ffd23f", { e: "#ffb400", ei: 0.9, r: 0.3 }), stars = [];
+    for (let k = 0; stars.length < 5 && k < 400; k++) { const a = R() * TAU, d = 5 + R() * 13, x = Math.sin(a) * d, z = Math.cos(a) * d, h = hAt(x, z);
+      if (h > 3 || circ.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 1) || stars.some((s) => Math.hypot(s.x - x, s.z - z) < 4)) continue;
+      const m = mesh(starG, starM); m.position.set(x, h * STEP + 1, z); EG.add(m); const ph = R() * 6; stars.push({ m, x, z, got: false }); live(m, (dt, t) => { m.rotation.y = t * 2.4; m.position.y = hAt(x, z) * STEP + 1 + Math.sin(t * 2.5 + ph) * 0.18; }); }
+    // хаалга (бүх од олдоход онцлох газрын өмнө)
+    const PZ = -9 + Math.max(lr, 1.5) + 2, portal = new T.Group(); portal.position.set(0, hAt(0, PZ) * STEP, PZ); portal.visible = false; EG.add(portal);
+    const ring = mesh(K.geo("pring2", () => new T.TorusGeometry(1.3, 0.22, 10, 40)), K.m("#b392ff", { e: "#7b61ff", ei: 1 })); ring.position.y = 1.5; portal.add(ring);
+    const disc = mesh(K.geo("pdisc", () => new T.CircleGeometry(1.15, 32)), new T.MeshBasicMaterial({ color: X.col("#e9e3ff"), transparent: true, opacity: 0.7, side: T.DoubleSide, toneMapped: false })); disc.position.y = 1.5; portal.add(disc);
+    live(portal, (dt, t) => { ring.rotation.z = t; disc.material.opacity = 0.55 + Math.sin(t * 4) * 0.2; });
+    // HUD: буцах, одны тоо, газрын нэр, жойстик
+    const hud = X.hud(`<div class="abx"><button type="button" class="abx-b abx-back" data-x="back" aria-label="Тоглоом руу буцах">↩️</button>
+      <div class="abx-top"><b>${PL[0]} ${PL[1]}</b><span class="abx-st">⭐ 0 / ${stars.length}</span></div>
+      <div class="abx-tip">Одуудыг цуглуулаад хаалгаар гараарай!</div>
+      <div class="abx-joy" aria-label="Ботгыг алхуулах"><i></i></div></div>`);
+    if (!document.getElementById("abx-css")) { const st = document.createElement("style"); st.id = "abx-css"; st.textContent = `
+.abx{position:absolute;inset:0;pointer-events:none;font:800 15px/1.2 Manrope,system-ui,sans-serif;color:#3b2f4a;-webkit-user-select:none;user-select:none}
+.abx-b{position:absolute;left:max(12px,env(safe-area-inset-left));top:12px;width:64px;height:64px;border:0;border-radius:22px;background:linear-gradient(180deg,#fff,#fff3da);box-shadow:0 6px 0 #e0c79a,0 10px 18px -8px rgba(59,47,74,.5);font-size:30px;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.abx-top{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 16px;border-radius:18px;background:rgba(255,255,255,.93);box-shadow:0 6px 18px -8px rgba(59,47,74,.45);white-space:nowrap}
+.abx-top b{font-size:16px}.abx-st{font-size:20px;color:#b7791f}
+.abx-tip{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:7px 14px;border-radius:14px;background:rgba(255,255,255,.88);font-size:13px;white-space:nowrap}
+.abx-joy{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:rgba(255,255,255,.35);border:3px solid rgba(255,255,255,.85);box-shadow:0 8px 24px -10px rgba(59,47,74,.5);pointer-events:auto;touch-action:none}
+.abx-joy i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:linear-gradient(180deg,#fff,#ffe6b3);box-shadow:0 4px 0 #e0c79a}
+@media (max-width:560px){.abx-top{top:84px}.abx-top b{font-size:14px}.abx-tip{bottom:160px;font-size:12px}.abx-joy{width:120px;height:120px}}
+@media (max-height:520px){.abx-tip{display:none}.abx-joy{width:108px;height:108px}}`; document.head.append(st); }
+    const $st = hud.querySelector(".abx-st"), $tip = hud.querySelector(".abx-tip"), joy = hud.querySelector(".abx-joy"), knob = joy.querySelector("i");
+    let jx = 0, jz = 0, jid = null, tgt = null, keys = new Set(), done = false, got = 0;
+    const jset = (e) => { const r = joy.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), m = r.width / 2, l = Math.hypot(dx, dy), k = l > m ? m / l : 1;
+      jx = (dx * k) / m; jz = (dy * k) / m; knob.style.transform = `translate(${dx * k * 0.6}px,${dy * k * 0.6}px)`; tgt = null; };
+    joy.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); jid = e.pointerId; try { joy.setPointerCapture(jid); } catch {} audio(); jset(e); });
+    joy.addEventListener("pointermove", (e) => { if (e.pointerId === jid) jset(e); });
+    const jend = (e) => { if (e.pointerId !== jid) return; jid = null; jx = jz = 0; knob.style.transform = ""; };
+    joy.addEventListener("pointerup", jend); joy.addEventListener("pointercancel", jend); joy.addEventListener("lostpointercapture", jend);
+    const KM = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+    const kd = (e) => { if (!KM[e.code] || !hud.isConnected) return; e.preventDefault(); keys.add(e.code); tgt = null; }, ku = (e) => keys.delete(e.code);
+    addEventListener("keydown", kd); addEventListener("keyup", ku);
+    const hero = o.hero, hp = new T.Vector3(0, 0, 6); hero.set([0, 0, 6]); hero.look(null);
+    const plane = new T.Plane(new T.Vector3(0, 1, 0), 0), hit = new T.Vector3();
+    const stop = (won) => {
+      if (done) return; done = true; removeEventListener("keydown", kd); removeEventListener("keyup", ku); hero.drive?.(0, 0);
+      const all = []; EG.traverse((m) => all.push(m)); EG.parent?.remove(EG); hud.remove(); // салгасан биетийн K.live автоматаар зогсоно
+      all.forEach((m) => { if (m !== EG && m.parent) m.parent.remove(m); });
+      all.forEach((m) => { if (m.geometry && !m.geometry.userData?.shared) m.geometry.dispose?.(); });
+      if (sc?.fog && fog0) { sc.fog.color.copy(fog0[0]); sc.fog.near = fog0[1]; sc.fog.far = fog0[2]; sc.background = fog0[3]; }
+      o.onExit?.(won);
+    };
+    hud.querySelector('[data-x="back"]').addEventListener("click", (e) => { e.stopPropagation(); sfx("tap"); stop(false); });
+    K.say(PL[1] + "! Одуудыг цуглуулаарай.", 0.85); X.note(`${PL[0]} Шинэ газар: «${PL[1]}» — ${stars.length} одыг олж цуглуулаад хаалгаар гараарай!`);
+    live(EG, (dt) => {
+      if (done) return;
+      let mx = jx, mz = jz; for (const k of keys) { mx += KM[k][0]; mz += KM[k][1]; }
+      if (tgt && !mx && !mz) { const dx = tgt[0] - hp.x, dz = tgt[1] - hp.z, l = Math.hypot(dx, dz); if (l < 0.3) tgt = null; else { mx = dx / l; mz = dz / l; } }
+      const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+      if (l > 0.08) {
+        const sp = 4.6 * dt, ch = hAt(hp.x, hp.z), ok = (x, z) => { const h = hAt(x, z); return h - ch <= 1 && !circ.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 0.45); };
+        const nx = hp.x + mx * sp, nz = hp.z + mz * sp;
+        if (ok(nx, nz)) { hp.x = nx; hp.z = nz; } else if (ok(nx, hp.z)) hp.x = nx; else if (ok(hp.x, nz)) hp.z = nz; else tgt = null;
+        hero.drive?.(mx, mz);
+      } else hero.drive?.(0, 0);
+      const gy = hAt(hp.x, hp.z) * STEP; hp.y += (gy - hp.y) * Math.min(1, dt * 14); hero.g.position.set(hp.x, hp.y, hp.z);
+      const zz = X.size(), por = zz.w / zz.h < 0.9; // босоо дэлгэцэнд илүү холоос, дээрээс — эргэн тойрон харагдана
+      X.view([hp.x, hp.y + (por ? 9.5 : 6.6), hp.z + (por ? 12.5 : 10)], [hp.x, hp.y + 0.8, hp.z - (por ? 2.5 : 1.6)]);
+      for (const s of stars) if (!s.got && Math.hypot(s.x - hp.x, s.z - hp.z) < 1.15) { s.got = true; got++; K.fx?.sparkle?.([s.x, s.m.position.y, s.z], 24); sfx("coin"); K.trash ? K.trash(s.m) : (s.m.visible = false);
+        $st.textContent = `⭐ ${got} / ${stars.length}`; $st.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 380 });
+        if (got >= stars.length) { portal.visible = true; K.grow?.(portal); sfx("fanfare"); $tip.textContent = "✨ Хаалга нээгдлээ — хаалга руу ор!"; K.say("Хаалга нээгдлээ!", 0.85); } }
+      if (portal.visible && Math.hypot(hp.x, hp.z - PZ) < 1.3) { sfx("whoosh"); stop(true); }
+    });
+    return {
+      stop, kill() { o.onExit = null; stop(false); }, _t: { stars, pz: PZ, place: PL[1], tp(x, z) { hp.x = x; hp.z = z; } }, // _t — тестэд // kill — туршилт солигдоход (onExit-гүй)
+      tap(info) { if (done || !info?.ray) return false; if (info.ray.intersectPlane(plane, hit)) { tgt = [hit.x, hit.z]; return true; } return false; },
+    };
+  };
+
+  // одот тэнгэр (сансар): тэнгэрийн бөмбөрцөг дээрх анивчих одод
+  const starField = () => { const N = 600, g = new T.BufferGeometry(), p = new Float32Array(N * 3), R = rnd(99);
+    for (let i = 0; i < N; i++) { const th = R() * TAU, ph = Math.acos(lerp(-0.15, 1, R())), r = 140; p[i * 3] = Math.sin(ph) * Math.cos(th) * r; p[i * 3 + 1] = Math.cos(ph) * r; p[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r; }
+    g.setAttribute("position", new T.BufferAttribute(p, 3));
+    const m = new T.PointsMaterial({ size: 1.6, map: sparkTex(), transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false, toneMapped: false, color: X.col("#ffffff") });
+    const pts = new T.Points(g, m); pts.frustumCulled = false; pts.renderOrder = -9; wg.add(pts); K.live(pts, (dt, t) => { m.opacity = 0.75 + Math.sin(t * 1.7) * 0.2; pts.rotation.y = t * 0.004; }); };
   K.world = (o = {}) => {
-    const md = PAL.mood[o.mood] || PAL.mood.day, R = rnd(o.seed || 7), sand = o.ground === "sand", gcol = sand ? PAL.sand : o.ground && o.ground[0] === "#" ? [o.ground, shade(o.ground, -0.1), shade(o.ground, 0.15)] : PAL.grass;
+    // TH — лабораторийн ертөнц (каталогийн 4-р багана → X.lab.w, эсвэл o.theme): тэнгэр, газар, толгод, чимэглэл
+    const theme = o.theme || X.lab?.w || "", TH = WORLDS[theme] || null; K.theme = theme;
+    const md0 = PAL.mood[o.mood] || PAL.mood.day, md = TH?.sky ? { sky: TH.sky, hills: TH.hills || md0.hills, mount: TH.mount || md0.mount } : md0;
+    const R = rnd(o.seed || 7), sand = !TH?.ground && o.ground === "sand", gcol = TH?.ground || (sand ? PAL.sand : o.ground && o.ground[0] === "#" ? [o.ground, shade(o.ground, -0.1), shade(o.ground, 0.15)] : PAL.grass);
     const add = (m, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); wg.add(m); return m; };
-    const sc = X.g.parent; if (sc?.fog) { sc.fog.color.copy(X.col(md.sky[2])); sc.fog.near = 36; sc.fog.far = 132; sc.background = X.col(md.sky[2]); }
+    const sc = X.g.parent; if (sc?.fog) { sc.fog.color.copy(X.col(md.sky[2])); sc.fog.near = TH?.fog?.[0] ?? 36; sc.fog.far = TH?.fog?.[1] ?? 132; sc.background = X.col(md.sky[2]); }
     // тэнгэр: босоо градиент бөмбөрцөг
     const skc = canvas(4, 512), sx = skc.getContext("2d"), sg = sx.createLinearGradient(0, 0, 0, 512);
     sg.addColorStop(0, md.sky[0]); sg.addColorStop(0.3, md.sky[1]); sg.addColorStop(0.49, md.sky[2]); sg.addColorStop(1, md.sky[2]); sx.fillStyle = sg; sx.fillRect(0, 0, 4, 512);
     const sky = add(mesh(new T.SphereGeometry(150, 32, 16), new T.MeshBasicMaterial({ map: ctex(skc), side: T.BackSide, fog: false, depthWrite: false, toneMapped: false }))); sky.renderOrder = -10;
     K.sky = sky; // хуучин API-тай нийцэл: тэнгэрийн mesh
     // нар: инээмсэглэсэн царай, туяа, гэрэлтэлт
-    if (o.sun !== false) {
+    if (o.sun !== false && TH?.sun !== false) {
       const sp = new T.Vector3(-0.5, 0.16, -1).normalize().multiplyScalar(132);
       const sv = canvas(256, 256), s2 = sv.getContext("2d"), gr = s2.createRadialGradient(108, 100, 8, 128, 128, 122);
       gr.addColorStop(0, "#fffbe3"); gr.addColorStop(0.55, "#ffe26b"); gr.addColorStop(1, "#ffc43a"); s2.fillStyle = gr; s2.beginPath(); s2.arc(128, 128, 122, 0, TAU); s2.fill();
@@ -690,11 +1187,12 @@ function kit(X) {
     for (let i = 0; i < 60; i++) { const x = R() * 512, y = R() * 512, r = 26 + R() * 70, c = i % 2 ? gcol[1] : gcol[2];
       for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) { const g2 = gx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); g2.addColorStop(0, hexA(c, 0.5)); g2.addColorStop(1, hexA(c, 0)); gx.fillStyle = g2; gx.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r); } }
     for (let i = 0; i < 1400; i++) { gx.fillStyle = i % 3 ? hexA(gcol[2], 0.55) : hexA(gcol[1], 0.6); gx.fillRect(R() * 512, R() * 512, 2, 3 + R() * 4); }
+    if (TH?.grid) { gx.strokeStyle = hexA(TH.grid, 0.55); gx.lineWidth = 3; for (let k = 0; k <= 512; k += 64) { gx.beginPath(); gx.moveTo(k, 0); gx.lineTo(k, 512); gx.moveTo(0, k); gx.lineTo(512, k); gx.stroke(); } }
     const gt = ctex(gc); gt.wrapS = gt.wrapT = T.RepeatWrapping;
     let inner = 9.5; // цэцэг, өвсийг тоглоомын талбайгаас холдуулах радиус
     if (o.island) {
       // далай + арал (элсэн эрэг, ногоон орой, хөөсөн цагираг)
-      const wt = K.waterTex(28, 28);
+      const wt = K.waterTex(28, 28, TH?.sea, theme === "space");
       const sea = add(mesh(new T.CircleGeometry(140, 64), new T.MeshStandardMaterial({ map: wt, roughness: 0.25, metalness: 0.05 })), 0, -0.42, 0); sea.rotation.x = -Math.PI / 2; sea.userData.rs = 1;
       K.live(wg, (dt, t) => { wt.offset.set(t * 0.012, t * 0.02); });
       const isl = new T.Group(); isl.scale.set(1.38, 1, 1); isl.position.z = 0.6; wg.add(isl);
@@ -719,18 +1217,18 @@ function kit(X) {
     }
     // толгод (давхар эгнээ) ба хол уулс (оройдоо цастай)
     const hillGeo = K.geo("hill", () => new T.SphereGeometry(1, 36, 12, 0, TAU, 0, Math.PI / 2));
-    const hc = o.hills === "dunes" || o.mood === "gold" ? PAL.mood.gold.hills : md.hills;
-    for (let i = 0; i < 22; i++) {
+    const hc = TH?.hills || (o.hills === "dunes" || o.mood === "gold" ? PAL.mood.gold.hills : md.hills);
+    for (let i = 0; i < (TH?.hills === false ? 0 : 22); i++) {
       // намхан толгод — тэнгэрийн зурвас (нар, үүл, уул) харагдана; арал дээр ойрын толгод байхгүй (далай харагдана)
       const th = lerp(-1.45, 1.45, i / 21) + (R() - 0.5) * 0.12, far = i % 2, dist = (far ? 52 : 28) + R() * (far ? 26 : 12) + (o.island ? 26 : 0), r = (far ? 14 : 8) + R() * (far ? 14 : 7);
       if (o.island && !far) continue;
       const h = mesh(hillGeo, K.m(hc[i % hc.length], { r: 1 })); h.scale.set(r * (1.4 + R() * 0.6), r * (far ? 0.24 + R() * 0.14 : 0.17 + R() * 0.12), r); add(h, Math.sin(th) * dist * 1.15, o.island ? -0.6 : -0.25, -Math.cos(th) * dist - 4);
     }
     const mtGeo = K.geo("mt", () => new T.ConeGeometry(1, 1, 7, 1));
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < (TH?.mount === false ? 0 : 7); i++) {
       const th = lerp(-1.0, 1.0, i / 6) + (R() - 0.5) * 0.2, dist = 92 + R() * 18, h = 20 + R() * 16, r = 20 + R() * 14, x = Math.sin(th) * dist * 1.1, z = -Math.cos(th) * dist, ry = R() * 3;
       const m = mesh(mtGeo, K.m(md.mount, { r: 1, flat: true })); m.scale.set(r, h, r * 0.8); m.rotation.y = ry; add(m, x, h / 2 - 1, z);
-      if (o.mood !== "gold") { const c = mesh(mtGeo, K.m(PAL.snow, { r: 0.9, flat: true })); c.scale.set(r * 0.34, h * 0.34, r * 0.27); c.rotation.y = ry; add(c, x, h - 1 - h * 0.17, z); }
+      if (o.mood !== "gold" && TH?.snow !== false) { const c = mesh(mtGeo, K.m(PAL.snow, { r: 0.9, flat: true })); c.scale.set(r * 0.34, h * 0.34, r * 0.27); c.rotation.y = ry; add(c, x, h - 1 - h * 0.17, z); }
     }
     // гэр
     const gerAt = (x, z, s = 1, ry = 0) => {
@@ -741,37 +1239,37 @@ function kit(X) {
       const door = mesh(K.geo("gdoor", () => new T.BoxGeometry(0.95, 1.2, 0.14)), K.m(PAL.door, { r: 0.6 })); door.position.set(0, 0.62, 2.2); gg.add(door);
       gg.scale.setScalar(s); gg.rotation.y = ry; gg.traverse((m) => { if (m.isMesh) m.userData.cs = 1; }); add(gg, x, 0, z); return gg;
     };
-    if (!o.island) [[-12.5, -12, 0.95, 0.35], [13.5, -14, 0.85, -0.4]].slice(0, o.gers ?? 2).forEach(([x, z, s, ry]) => gerAt(x, z, s, ry));
+    if (!o.island) [[-12.5, -12, 0.95, 0.35], [13.5, -14, 0.85, -0.4]].slice(0, TH?.gers != null ? Math.min(TH.gers, o.gers ?? 2) : o.gers ?? 2).forEach(([x, z, s, ry]) => gerAt(x, z, s, ry));
     // үүл (хөвсгөр бөмбөлгүүд — аажмаар нүүнэ)
     const clouds = [];
-    for (let i = 0; i < 8; i++) { const cg = new T.Group(), n = 4 + (i % 3), M = K.m("#ffffff", { r: 1, e: "#eef6ff", ei: 0.55 });
+    for (let i = 0; i < (TH?.clouds === false ? 0 : 8); i++) { const cg = new T.Group(), n = 4 + (i % 3), M = K.m("#ffffff", { r: 1, e: "#eef6ff", ei: 0.55 });
       for (let k = 0; k < n; k++) { const m = mesh(K.unit(16), M); const s = 2 + R() * 2; m.scale.set(s * 1.25, s * 0.78, s); m.position.set((k - n / 2) * 2.3 + R(), R() * 1.1, (R() - 0.5) * 2); cg.add(m); }
       cg.scale.setScalar(0.8 + R() * 0.6); add(cg, -80 + i * 22 + R() * 8, 13 + R() * 10, -48 - R() * 30); clouds.push({ g: cg, v: 0.5 + R() * 0.9 }); }
     // цэцэг, өвсний сэвсгэр — тоглоомын талбайгаас гадна (урд, хажуу, ар)
     const spots = []; const okSpot = (x, z) => (o.river && Math.abs(x) < o.river / 2 + 0.9 ? false : o.island ? Math.hypot(x / 1.38, z - 0.6) < 9.6 && (z > 4.2 || Math.abs(x) > 8.6) : z > 5 || z < -7 || Math.abs(x) > inner);
     for (let i = 0; spots.length < 360 && i < 5000; i++) { const x = (R() - 0.5) * 44, z = -16 + R() * 24.5; if (okSpot(x, z)) spots.push([x, z]); }
-    const fls = spots.slice(0, 150); PAL.flower.forEach((hex, k) => { const mine = fls.filter((_, i) => i % PAL.flower.length === k);
+    const FLC = TH?.flowers || PAL.flower, fls = spots.slice(0, FLC.length ? 150 : 0); FLC.forEach((hex, k) => { const mine = fls.filter((_, i) => i % FLC.length === k);
       if (mine.length) inst(flowerGeo(hex), K.m("#ffffff", { r: 0.8, vc: true }), mine.length, (mm, i) => mm.compose(v3.set(mine[i][0], 0, mine[i][1]), q4.setFromEuler(e3.set(0, R() * 6, 0)), s3.setScalar(1.1 + R() * 0.8)), wg); });
-    const tuftGeo = K.geo("tuft", () => { const items = [], cone = new T.ConeGeometry(0.06, 0.6, 3, 1).translate(0, 0.3, 0), lo = lin(sand ? "#b9a24a" : "#5b9c43"), hi = lin(sand ? "#e9dd8c" : "#c2ef97");
+    const tuftGeo = K.geo("tuft" + (TH?.tuft || (sand ? "s" : "")), () => { const items = [], cone = new T.ConeGeometry(0.06, 0.6, 3, 1).translate(0, 0.3, 0), lo = lin(TH?.tuft?.[0] || (sand ? "#b9a24a" : "#5b9c43")), hi = lin(TH?.tuft?.[1] || (sand ? "#e9dd8c" : "#c2ef97"));
       for (let i = 0; i < 5; i++) { const a = i * TAU / 5 + 0.3; items.push({ geo: cone, m: m4.clone().compose(v3.set(Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05), q4.setFromEuler(e3.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35)), s3.set(1, 0.8 + (i % 3) * 0.25, 1)), c: (y) => { const k = clamp(y / 0.6, 0, 1); return [lerp(lo[0], hi[0], k), lerp(lo[1], hi[1], k), lerp(lo[2], hi[2], k)]; } }); }
       const out = merge(items); cone.dispose(); return out; });
-    const tufts = spots.slice(150).map(([x, z]) => ({ x, z, ry: R() * 6, s: 0.9 + R() * 1.1, ph: R() * 6 }));
+    const tufts = TH?.tufts === false ? [] : spots.slice(150).map(([x, z]) => ({ x, z, ry: R() * 6, s: (0.9 + R() * 1.1) * (TH?.tuftS || 1), ph: R() * 6 }));
     const tIM = tufts.length ? inst(tuftGeo, K.m("#ffffff", { r: 0.85, vc: true }), tufts.length, (mm, i) => mm.compose(v3.set(tufts[i].x, 0, tufts[i].z), q4.setFromEuler(e3.set(0, tufts[i].ry, 0)), s3.setScalar(tufts[i].s)), wg) : null;
     tIM?.instanceMatrix.setUsage(T.DynamicDrawUsage);
     // эрвээхэй (2), шувуу (3), хөвөх оч
     const wingTex = (c1, c2) => { const c = canvas(128, 128), x = c.getContext("2d"), g2 = x.createRadialGradient(10, 64, 6, 30, 64, 120); g2.addColorStop(0, c2); g2.addColorStop(1, c1); x.fillStyle = g2;
       x.beginPath(); x.moveTo(4, 64); x.bezierCurveTo(30, -10, 130, 0, 118, 52); x.bezierCurveTo(112, 66, 60, 64, 4, 64); x.bezierCurveTo(50, 70, 110, 80, 96, 116); x.bezierCurveTo(80, 132, 24, 110, 4, 64); x.fill();
       x.fillStyle = "rgba(255,255,255,.75)"; [[82, 36, 9], [70, 96, 7]].forEach(([a, b, r]) => { x.beginPath(); x.arc(a, b, r, 0, TAU); x.fill(); }); return ctex(c); };
-    const flies = [["#ff8fb8", "#ffe36b"], ["#8fc7ff", "#ffffff"]].map(([c1, c2], i) => {
+    const flies = (TH?.critters === false ? [] : [["#ff8fb8", "#ffe36b"], ["#8fc7ff", "#ffffff"]]).map(([c1, c2], i) => {
       const bg = new T.Group(), mat = new T.MeshBasicMaterial({ map: wingTex(c1, c2), transparent: true, side: T.DoubleSide, depthWrite: false, toneMapped: false, alphaTest: 0.05 });
       const wgeo = K.geo("wing", () => new T.PlaneGeometry(0.4, 0.4).rotateX(-Math.PI / 2).translate(0.2, 0, 0));
       const wr = mesh(wgeo, mat), wl = mesh(wgeo, mat); wl.scale.x = -1; bg.add(wr, wl);
       const body = mesh(K.unit(10), K.m("#5b3b4f", { r: 0.6 })); body.scale.set(0.035, 0.035, 0.15); bg.add(body); wg.add(bg);
       return { g: bg, wr, wl, cx: i ? 6.5 : -7.5, cy: i ? 3.6 : 2.8, cz: i ? 3.5 : 4.2, ph: i * 2.1, last: new T.Vector3() }; });
-    const birds = Array.from({ length: 3 }, (_, i) => { const bg = new T.Group(), m = K.m("#6b5b7b", { r: 0.8 });
+    const birds = Array.from({ length: TH?.critters === false ? 0 : 3 }, (_, i) => { const bg = new T.Group(), m = K.m(TH?.birds || "#6b5b7b", { r: 0.8 });
       const a = mesh(K.geo("bw", () => new T.BoxGeometry(1.1, 0.08, 0.35).translate(0.55, 0, 0)), m), b = mesh(K.geo("bw", () => null), m); b.scale.x = -1; bg.add(a, b); add(bg, -60 + i * 8, 17 + (i % 2) * 2, -58 - i * 3); return { g: bg, a, b, ph: i }; });
     const NS = 20, spG = new T.BufferGeometry(), spP = new Float32Array(NS * 3), spC = new Float32Array(NS * 3), spD = [];
-    for (let i = 0; i < NS; i++) spD.push({ x: (R() - 0.5) * 24, y: R() * 7, z: (R() - 0.5) * 10 - 1, v: 0.2 + R() * 0.35, ph: R() * 6, c: lin(["#fff3b0", "#ffe08a", "#ffd1e8"][i % 3]) });
+    for (let i = 0; i < NS; i++) spD.push({ x: (R() - 0.5) * 24, y: R() * 7, z: (R() - 0.5) * 10 - 1, v: 0.2 + R() * 0.35, ph: R() * 6, c: lin((TH?.motes || ["#fff3b0", "#ffe08a", "#ffd1e8"])[i % 3]) });
     spG.setAttribute("position", new T.BufferAttribute(spP, 3)); spG.setAttribute("color", new T.BufferAttribute(spC, 3));
     const motes = new T.Points(spG, new T.PointsMaterial({ size: 0.24, map: sparkTex(), transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexColors: true, toneMapped: false }));
     motes.frustumCulled = false; wg.add(motes);
@@ -788,11 +1286,12 @@ function kit(X) {
         spP[i * 3] = d.x + Math.sin(t * 0.6 + d.ph) * 0.4; spP[i * 3 + 1] = d.y; spP[i * 3 + 2] = d.z; spC[i * 3] = d.c[0] * tw; spC[i * 3 + 1] = d.c[1] * tw; spC[i * 3 + 2] = d.c[2] * tw; });
       spG.attributes.position.needsUpdate = true; spG.attributes.color.needsUpdate = true;
     });
+    if (TH) { if (TH.stars) starField(); K.decor(theme, (o.seed || 7) + 3); }
     // дэнж (шатлал) — зузаан шороон тавцан, ногоон оройтой
     const tz = o.terrace?.z ?? -2.6, path = o.path || [0, 1, 2, 3, 4, 5].map((i) => [-6.0 + i * 2.4, o.terrace ? o.terrace.h : 0, tz]);
     if (o.terrace) {
       const th = o.terrace.h, tr = mesh(toyGeo(14.4, th, 1.9, 0.2), K.m("#d99a5e", { r: 0.9, vc: true })); tr.position.set(0, 0, tz); tr.userData.cs = 1; tr.userData.rs = 1; wg.add(tr);
-      const top = mesh(toyGeo(14.6, 0.16, 2.0, 0.08), K.m("#8fd16a", { r: 0.9, vc: true })); top.position.set(0, th - 0.1, tz); top.userData.rs = 1; wg.add(top);
+      const top = mesh(toyGeo(14.6, 0.16, 2.0, 0.08), K.m(TH ? gcol[0] : "#8fd16a", { r: 0.9, vc: true })); top.position.set(0, th - 0.1, tz); top.userData.rs = 1; wg.add(top);
     }
     // замын чулуу — бөөрөнхий хавтгай; сүүлчийнх нь алтлаг
     if (o.stones !== false) path.forEach((p, i) => { const last = i === path.length - 1, st = mesh(K.unit(20), K.m(last ? "#ffd75e" : o.stone || PAL.stone, { r: 0.75, e: last ? "#ffb400" : null, ei: 0.25 }));
@@ -896,6 +1395,8 @@ function kit(X) {
       K.tween(0.35 + dist * 0.28, (k) => { const e = K.ease(k); g.position.lerpVectors(a, b, e); g.position.y += Math.sin(Math.PI * e) * (0.25 + Math.max(0, b.y - a.y)); },
         () => { st.walking = false; st.yawT = FACE; done?.(); });
     };
+    // drive(dx, dz) — аялалд: чиглэл (дэлхийн x, z) өгвөл алхах хөдөлгөөн, 0 бол зогсоно (байрлалыг дуудагч өөрөө тавина)
+    H.drive = (dx, dz) => { if (dx || dz) { st.walking = true; st.yawT = Math.atan2(-dz, dx); } else st.walking = false; };
     X.tag(g, "Ботго", () => { H.happy(); sfx("blip"); });
     return H;
   };
@@ -953,6 +1454,7 @@ function kit(X) {
   K.ding = () => sfx("ding"); K.bum = () => sfx("boop"); K.fanfare = () => sfx("fanfare"); K.coin = () => sfx("coin"); K.pop = () => sfx("pop"); K.sfx = sfx;
   K.onNoVoice = null;
   K.say = (text, rate, asked) => { const ok = speak(X, text, rate); if (!ok && asked) K.onNoVoice?.(text); return ok; };
+  try { MOUTH = X.hud ? mouthPanel(X) : null; } catch (err) { console.error(err); MOUTH = null; } // үсэг, үг дуудахад амны хөдөлгөөн
 
   /* ---------- камер: хүрээг HUD-ийн зайтай дэлгэцэнд багтаана (босоо дэлгэцэнд өөр хүрээ) ---------- */
   K.fr = { tgt: [0, 1.9, 0.5], halfW: 7.5, halfH: 3.9, el: 0.3 }; K.frP = null; K.onFlip = null;
@@ -1011,6 +1513,8 @@ function game(X, K, M) {
   const path = M.path, pony = K.hero(); X.g.add(pony.g); pony.set(path[0]);
   const best = () => prog.get(M.key);
   const unlocked = (n) => DEV || n === 1 || (best()[n - 1] || 0) > 0;
+  // Өмнө нь (зам гарахаас өмнө) сүүлийн үеэ давсан тоглоом: нээгдмэгц замд «дууссан» гэж тэмдэглэнэ
+  if ((best()[M.levels] || 0) > 0) setTimeout(() => X.done?.(), 400);
   const maxUnl = () => { let n = 1; while (n < M.levels && (best()[n] || 0) > 0) n++; return n; };
   const lvName = (n) => (M.lvName ? M.lvName(n) : n + "-р үе");
   const optName = (n) => { const b = best()[n] || 0; return lvName(n) + (b ? " " + STARS(b) : unlocked(n) ? "" : " 🔒"); };
@@ -1028,6 +1532,7 @@ function game(X, K, M) {
   };
   // эцэг эхэд: монгол дуу хоолой алга бол юуг чанга дуудахыг харуулна
   const setCue = (text) => { cueTxt = String(text || ""); const el = q(".abk-hint"), show = !!cueTxt && !canSpeak(cueTxt); el.hidden = !show; if (show) el.querySelector("b").textContent = "🗣 «" + cueTxt + "»"; };
+  SRVP.then(() => { if (cueTxt) setCue(cueTxt); }); // серверийн хоолой байгаа нь хожим тодорхой болбол сануулгыг нууна
   K.onNoVoice = (text) => { setCue(text || cueTxt); q(".abk-hint").animate?.([{ transform: "scale(1)" }, { transform: "scale(1.08)" }, { transform: "scale(1)" }], { duration: 420 }); };
   // давхарга цонх: үеийн зам, баяр, цомог
   function ovShow(html, sel) { $ov.innerHTML = html; $ov.hidden = false; ovOpen = true; if (hov) { K.hover(hov, false); hov = null; } $ov.querySelector(sel || "button")?.focus({ preventScroll: true }); }
@@ -1050,12 +1555,26 @@ function game(X, K, M) {
       <p class="abk-sub">${cnt} найз цугларлаа — үе бүрийг дуусгахад шинэ найз нэмэгдэнэ</p>
       <div class="abk-grid">${list.map((s) => `<div class="abk-sti${s ? "" : " lock"}"><span aria-hidden="true">${escH(emo(s ? s[0] : "🎁"))}</span>${s ? escH(s[1]) : "?"}</div>`).join("")}</div></div>`, ".abk-x");
   }
+  let EXP = null, lastStk = null; // аялал (K.explore) идэвхтэй үед · lastStk — сүүлийн баярын наалт
+  const placeKey = () => M.key + "|" + (X.lab?.id || "");
+  function explore() {
+    if (EXP || !K.explore) return;
+    ovHide(); const hid = X.g.children.filter((c) => c !== pony.g && c.visible); hid.forEach((c) => { c.visible = false; }); hud.style.display = "none"; const pv = pony.g.visible, pp = pony.g.parent, ps = pony.g.scale.clone(); pony.g.visible = true; if (pp !== X.g) { X.g.add(pony.g); pony.g.scale.setScalar(1); } // шоон арал: баатар арлын бүлэг дотор
+    const lvNow = S.lv;
+    EXP = K.explore({ hero: pony, lv: lvNow, key: placeKey(), onExit(won) {
+      EXP = null; hid.forEach((c) => { c.visible = true; }); hud.style.display = ""; pony.g.visible = pv; if (pp && pp !== X.g) { pp.add(pony.g); pony.g.scale.copy(ps); } pony.set(path[path.length - 1]); K.fitAsp = 0;
+      if (S.lv !== lvNow || !S.done) return;
+      if (won) { if (S.lv < M.levels) { X.setParam("lv", S.lv + 1); start(S.lv + 1); X.step(3); } else if (!(X.next && X.next())) mapOv(); }
+      else endOv(lastStk || stickerFor(M.key, S.lv), false);
+    } });
+  }
   function endOv(stk, isNew) {
-    const last = S.lv >= M.levels, st = S.stars;
+    lastStk = stk; const last = S.lv >= M.levels, st = S.stars, pl = K.place ? K.place(placeKey(), S.lv) : null;
     ovShow(`<div class="abk-card"><div class="abk-burst" aria-hidden="true"></div>
       <h2 class="abk-ttl"><i aria-hidden="true">🎉</i>${S.lv}-р үе давлаа!</h2>
       <div class="abk-stars" role="img" aria-label="${st} од">${[0, 1, 2].map((i) => `<span class="abk-star${i < st ? "" : " off"}" style="animation-delay:${(0.3 + i * 0.38).toFixed(2)}s">⭐</span>`).join("")}</div>
       <div class="abk-stk"><span class="abk-stk-e" aria-hidden="true">${escH(emo(stk[0]))}</span><b>${escH(stk[1])}</b><small>${isNew ? "Шинэ найз!" : "Найз чинь баяртай байна"}</small></div>
+      ${pl ? `<div class="abk-row"><button type="button" class="abk-b go wide abk-exp" data-k="explore" aria-label="Шинэ газар аялах">🗺️<span>${escH(pl[0] + " " + pl[1])} — аялах!</span></button></div>` : ""}
       <div class="abk-row"><button type="button" class="abk-b" data-k="again" aria-label="Дахин тоглох" title="Дахин тоглох">🔁</button>${last
         ? `<button type="button" class="abk-b go wide" data-k="adv" aria-label="Дараагийн тоглоом">➡️<span>Дараагийн тоглоом</span></button>`
         : `<button type="button" class="abk-b pri wide" data-k="next" aria-label="Дараагийн үе">➡️<span>Дараагийн үе</span></button>`}<button type="button" class="abk-b" data-k="map" aria-label="Үеийн зам" title="Үеийн зам">🏠</button></div></div>`, ".pri, .go");
@@ -1081,6 +1600,7 @@ function game(X, K, M) {
     lv: (b) => { const n = +b.dataset.lv; if (!unlocked(n)) { sfx("boop"); b.animate?.([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }], { duration: 260 }); return; } X.setParam("lv", n); start(n); },
     mute: () => { setMute(!prog.mute); hudUpd(); },
     adv: () => { ovHide(); if (!X.next()) mapOv(); },
+    explore: () => explore(),
   };
   hud.addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (!b || !hud.contains(b)) return; audio(); const k = b.dataset.k;
     try { if (fns[k]) fns[k](b); else { ovHide(); inst.onAction(k); } } catch (err) { console.error(err); } X.sync(); });
@@ -1109,6 +1629,7 @@ function game(X, K, M) {
     K.clearTask(); M.finish?.(S); setCue("");
     K.fanfare(); K.celebrate(S.stars, M.starAt); pony.dance(); X.step(2); hudUpd();
     const last = S.lv >= M.levels;
+    if (last) X.done?.(); // тоглоомын лабораторийн зам: энэ тоглоом дууссан → дараагийн лаборатори нээгдэнэ
     X.result(`<b>🎉 ${S.lv}-р үе давлаа!</b> <span style="color:#f59e0b;font-size:1.25em">${STARS(S.stars)}</span> · шагнал: ${escH(stk[0])} ${escH(stk[1])}<br>` + (last ? "Бүх үеийг давлаа — чи үнэхээр мундаг!" : "«➡ Дараагийн» товчоор " + (S.lv + 1) + "-р үе рүү."));
     X.note(last ? "🏆 Бүх үеийг давлаа! ➡ дарж дараагийн тоглоом руу" : "🎉 " + one(PRAISE) + " " + (S.lv + 1) + "-р үе нээгдлээ — ➡ дар");
     const run = S.run; K.later(1.6, () => { if (S.run === run && S.done) endOv(stk, isNew); });
@@ -1136,14 +1657,14 @@ function game(X, K, M) {
     start,
   };
   const keyH = (e) => {
-    if (!L.isOpen || e.ctrlKey || e.metaKey || e.altKey || ovOpen || !hud.isConnected) return; const a = document.activeElement;
+    if (!L.isOpen || e.ctrlKey || e.metaKey || e.altKey || ovOpen || EXP || !hud.isConnected) return; const a = document.activeElement;
     if (a && (/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable || a.closest?.(".lab-side"))) return;
     const n = +e.key; if (!(n >= 1 && n <= 9)) return;
     const list = (M.keys?.() || []).filter((o) => o?.parent && o.visible !== false && o.userData.pick); const o = list[n - 1];
     if (o) { e.preventDefault(); audio(); lastPick = o; try { o.userData.pick(o); } catch (err) { console.error(err); } X.sync(); }
   };
   addEventListener("keydown", keyH);
-  L._abc = { solve: () => { if (S.done) return "done"; M.solve(); return S.i; }, step: () => { if (S.done) return "done"; (M.solveStep || M.solve)(); return S.i; }, proj: (p) => (X.project ? X.project(p) : null), get state() { return { lv: S.lv, i: S.i, errs: S.errs, done: S.done, stars: S.stars, total: S.total, portrait: K.P }; }, M, G, K };
+  L._abc = { get exp() { return EXP; }, explore: () => explore(), solve: () => { if (S.done) return "done"; M.solve(); return S.i; }, step: () => { if (S.done) return "done"; (M.solveStep || M.solve)(); return S.i; }, proj: (p) => (X.project ? X.project(p) : null), get state() { return { lv: S.lv, i: S.i, errs: S.errs, done: S.done, stars: S.stars, total: S.total, portrait: K.P }; }, M, G, K };
   const first = Math.min(maxUnl(), M.levels);
   const inst = {
     kid: true,
@@ -1168,6 +1689,7 @@ function game(X, K, M) {
       } else if (k === "again") { if (M.again && !S.done) M.again(); else start(S.lv); }
     },
     pointer(ph, info) {
+      if (EXP) { if (ph === "down") { audio(); EXP.tap(info); } return true; } // аялал: газар товшвол Ботго тийш алхана
       if (ph === "down") { audio(); const o = info.obj; if (o?.userData.pick) lastPick = o; }
       if (ph === "move" && !info.down) { const o = info.obj, h = o && o.userData.pick && o !== pony.g && !ovOpen ? o : null; if (h !== hov) { if (hov) K.hover(hov, false); hov = h; if (h) K.hover(h, true); } }
       return M.pointer ? M.pointer(ph, info) : undefined;
@@ -1188,7 +1710,7 @@ function game(X, K, M) {
         try { X.setParam("lv", S.lv); pony.set(path[Math.min(path.length - 1, S.i)]); if (S.done) start(S.lv, true); else build(); } catch { start(S.lv, true); }
       }
     },
-    dispose() { S.run++; K.gen++; removeEventListener("keydown", keyH); clearTimeout(flipT); clearTimeout(lockT); K.onNoVoice = null; K.onFlip = null; try { speechSynthesis.cancel(); } catch {} if (L._abc?.G === G) delete L._abc; M.dispose?.(); },
+    dispose() { if (EXP) { const e = EXP; EXP = null; e.kill(); } S.run++; K.gen++; removeEventListener("keydown", keyH); clearTimeout(flipT); clearTimeout(lockT); K.onNoVoice = null; K.onFlip = null; stopVoice(); if (L._abc?.G === G) delete L._abc; M.dispose?.(); },
   };
   let lockT = 0;
   // дэлгэц эргэхэд (хэвтээ ↔ босоо) бүх үзэгдлийг шинэ байрлалаар дахин барина (төлөв хэвээр)

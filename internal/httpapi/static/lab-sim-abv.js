@@ -529,6 +529,8 @@ function world(X, K, mode) {
       dbIM.instanceMatrix.needsUpdate = true; dbOn = any; }
   });
   W.fixShadows = () => X.g.traverse((m) => { if (m.userData.ns && (m.isMesh || m.isSprite)) { m.castShadow = false; m.receiveShadow = false; } });
+  // лабораторийн ертөнцийн шоон чимэглэл (lab-sim-abc.js WORLDS): камер дээрээс эгц хардаг тул жижигрүүлж арлын ойр байрлуулна
+  if (X.lab?.w && K.decor && K.wg) { const n0 = K.wg.children.length; K.decor(X.lab.w, 9); const dg = new T.Group(); dg.scale.setScalar(0.42); dg.position.y = -0.6; K.wg.children.slice(n0).forEach((c) => dg.add(c)); K.wg.add(dg); }
   W.dispose = () => { W.restoreScene(); for (const r of W.res) { try { r.dispose?.(); } catch {} } W.res.length = 0; };
   return W;
 }

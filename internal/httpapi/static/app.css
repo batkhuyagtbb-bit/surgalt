@@ -6117,6 +6117,7 @@ html.rv-open{overflow:hidden}
 .rail-doing{color:#16a34a;font-weight:600}
 
 /* Зочны цэс (_layout.html .nav-pub): «Сургалтууд», «Лаборатори» — нарийн дэлгэцэд лого + «Нэвтрэх» товч багтахаар нуугдана */
+@media (max-width:640px){.nav-pub[href="/gamelab"]{display:none}}
 @media (max-width:520px){.nav-pub[href="/lab"]{display:none}}
 @media (max-width:380px){.nav-pub{display:none}}
 .authed .nav-pub{display:none}/* нэвтэрсэн хүнд app.js ачаалагдахаас өмнө ч гарахгүй (boot скрипт .authed-ийг толгойд тавина) */

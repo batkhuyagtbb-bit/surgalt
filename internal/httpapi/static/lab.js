@@ -629,15 +629,37 @@ PLC, SCADA автоматжуулалтын лаборатори|PLC-ийн ша
 Геотехникийн тооцоолол, загварчлалын лаборатори|Улирлын хөлдөлтийн гүн, хүйтний овойлт, цэвдгийн гэсэлтийн суулт, налуугийн тогтворжилт, хавтгай хүчдэлийн FEM шинжилгээ.|egeo.frost,geot.slope,struct.plate
 `],
 ["mnread", "Уншиж сурах адал явдал (6 нас)", "🔤", "#f59e0b", `
-Үсгийн арал — 35 үсэг|Үсгийн нэрийг биш авиаг нь таниулна: үсэг бүрийн авиагаар эхэлсэн зургийг олж, элсэн самбар дээр хуруугаараа үсгээ зурна.|abc.sound,abc.trace
-Авианы ой — авиа ялгах, үе холих|Үгийн эхний, дунд, төгсгөлийн авиаг ялгаж, гийгүүлэгч ба эгшгийг нийлүүлж үе бүтээн гүүр барина (м + а = ма).|abc.ear,abc.blend
-Үгийн уул — 1–2 үетэй үг|Зураг харж үеийн шоонуудыг зөв дараалалд өрж богино үг бүтээн уншина.|abw.word:1,abw.word:2
-Үгийн уул — 3 үетэй үг|Гурван үеийг эвлүүлж үг бүтээн, үеэр нь алгадаж уншина.|abw.word:3
-Үгийн уул — 4 үетэй үг|Дөрвөн үетэй урт үгийг үе үеэр нь эвлүүлж уншина.|abw.word:4
-Үгийн уул — 5 үетэй үг|Таван үетэй хамгийн урт үгсийг үеэр нь эвлүүлж оргилд гарна.|abw.word:5
-Өгүүлбэрийн цайз — энгийн өгүүлбэр|Үгсийг зөв дараалалд өрж энгийн өгүүлбэр бүтээнэ; зурагт үлгэрийг чиглүүлгээр уншиж, асуултад хариулж, үргэлжлэлийг таамаглана.|abw.sent,abs.story
-Үсэг үгийн дэлгүүр|Дэлгүүр тоглоно: худалдан авагчийн үгтэй картыг уншиж, лангуунаас зөв барааг олж өгнө.|abs.shop
-Ботгоны шоон арал — үсэг, үг, өгүүлбэр|Шоогоор бүтсэн арал дээр үсгэн шоо олж цуглуулан, үеэр үг угсарч гэр, мод, амьтны шоон загвар барина; самбарын өгүүлбэрийг уншиж даалгаврыг гүйцэтгэн ертөнцөө амилуулна.|abv.letter,abv.word,abv.sent
+Үсгийн арал — 35 үсэг|Үсгийн нэрийг биш авиаг нь таниулна: үсэг бүрийн авиагаар эхэлсэн зургийг олж, элсэн самбар дээр хуруугаараа үсгээ зурна.|abc.sound,abc.trace|space
+Авианы ой — авиа ялгах, үе холих|Үгийн эхний, дунд, төгсгөлийн авиаг ялгаж, гийгүүлэгч ба эгшгийг нийлүүлж үе бүтээн гүүр барина (м + а = ма).|abc.ear,abc.blend|dino
+Үгийн уул — 1–2 үетэй үг|Зураг харж үеийн шоонуудыг зөв дараалалд өрж богино үг бүтээн уншина.|abw.word:1,abw.word:2|ocean
+Үгийн уул — 3 үетэй үг|Гурван үеийг эвлүүлж үг бүтээн, үеэр нь алгадаж уншина.|abw.word:3|robot
+Үгийн уул — 4 үетэй үг|Дөрвөн үетэй урт үгийг үе үеэр нь эвлүүлж уншина.|abw.word:4|eng
+Үгийн уул — 5 үетэй үг|Таван үетэй хамгийн урт үгсийг үеэр нь эвлүүлж оргилд гарна.|abw.word:5|art
+Өгүүлбэрийн цайз — энгийн өгүүлбэр|Үгсийг зөв дараалалд өрж энгийн өгүүлбэр бүтээнэ; зурагт үлгэрийг чиглүүлгээр уншиж, асуултад хариулж, үргэлжлэлийг таамаглана.|abw.sent,abs.story|nature
+Үсэг үгийн дэлгүүр|Дэлгүүр тоглоно: худалдан авагчийн үгтэй картыг уншиж, лангуунаас зөв барааг олж өгнө.|abs.shop|health
+Ботгоны шоон арал — үсэг, үг, өгүүлбэр|Шоогоор бүтсэн арал дээр үсгэн шоо олж цуглуулан, үеэр үг угсарч гэр, мод, амьтны шоон загвар барина; самбарын өгүүлбэрийг уншиж даалгаврыг гүйцэтгэн ертөнцөө амилуулна.|abv.letter,abv.word,abv.sent|sci
+`],
+["mnmath", "Тоо бодож сурах адал явдал (6 нас)", "🔢", "#10b981", `
+Тоо таних — 1-ээс 10|Биетийг нэг нэгээр нь тоолж тохирох цифрийг олно; цифрийг харж тэр тооны биеттэй бүлгийг сонгоно.|num.count,num.match|nature
+Тооны дараалал|1–10 (дараа нь 20 хүртэл) тоог дарааллаар нь өрж гүүр барина; дараалалд дутуу тоог олно.|num.order,num.miss|ocean
+Их, бага, тэнцүү|Хоёр бүлгийн аль нь их, бага, тэнцүүг харьцуулж, тоонуудыг жишнэ.|num.cmp|dino
+Нэмэх — 10 хүртэл|Хоёр бүлгийг нийлүүлж хэд болсныг олно: зурагтай нэмэх, тооны шулуун дээр алхах.|num.add|space
+Хасах — 10 хүртэл|Биетүүдээс хэдийг нь авахад хэд үлдэхийг олно: зурагтай хасах, тооны шулуун дээр ухрах.|num.sub|robot
+Тоо 11–20, аравт ба нэгж|Арван шоогоор баглаа хийж аравт, нэгжийг ялгаж 11–20 хүртэлх тоог бүтээнэ.|num.tens|eng
+Геометр дүрс|Дугуй, гурвалжин, дөрвөлжин, тэгш өнцөгт, шоо, бөмбөрцгийг таньж, эргэн тойрныхоо биеттэй холбоно.|num.shape|art
+Хэмжих — урт, өндөр, жин|Урт, богино, өндөр, нам, хүнд, хөнгөнийг харьцуулж, шоогоор урт хэмжинэ.|num.measure|health
+Бодлоготой түүх — тоон хот|Зурагтай богино түүхийн бодлогыг (нэмэх, хасах) уншиж, бодож хариу олно; бүх сэдвийн холимог давталт.|num.story,num.mix|sci
+`],
+["mniq", "Ухаалаг сэтгэлгээ — IQ адал явдал (6 нас)", "🧩", "#8b5cf6", `
+Хэв маяг үргэлжлүүлэх|Өнгө, дүрс, хэмжээний хэв маягийг (АБАБ, ААБ, АБВ…) ажиглаж дараагийнхыг олно.|iq.pattern|art
+Ялгаатайг олох|Бүлгээс бусдаасаа ялгаатай нэгийг олж, яагаад ялгаатайг тайлбарлана.|iq.odd|nature
+Санах ойн хос карт|Картуудыг эргүүлж ижил хосыг санаж олно — карт олшрох тусам хэцүүднэ.|iq.memory|space
+Сүүдрийг таах|Биетийн сүүдэр, дүрсийг харж аль биетийнх болохыг тааруулна.|iq.shadow|ocean
+Ангилах — өнгө, дүрс, төрөл|Биетүүдийг өнгө, дүрс, төрлөөр нь зөв сагсанд ангилна.|iq.sort|dino
+Лабиринт|Ботгыг сумаар удирдаж төөрдөг байшингаас гарцыг олно — замаа урьдчилан төлөвлөнө.|iq.maze|robot
+Дараалал — юу эхэлж, юу дараа нь|Зургуудыг үйл явдлын дарааллаар (үр → соёо → мод) өрж, учир шалтгааныг ойлгоно.|iq.seq|eng
+Эргүүлсэн дүрс — орон зайн сэтгэлгээ|Эргүүлсэн, тольдсон дүрсийн аль нь ижил болохыг олно.|iq.rotate|health
+Ботгын гэрлийн тоглоом — дараалал санах|Гэрэл, дууны дарааллыг санаж яг тэр дарааллаар нь давтана — урт нь нэмэгдэнэ.|iq.simon|sci
 `],
 ["metall", "Металлурги, металлын технологи", "⚒️", "#b91c1c", `
 Металл хайлуулах лаборатори|Цахилгаан нуман зууханд ган хайлуулна: скрап, шохой, ферросплавын шихт тооцоо, хайлуулах ба исэлдүүлэх үе, шаарын суурьшил B = CaO/SiO₂, хувийн эрчим хүч (кВт·ц/т), гаргалтын температур ба найрлагад онох.|metl.eaf
@@ -842,6 +864,10 @@ Digital Twin лаборатори|Конвейер–шүүрэгч станцы
 
 // Туршилтын нэр ("sim.mode" эсвэл "sim.mode:sub"); sub-гүй нэр нь бүх хувилбарын нөөц нэр.
 const SN = {
+  "num.count": "Тоолох", "num.match": "Тоо ба бүлэг", "num.order": "Тооны гүүр", "num.miss": "Дутуу тоо", "num.cmp": "Их, бага, тэнцүү", "num.add": "Нэмэх", "num.sub": "Хасах",
+  "num.tens": "Аравт ба нэгж", "num.shape": "Дүрс таних", "num.measure": "Хэмжих", "num.story": "Бодлоготой түүх", "num.mix": "Холимог давталт",
+  "iq.pattern": "Хэв маяг", "iq.odd": "Ялгаатайг олох", "iq.memory": "Хос карт", "iq.shadow": "Сүүдэр таах", "iq.sort": "Ангилах", "iq.maze": "Лабиринт",
+  "iq.seq": "Үйл явдлын дараалал", "iq.rotate": "Эргүүлсэн дүрс", "iq.simon": "Гэрэл санах",
   "abv.letter": "Үсгэн шоо цуглуулах", "abv.word": "Үгээр барих", "abv.sent": "Өгүүлбэрээр амилуулах",
   "abc.sound": "Авиа таних", "abc.trace": "Элсэн самбарт үсэг зурах", "abc.ear": "Авиа ангууч", "abc.blend": "Үе холих гүүр", "abw.word": "Үг эвлүүлэх", "abw.word:1": "1 үетэй үг", "abw.word:2": "2 үетэй үг", "abw.word:3": "3 үетэй үг", "abw.word:4": "4 үетэй үг", "abw.word:5": "5 үетэй үг", "abw.sent": "Өгүүлбэр эвлүүлэх", "abs.story": "Зурагт үлгэр унших", "abs.shop": "Дэлгүүр тоглоом",
   "schem.glass": "Шил сав, спиртэн дэн", "schem.mixsep": "Холимог ялгах", "schem.salt": "Давс гарган авах", "schem.gas": "Хий гарган авах, таних",
@@ -967,7 +993,7 @@ const SN = {
 };
 // Хөдөлгүүр → файл (static/<нэр>.js)
 const SF = {
-  abc: "lab-sim-abc", abw: "lab-sim-abw", abs: "lab-sim-abs", abv: "lab-sim-abv",
+  abc: "lab-sim-abc", abw: "lab-sim-abw", abs: "lab-sim-abs", abv: "lab-sim-abv", num: "lab-sim-num", iq: "lab-sim-iq",
   titr: "lab-sim-chem", spec: "lab-sim-chem", heat: "lab-sim-chem", rate: "lab-sim-chem",
   chrom: "lab-sim-proc", dist: "lab-sim-proc", elec: "lab-sim-proc", sep: "lab-sim-proc",
   micro: "lab-sim-micro", gel: "lab-sim-bio", pcr: "lab-sim-bio", petri: "lab-sim-bio", probe: "lab-sim-bio",
@@ -998,19 +1024,52 @@ const PENDING = new Set([
 ]);
 if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэлт: URL-д ?labdev бол бүгдийг нээнэ
 // Хөдөлгүүрийн хамаарал: түлхүүрийн файлаас өмнө утгын файлыг ачаална (abw, abs нь lab-sim-abc.js-ийн нийтлэг kit-ийг ашиглана)
-const SD = { abw: "abc", abs: "abc", abv: "abc" };
+const SD = { abw: "abc", abs: "abc", abv: "abc", num: "abc", iq: "abc" };
+// «Тоглоомын лаборатори» (GameLab, /gamelab): хүүхдэд зориулсан тоглоомын салбарууд. /lab-д харагдахгүй, /gamelab-д зөвхөн эдгээр;
+// id нь ижил дүрмээр («mnread-3») тул хичээлийн «lab» хэсэг, холбоос хэвээр ажиллана (буруу хуудаснаас зөв рүү нь шилжүүлнэ).
+// Сервер (lab_catalog.go) энэ мөрийг уншина — нэрийг өөрчилбөл тэндхийг ч засна.
+const GAME = new Set(["mnread", "mnmath", "mniq"]);
+// Тоглоомын ертөнцүүд (каталогийн мөрийн 4-р багана): шоон хэв маягийн өөр өөр орчин — lab-sim-abc.js WORLDS
+const WN = { space: "🚀 Сансрын ертөнц", dino: "🦕 Үлэг гүрвэлийн арал", ocean: "🐠 Усан доорх ертөнц", robot: "🤖 Роботын хот", eng: "🏗️ Инженерчлэлийн хот",
+  art: "🎨 Урлагийн хот", nature: "🌳 Байгалийн ертөнц", health: "🍎 Эрүүл мэндийн хот", sci: "🔬 Шинжлэх ухааны хот" };
 const LABS = [], LAB = {};
 for (const c of CATS) {
   c.labs = c.L.trim().split("\n").map((ln, i) => {
-    const [n, d, s] = ln.split("|").map((x) => x.trim());
+    const [n, d, s, w = ""] = ln.split("|").map((x) => x.trim()); // w — тоглоомын ертөнц (K.world-ийн сэдэв, WN)
     const ex = s.split(",").map((x) => { const [sm, sub = ""] = x.trim().split(":"); const [sim, mode] = sm.split("."); return { sim, mode, sub, key: sm + (sub ? ":" + sub : "") }; })
       .filter((e) => !PENDING.has(e.sim) && !PENDING.has(e.sim + "." + e.mode));
     if (!ex.length) return null;
-    const lab = { id: c.k + "-" + (i + 1), cat: c, n, d, ex };
+    const lab = { id: c.k + "-" + (i + 1), cat: c, n, d, ex, w };
     LABS.push(lab); LAB[lab.id] = lab; return lab;
   }).filter(Boolean);
 }
 for (let i = CATS.length; i--;) if (!CATS[i].labs.length) CATS.splice(i, 1);
+for (const c of CATS) c.game = GAME.has(c.k);
+// Одоогийн хуудасны (лаборатори эсвэл тоглоом) салбар, лабораториуд
+const pageCats = () => CATS.filter((c) => c.game === !!opts.game);
+const pageLabs = () => LABS.filter((l) => l.cat.game === !!opts.game);
+const homeTitle = () => (opts.game ? "Тоглоомын лаборатори" : "Хамтын ажиллагааны лаборатори");
+// Тоглоомын лабораторийн ЗАМ: салбарын лабораториуд дарааллаараа — өмнөхийн бүх тоглоомыг дуусгасан бол дараагийнх нээгдэнэ.
+// Тоглоом сүүлийн үеэ давахад X.done() дуудна → "sg_lab_done" {"mnread-3/1": 1}. Нүүрэнд: ✓ дууссан, ▶ одоогийн, 🔒 түгжээтэй.
+// (Түгжээ зөвхөн нүүрний сонголтод: хичээл, багшийн холбоосоор шууд нээх боломжтой хэвээр.)
+const DKEY = "sg_lab_done";
+const doneAll = () => { try { const d = JSON.parse(lsGet(DKEY) || "{}"); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; } catch { return {}; } };
+const markDone = (id, e) => { const d = doneAll(), k = id + "/" + e; if (d[k]) return false; d[k] = 1; lsSet(DKEY, JSON.stringify(d)); return true; };
+const labDone = (l, d = doneAll()) => l.ex.every((_, i) => d[l.id + "/" + i]);
+// lab → "done" | "cur" | "lock" (тоглоомын салбарт л; бусад нь null)
+function seqState(l, d = doneAll()) {
+  if (!l.cat.game) return null;
+  const ls = l.cat.labs, i = ls.indexOf(l);
+  if (labDone(l, d)) return "done";
+  return i === 0 || labDone(ls[i - 1], d) ? "cur" : "lock";
+}
+// Үргэлжлүүлэх цэг: эхний дуусаагүй лабораторийн эхний дуусаагүй тоглоом (бүгд дууссан бол null)
+function seqNext() {
+  const d = doneAll();
+  for (const c of pageCats()) if (!catSel || c.k === catSel) for (const l of c.labs) if (!labDone(l, d)) return { lab: l, e: Math.max(0, l.ex.findIndex((_, i) => !d[l.id + "/" + i])) };
+  return null;
+}
+const homeSub = () => { const cs = pageCats(), n = cs.reduce((a, c) => a + c.labs.length, 0); return opts.game ? `${n} тоглоом · 3D` : `${cs.length} салбар · ${n} лаборатори · 3D`; };
 const exName = (ex) => SN[ex.key] || SN[ex.sim + "." + ex.mode] || ex.key;
 
 /* ===================== жижиг туслахууд ===================== */
@@ -1150,11 +1209,11 @@ const peers = new Map(); // uid → {n, lab, t}
 function shell() {
   root = document.createElement("div");
   root.className = "lab" + (opts.standalone ? " lab-page" : "");
-  root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Хамтын ажиллагааны лаборатори");
+  root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", homeTitle());
   root.innerHTML = `<header class="lab-top">
       <button type="button" class="lab-ib" data-l="back" aria-label="Буцах" hidden>${ico("back", 20)}</button>
       <span class="lab-logo" aria-hidden="true">${ico("flask", 20)}</span>
-      <div class="lab-ttl"><b>Хамтын ажиллагааны лаборатори</b><small>${CATS.length} салбар · ${LABS.length} лаборатори · 3D</small></div>
+      <div class="lab-ttl"><b></b><small></small></div>
       <div class="lab-sp"></div>
       <div class="lab-peers" hidden></div>
       <button type="button" class="lab-pill lab-share" data-l="share" hidden>${ico("users", 16)}<span>Хамт</span></button>
@@ -1162,9 +1221,9 @@ function shell() {
       <button type="button" class="lab-ib" data-l="close" aria-label="Хаах" ${opts.standalone ? "hidden" : ""}>${ico("x", 20)}</button>
     </header>
     <section class="lab-home">
-      <div class="lab-hero"><div><h2>Виртуал 3D лаборатори</h2><p>Салбараа сонгоод лабораторид орно. Багаж хэрэгслээ 3D-ээр эргүүлж харж, туршилтаа хийгээд хэмжилтээ хүснэгт, графикт буулгаарай.${opts.collab ? " Самбар дээрх хамтрагчидтайгаа нэг лабораторид зэрэг ажиллана." : ""}</p></div>
-        <label class="lab-search">${ico("search", 18)}<input type="search" placeholder="Лаборатори, туршилт хайх…" aria-label="Лаборатори хайх"></label></div>
-      <nav class="lab-cats" aria-label="Салбар"><button type="button" data-cat="" aria-pressed="true">Бүгд <i>${LABS.length}</i></button>${CATS.map((c) => `<button type="button" data-cat="${c.k}" aria-pressed="false" style="--c:${c.c}">${c.e} ${esc(c.n)} <i>${c.labs.length}</i></button>`).join("")}</nav>
+      <div class="lab-hero"><div><h2></h2><p></p><button type="button" class="lab-btn lab-cont" data-l="continue" hidden></button></div>
+        <label class="lab-search">${ico("search", 18)}<input type="search"></label></div>
+      <nav class="lab-cats" aria-label="Салбар"></nav>
       <div class="lab-grid"></div>
     </section>
     <section class="lab-room" hidden>
@@ -1194,18 +1253,41 @@ function shell() {
   bindHold();
   // Самбар (host) доторх цонх: үйлдэл самбарын сонсогч хүртэл хөөрөхгүй
   for (const ev of ["click", "change", "input", "pointerdown", "wheel", "contextmenu"]) root.addEventListener(ev, (e) => e.stopPropagation());
-  renderGrid();
+  homeHead();
   syncDimBtns();
+}
+// Нүүрний толгой: гарчиг, тайлбар, хайлт, салбарын товч (лаборатори / тоглоомын хуудсаар өөр). open() бүрд дахин бөглөнө.
+let homeFor = null;
+function homeHead() {
+  const key = (opts.game ? "g" : "l") + (opts.collab ? "c" : "");
+  if (!cur.lab) { root.querySelector(".lab-ttl b").textContent = homeTitle(); root.querySelector(".lab-ttl small").textContent = homeSub(); }
+  root.setAttribute("aria-label", homeTitle());
+  if (homeFor === key) return; homeFor = key;
+  if (pageCats().every((c) => c.k !== catSel)) catSel = "";
+  const g = !!opts.game, cs = pageCats(), inp = root.querySelector(".lab-search input");
+  root.querySelector(".lab-hero h2").textContent = g ? "Тоглоомын лаборатори" : "Виртуал 3D лаборатори";
+  root.querySelector(".lab-hero p").textContent = g ? "Хүүхдэд зориулсан 3D сургалтын тоглоом: эхнийхээс эхэлж дарааллаар нь тоглоно — нэгийг дуусгавал дараагийнх нээгдэнэ. Үсэг, үгийг дуудахад ам хэрхэн хөдлөхийг харуулна; эцэг эх, багшид зориулсан тайлбар тоглоом бүрт бий."
+    : "Салбараа сонгоод лабораторид орно. Багаж хэрэгслээ 3D-ээр эргүүлж харж, туршилтаа хийгээд хэмжилтээ хүснэгт, графикт буулгаарай." + (opts.collab ? " Самбар дээрх хамтрагчидтайгаа нэг лабораторид зэрэг ажиллана." : "");
+  inp.placeholder = g ? "Тоглоом хайх…" : "Лаборатори, туршилт хайх…"; inp.setAttribute("aria-label", g ? "Тоглоом хайх" : "Лаборатори хайх");
+  root.querySelector(".lab-cats").innerHTML = `<button type="button" data-cat="" aria-pressed="${!catSel}">Бүгд <i>${cs.reduce((a, c) => a + c.labs.length, 0)}</i></button>` +
+    cs.map((c) => `<button type="button" data-cat="${c.k}" aria-pressed="${c.k === catSel}" style="--c:${c.c}">${c.e} ${esc(c.n)} <i>${c.labs.length}</i></button>`).join("");
+  root.querySelector(".lab-cats").hidden = cs.length < 2; // ганц салбартай (тоглоом) бол «Бүгд» товч илүүц
+  renderGrid();
 }
 let catSel = "", query = "";
 function renderGrid() {
   const g = root.querySelector(".lab-grid"), q = query.trim().toLowerCase();
-  const list = LABS.filter((l) => (!catSel || l.cat.k === catSel) && (!q || (l.n + " " + l.d + " " + l.cat.n + " " + l.ex.map(exName).join(" ")).toLowerCase().includes(q)));
-  g.innerHTML = list.length ? list.map((l) => `<button type="button" class="lab-card" data-lab="${l.id}" style="--c:${l.cat.c}">
-      <span class="lab-card-h"><span class="lab-card-e" aria-hidden="true">${l.cat.e}</span><span class="lab-card-c">${esc(l.cat.n)}</span>${peerCount(l.id) ? `<span class="lab-card-live">${ico("users", 12)} ${peerCount(l.id)}</span>` : ""}</span>
+  const list = pageLabs().filter((l) => (!catSel || l.cat.k === catSel) && (!q || (l.n + " " + l.d + " " + l.cat.n + " " + l.ex.map(exName).join(" ")).toLowerCase().includes(q)));
+  const dn = doneAll(), seq = (l) => (opts.game ? seqState(l, dn) : null);
+  const badge = { done: `<span class="lab-seq done">✓ Дууссан</span>`, cur: `<span class="lab-seq cur">▶ Тоглох</span>`, lock: `<span class="lab-seq lock">🔒</span>` };
+  g.innerHTML = list.length ? list.map((l) => { const sq = seq(l), n = sq ? l.cat.labs.indexOf(l) + 1 : 0; return `<button type="button" class="lab-card${sq ? " seq-" + sq : ""}" data-lab="${l.id}" style="--c:${l.cat.c}"${sq === "lock" ? ` aria-disabled="true" aria-label="${esc(n + ". " + l.n)} — түгжээтэй"` : ""}>
+      <span class="lab-card-h">${sq ? `<span class="lab-seq-n" aria-hidden="true">${n}</span>` : ""}<span class="lab-card-e" aria-hidden="true">${l.cat.e}</span><span class="lab-card-c">${esc(l.w && WN[l.w] ? WN[l.w] : l.cat.n)}</span>${sq ? badge[sq] : ""}${peerCount(l.id) ? `<span class="lab-card-live">${ico("users", 12)} ${peerCount(l.id)}</span>` : ""}</span>
       <b>${esc(l.n)}</b><p>${esc(l.d)}</p>
-      <span class="lab-chips">${l.ex.map((x) => `<i>${esc(exName(x))}</i>`).join("")}</span></button>`).join("")
+      <span class="lab-chips">${l.ex.map((x, i) => `<i${sq && dn[l.id + "/" + i] ? ' class="ok"' : ""}>${sq && dn[l.id + "/" + i] ? "✓ " : ""}${esc(exName(x))}</i>`).join("")}</span></button>`; }).join("")
     : `<p class="lab-empty">«${esc(query)}» олдсонгүй</p>`;
+  const cb = root.querySelector(".lab-cont");
+  if (cb) { const nx = opts.game ? seqNext() : null, started = Object.keys(dn).length > 0; cb.hidden = !opts.game;
+    cb.innerHTML = nx ? `${ico("play", 18)}<span>${started ? "Үргэлжлүүлэх" : "Эхлэх"}: ${esc(nx.lab.n)}</span>` : `${ico("check", 18)}<span>Бүх тоглоомыг дуусгалаа — дахин тоглох</span>`; }
 }
 const peerCount = (id) => { let n = 0; const now = Date.now(); for (const p of peers.values()) if (p.lab === id && now - p.t < 45000) n++; return n; };
 
@@ -1287,6 +1369,7 @@ const THEMES = {
   // sun/sunI — нарны өнгө, эрчим; sky/gnd/hemi — тэнгэр/газрын сарнисан гэрэл; expo — гэрэлтүүлгийн өртөлт
   mnread: { out: 1, bare: 1, wall: "#eaf6ff", floor: ["#8fd16a", "#84c65f"], top: "#c89b6d", cab: "#e9c9a0", bg: "#cdeeff", fog: [40, 150], sun: "#ffe6c2", sunI: 1.15, sky: "#cfe6ff", gnd: "#9cc46a", hemi: 0.55, fillI: 0.16, expo: 0.74, noEnv: 1 },
 };
+THEMES.mnmath = THEMES.mniq = THEMES.mnread;
 // Ханын зурагт хуудас (720×420 канвас)
 const POSTERS = {
   arch(p) { p.fillStyle = "#f8fafc"; p.fillRect(0, 0, 720, 420); p.strokeStyle = "#0f172a"; p.lineWidth = 3; p.fillStyle = "#0f172a"; p.font = "800 28px Manrope, sans-serif"; p.fillText("План · Фасад · Огтлол  М 1:100", 26, 46);
@@ -2035,6 +2118,8 @@ function makeX(ex, g) {
       const ls = lab.cat.labs, nx = ls[ls.indexOf(lab) + 1]; if (!nx) return false;
       openLab(nx.id, 0); return true;
     },
+    // done() — энэ туршилт (тоглоом) бүрэн дууссан: тоглоомын лабораторийн замд тэмдэглэнэ (дараагийн лаборатори нээгдэнэ). Шинэ бол true
+    done() { if (!cur.lab || exp?.X !== X) return false; return markDone(cur.lab.id, cur.e); },
     // kid(on) — хүүхдийн горимын байрлалыг (3D талбай бүтэн дэлгэцээр) factory дотор эрт асаана: дараагийн size() шинэ хэмжээг өгнө
     kid(on = true) { if (exp?.X === X) root.classList.toggle("lab-kid", !!on); },
     // restart() — энэ туршилтыг одоогийн төлвөөр нь (inst.snap) бүхэлд нь дахин барина (жишээ нь дэлгэц хэвтээ ↔ босоо эргэхэд)
@@ -2053,7 +2138,7 @@ async function openLab(id, e = 0, snap) {
   const lab = LAB[id]; if (!lab) return;
   cur = { lab, e: clamp(e, 0, lab.ex.length - 1) };
   $home.hidden = true; $room.hidden = false; root.querySelector('[data-l="back"]').hidden = false;
-  root.querySelector(".lab-ttl b").textContent = lab.n; root.querySelector(".lab-ttl small").textContent = lab.cat.e + " " + lab.cat.n;
+  root.querySelector(".lab-ttl b").textContent = lab.n; root.querySelector(".lab-ttl small").textContent = lab.w && WN[lab.w] ? WN[lab.w] : lab.cat.e + " " + lab.cat.n;
   syncShareBtn(); renderPeers();
   if (opts.standalone) try { history.replaceState(null, "", "#" + id + (cur.e ? "/" + cur.e : "")); } catch {}
   initGL();
@@ -2107,7 +2192,7 @@ function disposeExp() {
 function backHome() {
   disposeExp(); visible = false;
   $room.hidden = true; $home.hidden = false; root.querySelector('[data-l="back"]').hidden = true;
-  root.querySelector(".lab-ttl b").textContent = "Хамтын ажиллагааны лаборатори"; root.querySelector(".lab-ttl small").textContent = `${CATS.length} салбар · ${LABS.length} лаборатори · 3D`;
+  root.querySelector(".lab-ttl b").textContent = homeTitle(); root.querySelector(".lab-ttl small").textContent = homeSub();
   if (cur.lab && shareOn && canSend()) send("x");
   cur = { lab: null, e: 0 }; syncShareBtn(); renderPeers(); renderGrid();
   if (opts.standalone) try { history.replaceState(null, "", location.pathname); } catch {}
@@ -2248,7 +2333,19 @@ function onInput(e) {
 }
 function onClick(e) {
   const b = e.target.closest("button"); if (!b || !root.contains(b)) return;
-  if (b.dataset.lab) return openLab(b.dataset.lab, 0);
+  if (b.dataset.lab) {
+    const l = LAB[b.dataset.lab];
+    if (opts.game && l && seqState(l) === "lock") { // өмнөхөө дуусгаагүй: одоогийн тоглоомыг заана
+      const nx = seqNext(), c = nx && root.querySelector(`.lab-card[data-lab="${nx.lab.id}"]`);
+      toast(`🔒 Эхлээд «${nx ? nx.lab.n : ""}»-ийг дуусгаарай`, true);
+      b.animate?.([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }], { duration: 260 });
+      if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); c.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.04)" }, { transform: "scale(1)" }], { duration: 600, iterations: 2 }); }
+      return;
+    }
+    const d = doneAll(), e = l && opts.game && !labDone(l, d) ? Math.max(0, l.ex.findIndex((_, i) => !d[l.id + "/" + i])) : 0;
+    return openLab(b.dataset.lab, e);
+  }
+  if (b.dataset.l === "continue") { const nx = seqNext(); if (nx) return openLab(nx.lab.id, nx.e); const f = pageLabs()[0]; return f && openLab(f.id, 0); }
   if (b.dataset.cat != null) { catSel = b.dataset.cat; root.querySelectorAll(".lab-cats button").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderGrid(); return; }
   if (b.dataset.ex != null) { if (+b.dataset.ex !== cur.e) startExp(+b.dataset.ex).then(() => userSync(true)); return; }
   if (b.dataset.act && !b.classList.contains("hold")) return act(b.dataset.act);
@@ -2412,8 +2509,9 @@ function open(o = {}) {
   const keep = opts.collab && !o.collab ? { collab: opts.collab, addImage: opts.addImage, host: opts.host } : {};
   const next = Object.assign({}, keep, o);
   if (root && root.parentNode !== (next.host || document.body)) closeNow();
+  if (next.game == null && next.id && LAB[next.id]) next.game = LAB[next.id].cat.game;
   opts = next;
-  if (!root) shell();
+  if (!root) shell(); else homeHead();
   root.hidden = false; document.documentElement.classList.add("lab-on");
   root.tabIndex = -1; if (!root.contains(document.activeElement)) root.focus({ preventScroll: true }); // Esc лабораторид очно
   if ($invite && !root.contains($invite)) $invite.hidden = true;
@@ -2427,7 +2525,7 @@ function close() {
   disposeExp(); visible = false; cur = { lab: null, e: 0 };
   root.hidden = true; document.documentElement.classList.remove("lab-on");
   $room.hidden = true; $home.hidden = false; root.querySelector('[data-l="back"]').hidden = true;
-  root.querySelector(".lab-ttl b").textContent = "Хамтын ажиллагааны лаборатори";
+  root.querySelector(".lab-ttl b").textContent = homeTitle();
   opts.onClose?.();
 }
 // closeNow — самбар хаагдахад: бүх зүйлийг цэвэрлэнэ (WebGL контекст ч)
@@ -2448,8 +2546,13 @@ window.SGLab = {
 
 // /lab хуудас (lab.html: <html data-lab-page>): шууд каталогоос эхэлнэ, #лабID/туршилт холбоосыг дэмжинэ
 if (document.documentElement.hasAttribute("data-lab-page")) {
-  const boot = () => { const [id, e] = location.hash.slice(1).split("/"); open({ standalone: true, id: LAB[id] ? id : "", e: +e || 0 }); };
+  const game = document.documentElement.getAttribute("data-lab-page") === "game";
+  const boot = () => {
+    const [id, e] = location.hash.slice(1).split("/");
+    if (LAB[id] && LAB[id].cat.game !== game) { location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); return; }
+    open({ standalone: true, game, id: LAB[id] ? id : "", e: +e || 0 });
+  };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
-  addEventListener("hashchange", () => { const [id, e] = location.hash.slice(1).split("/"); if (LAB[id] && cur.lab?.id !== id) openLab(id, +e || 0); });
+  addEventListener("hashchange", () => { const [id, e] = location.hash.slice(1).split("/"); if (!LAB[id] || cur.lab?.id === id) return; if (LAB[id].cat.game !== game) location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); else openLab(id, +e || 0); });
 }
 })();

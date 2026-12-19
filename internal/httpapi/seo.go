@@ -128,6 +128,7 @@ func (s *Server) sitemap(ctx context.Context) ([]byte, error) {
 	urls := []smURL{{loc: base + "/", lastmod: smDate(newest), freq: "daily", prio: "1.0"},
 		{loc: base + "/courses", lastmod: smDate(newest), freq: "daily", prio: "0.9"},
 		{loc: base + "/lab", freq: "weekly", prio: "0.9"},
+		{loc: base + "/gamelab", freq: "weekly", prio: "0.8"},
 		{loc: base + "/ar", freq: "monthly", prio: "0.5"},
 		{loc: base + "/terms", freq: "yearly", prio: "0.3"},
 		{loc: base + "/privacy", freq: "yearly", prio: "0.3"}}

@@ -301,6 +301,10 @@ func run(log *slog.Logger) error {
 			TranPassword: os.Getenv("KHAN_CGW_TRAN_PASSWORD"), Auto: envBool("KHAN_CGW_AUTO"), AutoMax: envInt("KHAN_CGW_AUTO_MAX", 1000000)},
 		ServiceFeePct: envFloat("SERVICE_FEE_PERCENT", 1),
 		PixabayKey:    os.Getenv("PIXABAY_KEY"),
+		// Тоглоомын лабораторийн монгол дуу хоолой (Azure Speech): AZURE_SPEECH_KEY, AZURE_SPEECH_REGION (жишээ нь eastasia),
+		// AZURE_SPEECH_VOICE (анхдагч mn-MN-YesuiNeural; эрэгтэй — mn-MN-BataaNeural), TTS_DAILY_CHARS — өдөрт шинэ тэмдэгтийн дээд.
+		TTS: httpapi.TTSConfig{Key: strings.TrimSpace(os.Getenv("AZURE_SPEECH_KEY")), Region: strings.TrimSpace(os.Getenv("AZURE_SPEECH_REGION")),
+			Voice: strings.TrimSpace(os.Getenv("AZURE_SPEECH_VOICE")), Dir: env("STORAGE_DIR", "./data") + "/tts", DailyChars: int(envInt("TTS_DAILY_CHARS", 20000))},
 		AdminPath:     adminPath,
 		AdminLogin:    adminLogin,
 		AdminPassHash: adminHash,
