@@ -738,6 +738,26 @@ for (const c of CATS) c.game = GAME.has(c.k);
 const pageCats = () => CATS.filter((c) => c.game === !!opts.game);
 const pageLabs = () => LABS.filter((l) => l.cat.game === !!opts.game);
 const homeTitle = () => (opts.game ? "Тоглоомын лаборатори" : "Хамтын ажиллагааны лаборатори");
+// Тоглоомын лабораторийн ЗАМ: салбарын лабораториуд дарааллаараа — өмнөхийн бүх тоглоомыг дуусгасан бол дараагийнх нээгдэнэ.
+// Тоглоом сүүлийн үеэ давахад X.done() дуудна → "sg_lab_done" {"mnread-3/1": 1}. Нүүрэнд: ✓ дууссан, ▶ одоогийн, 🔒 түгжээтэй.
+// (Түгжээ зөвхөн нүүрний сонголтод: хичээл, багшийн холбоосоор шууд нээх боломжтой хэвээр.)
+const DKEY = "sg_lab_done";
+const doneAll = () => { try { const d = JSON.parse(lsGet(DKEY) || "{}"); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; } catch { return {}; } };
+const markDone = (id, e) => { const d = doneAll(), k = id + "/" + e; if (d[k]) return false; d[k] = 1; lsSet(DKEY, JSON.stringify(d)); return true; };
+const labDone = (l, d = doneAll()) => l.ex.every((_, i) => d[l.id + "/" + i]);
+// lab → "done" | "cur" | "lock" (тоглоомын салбарт л; бусад нь null)
+function seqState(l, d = doneAll()) {
+  if (!l.cat.game) return null;
+  const ls = l.cat.labs, i = ls.indexOf(l);
+  if (labDone(l, d)) return "done";
+  return i === 0 || labDone(ls[i - 1], d) ? "cur" : "lock";
+}
+// Үргэлжлүүлэх цэг: эхний дуусаагүй лабораторийн эхний дуусаагүй тоглоом (бүгд дууссан бол null)
+function seqNext() {
+  const d = doneAll();
+  for (const c of pageCats()) for (const l of c.labs) if (!labDone(l, d)) return { lab: l, e: Math.max(0, l.ex.findIndex((_, i) => !d[l.id + "/" + i])) };
+  return null;
+}
 const homeSub = () => { const cs = pageCats(), n = cs.reduce((a, c) => a + c.labs.length, 0); return opts.game ? `${n} тоглоом · 3D` : `${cs.length} салбар · ${n} лаборатори · 3D`; };
 const exName = (ex) => SN[ex.key] || SN[ex.sim + "." + ex.mode] || ex.key;
 
@@ -886,7 +906,7 @@ function shell() {
       <button type="button" class="lab-ib" data-l="close" aria-label="Хаах" ${opts.standalone ? "hidden" : ""}>${ico("x", 20)}</button>
     </header>
     <section class="lab-home">
-      <div class="lab-hero"><div><h2></h2><p></p></div>
+      <div class="lab-hero"><div><h2></h2><p></p><button type="button" class="lab-btn lab-cont" data-l="continue" hidden></button></div>
         <label class="lab-search">${ico("search", 18)}<input type="search"></label></div>
       <nav class="lab-cats" aria-label="Салбар"></nav>
       <div class="lab-grid"></div>
@@ -931,7 +951,7 @@ function homeHead() {
   if (pageCats().every((c) => c.k !== catSel)) catSel = "";
   const g = !!opts.game, cs = pageCats(), inp = root.querySelector(".lab-search input");
   root.querySelector(".lab-hero h2").textContent = g ? "Тоглоомын лаборатори" : "Виртуал 3D лаборатори";
-  root.querySelector(".lab-hero p").textContent = g ? "Хүүхдэд зориулсан 3D сургалтын тоглоом: тоглоомоо сонгоод шууд эхэлнэ. Том дүрс товч, дуу авиа, одоор урамшуулна; эцэг эх, багшид зориулсан тайлбар тоглоом бүрт бий."
+  root.querySelector(".lab-hero p").textContent = g ? "Хүүхдэд зориулсан 3D сургалтын тоглоом: эхнийхээс эхэлж дарааллаар нь тоглоно — нэгийг дуусгавал дараагийнх нээгдэнэ. Үсэг, үгийг дуудахад ам хэрхэн хөдлөхийг харуулна; эцэг эх, багшид зориулсан тайлбар тоглоом бүрт бий."
     : "Салбараа сонгоод лабораторид орно. Багаж хэрэгслээ 3D-ээр эргүүлж харж, туршилтаа хийгээд хэмжилтээ хүснэгт, графикт буулгаарай." + (opts.collab ? " Самбар дээрх хамтрагчидтайгаа нэг лабораторид зэрэг ажиллана." : "");
   inp.placeholder = g ? "Тоглоом хайх…" : "Лаборатори, туршилт хайх…"; inp.setAttribute("aria-label", g ? "Тоглоом хайх" : "Лаборатори хайх");
   root.querySelector(".lab-cats").innerHTML = `<button type="button" data-cat="" aria-pressed="${!catSel}">Бүгд <i>${cs.reduce((a, c) => a + c.labs.length, 0)}</i></button>` +
@@ -943,11 +963,16 @@ let catSel = "", query = "";
 function renderGrid() {
   const g = root.querySelector(".lab-grid"), q = query.trim().toLowerCase();
   const list = pageLabs().filter((l) => (!catSel || l.cat.k === catSel) && (!q || (l.n + " " + l.d + " " + l.cat.n + " " + l.ex.map(exName).join(" ")).toLowerCase().includes(q)));
-  g.innerHTML = list.length ? list.map((l) => `<button type="button" class="lab-card" data-lab="${l.id}" style="--c:${l.cat.c}">
-      <span class="lab-card-h"><span class="lab-card-e" aria-hidden="true">${l.cat.e}</span><span class="lab-card-c">${esc(l.cat.n)}</span>${peerCount(l.id) ? `<span class="lab-card-live">${ico("users", 12)} ${peerCount(l.id)}</span>` : ""}</span>
+  const dn = doneAll(), seq = (l) => (opts.game ? seqState(l, dn) : null);
+  const badge = { done: `<span class="lab-seq done">✓ Дууссан</span>`, cur: `<span class="lab-seq cur">▶ Тоглох</span>`, lock: `<span class="lab-seq lock">🔒</span>` };
+  g.innerHTML = list.length ? list.map((l) => { const sq = seq(l), n = sq ? l.cat.labs.indexOf(l) + 1 : 0; return `<button type="button" class="lab-card${sq ? " seq-" + sq : ""}" data-lab="${l.id}" style="--c:${l.cat.c}"${sq === "lock" ? ` aria-disabled="true" aria-label="${esc(n + ". " + l.n)} — түгжээтэй"` : ""}>
+      <span class="lab-card-h">${sq ? `<span class="lab-seq-n" aria-hidden="true">${n}</span>` : ""}<span class="lab-card-e" aria-hidden="true">${l.cat.e}</span><span class="lab-card-c">${esc(l.cat.n)}</span>${sq ? badge[sq] : ""}${peerCount(l.id) ? `<span class="lab-card-live">${ico("users", 12)} ${peerCount(l.id)}</span>` : ""}</span>
       <b>${esc(l.n)}</b><p>${esc(l.d)}</p>
-      <span class="lab-chips">${l.ex.map((x) => `<i>${esc(exName(x))}</i>`).join("")}</span></button>`).join("")
+      <span class="lab-chips">${l.ex.map((x, i) => `<i${sq && dn[l.id + "/" + i] ? ' class="ok"' : ""}>${sq && dn[l.id + "/" + i] ? "✓ " : ""}${esc(exName(x))}</i>`).join("")}</span></button>`; }).join("")
     : `<p class="lab-empty">«${esc(query)}» олдсонгүй</p>`;
+  const cb = root.querySelector(".lab-cont");
+  if (cb) { const nx = opts.game ? seqNext() : null, started = Object.keys(dn).length > 0; cb.hidden = !opts.game;
+    cb.innerHTML = nx ? `${ico("play", 18)}<span>${started ? "Үргэлжлүүлэх" : "Эхлэх"}: ${esc(nx.lab.n)}</span>` : `${ico("check", 18)}<span>Бүх тоглоомыг дуусгалаа — дахин тоглох</span>`; }
 }
 const peerCount = (id) => { let n = 0; const now = Date.now(); for (const p of peers.values()) if (p.lab === id && now - p.t < 45000) n++; return n; };
 
@@ -1680,6 +1705,8 @@ function makeX(ex, g) {
       const ls = lab.cat.labs, nx = ls[ls.indexOf(lab) + 1]; if (!nx) return false;
       openLab(nx.id, 0); return true;
     },
+    // done() — энэ туршилт (тоглоом) бүрэн дууссан: тоглоомын лабораторийн замд тэмдэглэнэ (дараагийн лаборатори нээгдэнэ). Шинэ бол true
+    done() { if (!cur.lab || exp?.X !== X) return false; return markDone(cur.lab.id, cur.e); },
     // kid(on) — хүүхдийн горимын байрлалыг (3D талбай бүтэн дэлгэцээр) factory дотор эрт асаана: дараагийн size() шинэ хэмжээг өгнө
     kid(on = true) { if (exp?.X === X) root.classList.toggle("lab-kid", !!on); },
     // restart() — энэ туршилтыг одоогийн төлвөөр нь (inst.snap) бүхэлд нь дахин барина (жишээ нь дэлгэц хэвтээ ↔ босоо эргэхэд)
@@ -1893,7 +1920,19 @@ function onInput(e) {
 }
 function onClick(e) {
   const b = e.target.closest("button"); if (!b || !root.contains(b)) return;
-  if (b.dataset.lab) return openLab(b.dataset.lab, 0);
+  if (b.dataset.lab) {
+    const l = LAB[b.dataset.lab];
+    if (opts.game && l && seqState(l) === "lock") { // өмнөхөө дуусгаагүй: одоогийн тоглоомыг заана
+      const nx = seqNext(), c = nx && root.querySelector(`.lab-card[data-lab="${nx.lab.id}"]`);
+      toast(`🔒 Эхлээд «${nx ? nx.lab.n : ""}»-ийг дуусгаарай`, true);
+      b.animate?.([{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "none" }], { duration: 260 });
+      if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); c.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.04)" }, { transform: "scale(1)" }], { duration: 600, iterations: 2 }); }
+      return;
+    }
+    const d = doneAll(), e = l && opts.game && !labDone(l, d) ? Math.max(0, l.ex.findIndex((_, i) => !d[l.id + "/" + i])) : 0;
+    return openLab(b.dataset.lab, e);
+  }
+  if (b.dataset.l === "continue") { const nx = seqNext(); if (nx) return openLab(nx.lab.id, nx.e); const f = pageLabs()[0]; return f && openLab(f.id, 0); }
   if (b.dataset.cat != null) { catSel = b.dataset.cat; root.querySelectorAll(".lab-cats button").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderGrid(); return; }
   if (b.dataset.ex != null) { if (+b.dataset.ex !== cur.e) startExp(+b.dataset.ex).then(() => scheduleSync(true)); return; }
   if (b.dataset.act && !b.classList.contains("hold")) return act(b.dataset.act);

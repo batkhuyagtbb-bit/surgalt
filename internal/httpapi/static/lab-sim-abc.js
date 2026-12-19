@@ -163,7 +163,7 @@ function audio() {
   } catch { AC = null; return null; }
   return AC.state === "running" ? AC : null;
 }
-function setMute(v) { prog.mute = v; if (MASTER) MASTER.gain.value = v ? 0 : 0.55; if (v) { try { speechSynthesis.cancel(); } catch {} } }
+function setMute(v) { prog.mute = v; if (MASTER) MASTER.gain.value = v ? 0 : 0.55; if (v) stopVoice(); }
 function osc(type, f0, f1, t0, dur, vol, att = 0.006) {
   const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + att); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -201,14 +201,175 @@ try { pickVoice(); window.speechSynthesis?.addEventListener?.("voiceschanged", p
 // сунгасан авиа («м-м-м») бүхий үгсийг хасна (зөвхөн бүтэн үг, үе, ганц эгшиг үлдэнэ). Үлдэх зүйлгүй бол "" — дуугүй, зөвхөн дүрс.
 const BARE = /^([бвгджзйклмнпрстфхцчшщъь])(?:-?\1)*$/i;
 const sayable = (text) => String(text || "").split(/\s+/).filter((tok) => { const core = tok.replace(/[^а-яёөүА-ЯЁӨҮ-]/g, "").replace(/^-+|-+$/g, ""); return core && !BARE.test(core); }).join(" ").replace(/^[\s.,…:;+=–—-]+/, "").trim();
-const canSpeak = (text) => !!CLIPS[String(text || "").trim().toLowerCase()] || (!!VOICE && !!sayable(text));
-function speak(X, text, rate = 0.85) {
-  text = String(text || "").trim(); if (!text || prog.mute) return false;
-  const url = CLIPS[text.toLowerCase()];
-  if (url) { try { clipEl?.pause(); clipEl = new Audio(url); clipEl.play().catch(() => {}); return true; } catch {} }
-  const say = sayable(text); if (!VOICE || !say) return false;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(say); u.voice = VOICE; u.lang = VOICE.lang; u.rate = rate; u.pitch = 1.08; speechSynthesis.speak(u); return true; } catch { return false; }
+// Серверийн монгол дуу хоолой (/api/tts — Azure neural, нэг удаа нийлэгжүүлээд серверт хадгална): утас, таблетад
+// монгол TTS ихэвчлэн суугаагүй тул үүгээр уншина. WebAudio-оор тоглуулна — iPhone дээр хүрэлтээс хойш хугацааны дараа
+// (K.later) уншихад ч хаагдахгүй (AudioContext анхны даралтаар асдаг). Нэг бичлэгийг хуудсанд нэг л удаа татна.
+let SRV = null; const SRVBUF = new Map(); let srvSrc = null, srvSeq = 0;
+const SRVP = (async () => { try { const r = await fetch("/api/tts", { credentials: "same-origin" }); SRV = r.ok ? !!(await r.json())?.on : false; } catch { SRV = false; } })();
+const srvKey = (say, rate) => (Math.round(rate * 20) / 20).toFixed(2) + "|" + say;
+function srvBuf(say, rate) {
+  const k = srvKey(say, rate); let p = SRVBUF.get(k);
+  if (!p) {
+    p = fetch("/api/tts?t=" + encodeURIComponent(say) + "&r=" + (Math.round(rate * 20) / 20).toFixed(2), { credentials: "same-origin" })
+      .then((r) => { if (!r.ok) throw new Error("tts " + r.status); return r.arrayBuffer(); })
+      .then((ab) => new Promise((res, rej) => { audio(); if (!AC) return rej(new Error("no audio")); const r = AC.decodeAudioData(ab, res, rej); if (r?.then) r.then(res, rej); })); // хуучин Safari: callback
+    p.catch(() => SRVBUF.delete(k)); SRVBUF.set(k, p);
+  }
+  return p;
 }
+function stopVoice() { srvSeq++; try { MOUTH?.stop(); } catch {} try { srvSrc?.stop(); } catch {} srvSrc = null; try { clipEl?.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} }
+function srvSay(say, rate) {
+  audio(); const my = ++srvSeq;
+  srvBuf(say, rate).then((buf) => {
+    if (my !== srvSeq || prog.mute || !AC) return;
+    const go = () => { if (my !== srvSeq) return; try { srvSrc?.stop(); } catch {} const s = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1; s.buffer = buf; s.connect(g); g.connect(AC.destination); s.start(); srvSrc = s; mouthCue(say, rate, buf.duration); };
+    if (AC.state === "running") go(); else AC.resume().then(go).catch(() => mouthCue(say, rate));
+  }).catch(() => { if (my === srvSeq) mouthCue(say, rate); });
+}
+const canSpeak = (text) => !!CLIPS[String(text || "").trim().toLowerCase()] || ((!!VOICE || SRV === true) && !!sayable(text));
+// Амны хөдөлгөөн (mouthCue) дуутай зэрэг эхэлнэ: бичлэг/серверийн дууны уртад тааруулна; дуу гарахгүй үед (дуугүй горим,
+// монгол хоолойгүй, ганц гийгүүлэгч «м-м-м») ч амыг хөдөлгөж харуулна — эцэг эх хамт дуудна.
+function speak(X, text, rate = 0.85) {
+  text = String(text || "").trim(); if (!text) return false;
+  if (prog.mute) { mouthCue(text, rate); return false; }
+  const url = CLIPS[text.toLowerCase()];
+  if (url) { try { stopVoice(); const el = clipEl = new Audio(url); el.onplaying = () => mouthCue(text, rate, el.duration); el.play().catch(() => mouthCue(text, rate)); return true; } catch {} }
+  const say = sayable(text); if (!say) { mouthCue(text, rate); return false; }
+  if (SRV === true) { try { speechSynthesis.cancel(); } catch {} srvSay(say, rate); return true; } // серверийн neural хоолой төхөөрөмжийнхөөс илүү
+  if (!VOICE) { mouthCue(text, rate); return false; }
+  try { stopVoice(); const u = new SpeechSynthesisUtterance(say); u.voice = VOICE; u.lang = VOICE.lang; u.rate = rate; u.pitch = 1.08; u.onstart = () => mouthCue(say, rate); speechSynthesis.speak(u); return true; } catch { mouthCue(text, rate); return false; }
+}
+/* ======================= амны хөдөлгөөн: үсэг, үгийг дуудахад ам (уруул, шүд, хэл) хэрхэн хөдлөхийг харуулна ======================= */
+// Үсэг бүр → амны хэлбэр (viseme): o — ангайлт 0…1, w — өргөн (0.45 дугуй … 1.25 инээмсэглэл), r — уруулыг дугуйлах 0…1,
+// t — хэл: low (доор) | tip (үзүүр дээд шүдний ард) | back (ар тал дээш), teeth — шүд ойртоно (исгэрэх), f — дээд шүд доод уруул дээр,
+// z — хэлний үзүүр чичирнэ (р), c — уруул нийлнэ. tip — эцэг эх, хүүхдэд хэлэх товч заавар.
+const VIS = {
+  rest: { o: 0.06, w: 1, r: 0, t: "low" },
+  "а": { o: 1, w: 1.02, r: 0, t: "low", tip: "Амаа том ангай" },
+  "э": { o: 0.62, w: 1.15, r: 0, t: "low", tip: "Амаа дунд зэрэг ангайж, инээмсэглэ" },
+  "и": { o: 0.3, w: 1.25, r: 0, t: "low", teeth: 1, tip: "Уруулаа хажуу тийш татаж инээмсэглэ" },
+  "ы": { o: 0.3, w: 1.12, r: 0, t: "back", tip: "Амаа бага ангайж, хэлээ хойш тат" },
+  "о": { o: 0.72, w: 0.72, r: 0.62, t: "low", tip: "Уруулаа дугуйл, амаа ангай" },
+  "ө": { o: 0.55, w: 0.66, r: 0.72, t: "low", tip: "Уруулаа дугуйлж бага зэрэг урагш" },
+  "у": { o: 0.36, w: 0.5, r: 1, t: "back", tip: "Уруулаа жижиг дугуй болгож урагш сунга" },
+  "ү": { o: 0.3, w: 0.46, r: 1, t: "low", tip: "Уруулаа жижиг дугуйлж урагш сунга" },
+  "м": { o: 0, w: 0.96, r: 0, t: "low", c: 1, tip: "Уруулаа нийлүүлж хамраараа «ммм»" },
+  "б": { o: 0, w: 0.96, r: 0, t: "low", c: 1, tip: "Уруулаа нийлүүлээд нээ" },
+  "п": { o: 0, w: 0.96, r: 0, t: "low", c: 1, tip: "Уруулаа нийлүүлээд агаараа үлээ" },
+  "в": { o: 0.14, w: 1.05, r: 0, t: "low", f: 1, tip: "Дээд шүдээ доод уруул дээрээ тавь" },
+  "ф": { o: 0.14, w: 1.05, r: 0, t: "low", f: 1, tip: "Дээд шүдээ доод уруул дээр тавьж үлээ" },
+  "н": { o: 0.34, w: 1.02, r: 0, t: "tip", tip: "Хэлний үзүүрээ дээд шүднийхээ ард хүргэ" },
+  "т": { o: 0.3, w: 1.02, r: 0, t: "tip", tip: "Хэлний үзүүрийг дээд шүдний ард тулгаад сална" },
+  "д": { o: 0.32, w: 1.02, r: 0, t: "tip", tip: "Хэлний үзүүрийг дээд шүдний ард тулга" },
+  "л": { o: 0.38, w: 1.02, r: 0, t: "tip", tip: "Хэлний үзүүр дээш, агаар хажуугаар гарна" },
+  "р": { o: 0.38, w: 1, r: 0, t: "tip", z: 1, tip: "Хэлний үзүүрийг дээш өргөж чичирүүл «ррр»" },
+  "с": { o: 0.12, w: 1.18, r: 0, t: "tip", teeth: 1, tip: "Шүдээ ойртуулж исгэр «ссс»" },
+  "з": { o: 0.12, w: 1.16, r: 0, t: "tip", teeth: 1, tip: "Шүдээ ойртуулж «ззз»" },
+  "ц": { o: 0.14, w: 1.12, r: 0, t: "tip", teeth: 1, tip: "Хэлээ тулгаад шүдээр исгэр" },
+  "ш": { o: 0.22, w: 0.76, r: 0.5, t: "tip", teeth: 1, tip: "Уруулаа урагш, шүдээ ойртуулж «шшш»" },
+  "ж": { o: 0.22, w: 0.76, r: 0.5, t: "tip", teeth: 1, tip: "Уруулаа урагш, шүдээ ойртуул" },
+  "ч": { o: 0.22, w: 0.78, r: 0.45, t: "tip", teeth: 1, tip: "Уруулаа урагш, хэлээ тулгаад сал" },
+  "щ": { o: 0.22, w: 0.76, r: 0.5, t: "tip", teeth: 1, tip: "Уруулаа урагш, шүдээ ойртуул" },
+  "г": { o: 0.44, w: 1, r: 0, t: "back", tip: "Хэлний ар талаа дээш өргө" },
+  "к": { o: 0.44, w: 1, r: 0, t: "back", tip: "Хэлний ар талаа дээш өргөөд сал" },
+  "х": { o: 0.48, w: 1, r: 0, t: "back", tip: "Хоолойгоороо агаар гарга «ххх»" },
+  "й": { o: 0.28, w: 1.22, r: 0, t: "low", teeth: 1, tip: "Инээмсэглэж «й»" },
+};
+const VGLIDE = { "я": ["й", "а"], "е": ["й", "э"], "ё": ["й", "о"], "ю": ["й", "у"] };
+const VOWELS = new Set([..."аэиыоөуүяеёю"]);
+// mouthSeq(text) → [{v, ch, i, d}] — i: тэмдэгтийн байрлал (тодруулахад), d: нэрлэсэн хугацаа (сек)
+function mouthSeq(text) {
+  const s = String(text || "").toLowerCase(), out = [];
+  const letters = [...s].filter((c) => VIS[c] || VGLIDE[c]);
+  const solo = new Set(letters).size === 1; // ганц үсгийг заах («м-м-м», «а») — удаан барина
+  [...s].forEach((c, i) => {
+    const seg = VGLIDE[c] || (VIS[c] && c !== "rest" ? [c] : null);
+    if (!seg) { if (c === "ъ" || c === "ь") return; const p = out[out.length - 1]; if (p && p.v !== "rest") out.push({ v: "rest", ch: c, i, d: /[\s]/.test(c) ? 0.07 : 0.16 }); return; }
+    seg.forEach((v, k) => {
+      const p = out[out.length - 1], base = solo ? 0.55 : VOWELS.has(c) ? 0.17 : 0.11, d = seg.length > 1 && k === 0 ? 0.07 : base;
+      if (p && p.v === v && p.i === i - 1 && VOWELS.has(c)) { p.d += d * 0.8; p.i2 = i; return; } // урт эгшиг (аа, оо)
+      out.push({ v, ch: c, i, d });
+    });
+  });
+  return out.slice(0, 80);
+}
+const MOUTH_CSS = `
+.abk-mouth{position:absolute;right:max(12px,env(safe-area-inset-right));top:96px;z-index:5;width:136px;padding:8px 8px 9px;border:0;border-radius:22px;background:rgba(255,255,255,.95);box-shadow:0 6px 0 rgba(59,47,74,.12),0 10px 24px -10px rgba(59,47,74,.45);color:#3b2f4a;font:800 13px/1.2 Manrope,system-ui,sans-serif;text-align:center;pointer-events:auto;cursor:pointer;touch-action:manipulation;opacity:0;transform:translateY(-8px) scale(.94);transition:opacity .2s,transform .2s;visibility:hidden}
+.abk-mouth.on{opacity:1;transform:none;visibility:visible}
+.abk-mouth svg{display:block;width:120px;height:90px;margin:0 auto}
+.abk-mouth .mw{display:block;margin-top:4px;font-size:22px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abk-mouth .mw i{font-style:normal;color:#b8afc4}.abk-mouth .mw b{color:#e11d48;font-size:1.2em}
+.abk-mouth .mt{display:block;margin-top:3px;font-size:11px;font-weight:700;color:#6b5f7a;line-height:1.25;min-height:2.5em}
+@media (max-width:560px){.abk-mouth{top:84px;right:8px;width:118px;padding:6px 6px 7px}.abk-mouth svg{width:104px;height:78px}.abk-mouth .mw{font-size:19px}.abk-mouth .mt{font-size:10px}}
+@media (max-height:520px){.abk-mouth{top:70px;width:110px}.abk-mouth svg{width:96px;height:68px}.abk-mouth .mt{display:none}}`;
+let MOUTH = null; // одоогийн тоглоомын амны самбар (kit үүсгэнэ)
+function mouthPanel(X) {
+  if (!document.getElementById("abk-mouth-css")) { const st = document.createElement("style"); st.id = "abk-mouth-css"; st.textContent = MOUTH_CSS; document.head.append(st); }
+  const host = X.hud(`<button type="button" class="abk-mouth" aria-label="Ам хэрхэн хөдлөхийг дахин харах" title="Ам хэрхэн хөдлөх вэ — дахин харах">
+    <svg viewBox="0 0 120 90" aria-hidden="true"><defs><clipPath id="abkMc"><path class="mc"/></clipPath></defs>
+      <ellipse cx="60" cy="46" rx="56" ry="42" fill="#ffd8b5"/><path d="M52 14 Q60 22 68 14" fill="none" stroke="#e8a77f" stroke-width="3" stroke-linecap="round"/>
+      <path class="mc" fill="#5b1220"/>
+      <g clip-path="url(#abkMc)"><rect class="tu" fill="#fff"/><rect class="tl" fill="#fff"/><ellipse class="tg" fill="#ec7a8f"/></g>
+      <path class="lp" fill="none" stroke="#d9485f" stroke-linejoin="round" stroke-linecap="round"/>
+      <rect class="tf" fill="#fff" rx="2"/>
+    </svg><span class="mw"></span><span class="mt"></span></button>`);
+  const b = host.querySelector(".abk-mouth"), $ = (s) => b.querySelector(s), mc = b.querySelectorAll(".mc");
+  const P = { o: 0.06, w: 1, r: 0, tx: 0, ty: 0, te: 0, f: 0, c: 0 };
+  let tl = [], t0 = 0, raf = 0, last = 0, lastText = "", lastRate = 0.85, hideT = 0, curK = -1;
+  const tgtOf = (v) => { const V = VIS[v] || VIS.rest; return { o: V.c ? 0 : V.o, w: V.w, r: V.r, tx: V.t === "tip" ? 1 : 0, ty: V.t === "back" ? 1 : 0, te: V.teeth ? 1 : 0, f: V.f ? 1 : 0, c: V.c ? 1 : 0 }; };
+  function draw(time) {
+    const cx = 60, cy = 50, hw = 31 * P.w * (1 - 0.28 * P.r), uh = 1 + 9 * P.o, lh = 1.5 + 17 * P.o;
+    const d = `M${cx - hw} ${cy} C${cx - hw * 0.55} ${cy - uh * 1.3} ${cx + hw * 0.55} ${cy - uh * 1.3} ${cx + hw} ${cy} C${cx + hw * 0.55} ${cy + lh * 1.3} ${cx - hw * 0.55} ${cy + lh * 1.3} ${cx - hw} ${cy}Z`;
+    mc.forEach((m) => m.setAttribute("d", d));
+    const lp = $(".lp"); lp.setAttribute("d", P.c > 0.5 ? `M${cx - hw} ${cy} Q${cx} ${cy + 3} ${cx + hw} ${cy}` : d); lp.setAttribute("stroke-width", (7 + 5 * P.r + 2 * P.c).toFixed(1));
+    const tu = $(".tu"), tlw = $(".tl"), tw = hw * 1.15;
+    tu.setAttribute("x", cx - tw / 2); tu.setAttribute("width", tw); tu.setAttribute("y", cy - uh * 1.1 - 2); tu.setAttribute("height", Math.max(0, 4 + 2 * P.te));
+    tlw.setAttribute("x", cx - tw / 2); tlw.setAttribute("width", tw); tlw.setAttribute("y", cy + lh * (1 - P.te) * 0.95 + (P.te ? 0.5 : 2)); tlw.setAttribute("height", 3 + 3 * P.te);
+    // хэл: доор (low) · үзүүр дээш (tip) · ар тал дээш (back); р — үзүүр чичирнэ
+    const jit = VIS[tl[curK]?.v]?.z ? Math.sin(time / 1000 * 2 * Math.PI * 28) * 1.6 : 0, tg = $(".tg");
+    tg.setAttribute("cx", cx); tg.setAttribute("rx", hw * (0.72 - 0.18 * P.tx));
+    tg.setAttribute("cy", cy + lh * (0.95 - 0.75 * P.tx - 0.35 * P.ty) + jit); tg.setAttribute("ry", Math.max(2, lh * (0.55 + 0.35 * P.tx + 0.2 * P.ty)));
+    const tf = $(".tf"); tf.setAttribute("opacity", P.f.toFixed(2)); tf.setAttribute("x", cx - hw * 0.5); tf.setAttribute("width", hw); tf.setAttribute("y", cy - 3); tf.setAttribute("height", 6);
+  }
+  function label(k) {
+    const seg = tl[k]; if (!seg || seg.v === "rest") return;
+    const chars = [...lastText], a = seg.i, z = seg.i2 ?? seg.i;
+    let s = 0, e = chars.length; for (let j = a; j >= 0; j--) if (/\s/.test(chars[j])) { s = j + 1; break; } for (let j = z; j < chars.length; j++) if (/\s/.test(chars[j])) { e = j; break; }
+    const esc = (x) => x.replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[m]);
+    $(".mw").innerHTML = esc(chars.slice(s, a).join("")).replace(/^/, "<i>") + "</i><b>" + esc(chars.slice(a, z + 1).join("")) + "</b><i>" + esc(chars.slice(z + 1, e).join("")) + "</i>";
+    const V = VIS[seg.v === "й" && VGLIDE[seg.ch] ? VGLIDE[seg.ch][1] : seg.v]; $(".mt").textContent = V?.tip || "";
+  }
+  function frame(now) {
+    if (!b.isConnected) { raf = 0; return; }
+    const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
+    const el = (now - t0) / 1000; let k = -1, acc = 0;
+    for (let j = 0; j < tl.length; j++) { acc += tl[j].d; if (el < acc) { k = j; break; } }
+    if (k !== curK) { curK = k; if (k >= 0) label(k); }
+    const T = tgtOf(k >= 0 ? tl[k].v : "rest"), a = 1 - Math.exp(-dt * 24);
+    for (const key in P) P[key] += (T[key] - P[key]) * a;
+    draw(now);
+    if (k < 0 && el > acc + 0.25) { raf = 0; clearTimeout(hideT); hideT = setTimeout(() => b.classList.remove("on"), 2500); return; }
+    raf = requestAnimationFrame(frame);
+  }
+  const api = {
+    // play(text, rate, dur) — dur (сек) мэдэгдэж байвал (бичлэгийн урт) хөдөлгөөнийг түүнд тааруулна
+    play(text, rate = 0.85, dur = null) {
+      const seq = mouthSeq(text); if (!seq.length || !b.isConnected) return;
+      lastText = String(text); lastRate = rate;
+      const nom = seq.reduce((s2, x) => s2 + x.d, 0), sc = dur && dur > 0.2 ? Math.max(0.4, Math.min(3, (dur * 0.9) / nom)) : 1 / Math.max(0.5, rate);
+      tl = seq.map((x) => Object.assign({}, x, { d: x.d * sc })); t0 = performance.now() + (dur ? 60 : 0); curK = -1;
+      clearTimeout(hideT); b.classList.add("on"); if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
+    },
+    stop() { tl = []; },
+    get el() { return b; },
+  };
+  b.addEventListener("click", (e) => { e.stopPropagation(); if (lastText) speak(X, lastText, Math.min(lastRate, 0.7)); });
+  draw(0);
+  return api;
+}
+// Амны хөдөлгөөнийг одоогийн тоглоомын самбарт (байвал)
+const mouthCue = (text, rate, dur) => { try { MOUTH?.play(text, rate, dur); } catch {} };
+
 
 /* ======================= канвас: үсэг, үг (тоглоомон хэв маяг) ======================= */
 let fontReady = false;
@@ -953,6 +1114,7 @@ function kit(X) {
   K.ding = () => sfx("ding"); K.bum = () => sfx("boop"); K.fanfare = () => sfx("fanfare"); K.coin = () => sfx("coin"); K.pop = () => sfx("pop"); K.sfx = sfx;
   K.onNoVoice = null;
   K.say = (text, rate, asked) => { const ok = speak(X, text, rate); if (!ok && asked) K.onNoVoice?.(text); return ok; };
+  try { MOUTH = X.hud ? mouthPanel(X) : null; } catch (err) { console.error(err); MOUTH = null; } // үсэг, үг дуудахад амны хөдөлгөөн
 
   /* ---------- камер: хүрээг HUD-ийн зайтай дэлгэцэнд багтаана (босоо дэлгэцэнд өөр хүрээ) ---------- */
   K.fr = { tgt: [0, 1.9, 0.5], halfW: 7.5, halfH: 3.9, el: 0.3 }; K.frP = null; K.onFlip = null;
@@ -1011,6 +1173,8 @@ function game(X, K, M) {
   const path = M.path, pony = K.hero(); X.g.add(pony.g); pony.set(path[0]);
   const best = () => prog.get(M.key);
   const unlocked = (n) => DEV || n === 1 || (best()[n - 1] || 0) > 0;
+  // Өмнө нь (зам гарахаас өмнө) сүүлийн үеэ давсан тоглоом: нээгдмэгц замд «дууссан» гэж тэмдэглэнэ
+  if ((best()[M.levels] || 0) > 0) setTimeout(() => X.done?.(), 400);
   const maxUnl = () => { let n = 1; while (n < M.levels && (best()[n] || 0) > 0) n++; return n; };
   const lvName = (n) => (M.lvName ? M.lvName(n) : n + "-р үе");
   const optName = (n) => { const b = best()[n] || 0; return lvName(n) + (b ? " " + STARS(b) : unlocked(n) ? "" : " 🔒"); };
@@ -1028,6 +1192,7 @@ function game(X, K, M) {
   };
   // эцэг эхэд: монгол дуу хоолой алга бол юуг чанга дуудахыг харуулна
   const setCue = (text) => { cueTxt = String(text || ""); const el = q(".abk-hint"), show = !!cueTxt && !canSpeak(cueTxt); el.hidden = !show; if (show) el.querySelector("b").textContent = "🗣 «" + cueTxt + "»"; };
+  SRVP.then(() => { if (cueTxt) setCue(cueTxt); }); // серверийн хоолой байгаа нь хожим тодорхой болбол сануулгыг нууна
   K.onNoVoice = (text) => { setCue(text || cueTxt); q(".abk-hint").animate?.([{ transform: "scale(1)" }, { transform: "scale(1.08)" }, { transform: "scale(1)" }], { duration: 420 }); };
   // давхарга цонх: үеийн зам, баяр, цомог
   function ovShow(html, sel) { $ov.innerHTML = html; $ov.hidden = false; ovOpen = true; if (hov) { K.hover(hov, false); hov = null; } $ov.querySelector(sel || "button")?.focus({ preventScroll: true }); }
@@ -1109,6 +1274,7 @@ function game(X, K, M) {
     K.clearTask(); M.finish?.(S); setCue("");
     K.fanfare(); K.celebrate(S.stars, M.starAt); pony.dance(); X.step(2); hudUpd();
     const last = S.lv >= M.levels;
+    if (last) X.done?.(); // тоглоомын лабораторийн зам: энэ тоглоом дууссан → дараагийн лаборатори нээгдэнэ
     X.result(`<b>🎉 ${S.lv}-р үе давлаа!</b> <span style="color:#f59e0b;font-size:1.25em">${STARS(S.stars)}</span> · шагнал: ${escH(stk[0])} ${escH(stk[1])}<br>` + (last ? "Бүх үеийг давлаа — чи үнэхээр мундаг!" : "«➡ Дараагийн» товчоор " + (S.lv + 1) + "-р үе рүү."));
     X.note(last ? "🏆 Бүх үеийг давлаа! ➡ дарж дараагийн тоглоом руу" : "🎉 " + one(PRAISE) + " " + (S.lv + 1) + "-р үе нээгдлээ — ➡ дар");
     const run = S.run; K.later(1.6, () => { if (S.run === run && S.done) endOv(stk, isNew); });
@@ -1188,7 +1354,7 @@ function game(X, K, M) {
         try { X.setParam("lv", S.lv); pony.set(path[Math.min(path.length - 1, S.i)]); if (S.done) start(S.lv, true); else build(); } catch { start(S.lv, true); }
       }
     },
-    dispose() { S.run++; K.gen++; removeEventListener("keydown", keyH); clearTimeout(flipT); clearTimeout(lockT); K.onNoVoice = null; K.onFlip = null; try { speechSynthesis.cancel(); } catch {} if (L._abc?.G === G) delete L._abc; M.dispose?.(); },
+    dispose() { S.run++; K.gen++; removeEventListener("keydown", keyH); clearTimeout(flipT); clearTimeout(lockT); K.onNoVoice = null; K.onFlip = null; stopVoice(); if (L._abc?.G === G) delete L._abc; M.dispose?.(); },
   };
   let lockT = 0;
   // дэлгэц эргэхэд (хэвтээ ↔ босоо) бүх үзэгдлийг шинэ байрлалаар дахин барина (төлөв хэвээр)
