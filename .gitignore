@@ -2,6 +2,7 @@
 /surgalt
 .env
 .env.bak*
+surgalt.exe
 surgalt.new.exe
 surgalt.prev*.exe
 clickhouse-ca.crt
