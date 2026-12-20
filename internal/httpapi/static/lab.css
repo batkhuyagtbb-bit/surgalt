@@ -95,11 +95,11 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab-xt{margin:0;font-size:15.5px;font-weight:800}
 .lab-goal{margin:0;font-size:13.2px;color:var(--l-text2);padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid var(--l-line)}
 .lab-params{display:grid;gap:11px}
-.lab-pr{display:grid;gap:5px;font-size:13px;font-weight:700;color:var(--l-text2)}
+.lab-pr{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:700;color:var(--l-text2)}
 .lab-pr>span{display:flex;justify-content:space-between;gap:8px}
 .lab-pr output{font-variant-numeric:tabular-nums;color:var(--l-brand);font-weight:800;white-space:nowrap}
 .lab-pr input[type=range]{width:100%;height:24px;margin:0;accent-color:var(--l-brand)}
-.lab-pr select{height:38px;padding:0 10px;border:1px solid var(--l-line);border-radius:10px;background:#fff;font:inherit;font-weight:600;color:var(--l-text)}
+.lab-pr select{width:100%;max-width:100%;min-width:0;text-overflow:ellipsis;height:38px;padding:0 10px;border:1px solid var(--l-line);border-radius:10px;background:#fff;font:inherit;font-weight:600;color:var(--l-text)}
 .lab-tg{display:flex;align-items:center;gap:8px}
 .lab-tg input{width:18px;height:18px;margin:0;accent-color:var(--l-brand)}
 .lab-acts{display:flex;flex-wrap:wrap;gap:6px}
