@@ -628,7 +628,8 @@ M.admin = (X, K) => {
     },
     tick(dt) { if (st.crun) { const a = st.clk, R = cruns(); st.clk += dt * 240; let k = 0; for (const m of R) if (m >= a && m < st.clk && k++ < 2) { say(`CRON ${hm(m)} ${cparse(st.cron[0])?.cmd || ""}`); bT.dirty(); } if (st.clk >= 1440) { st.clk = 0; st.crun = 0; } } hand.rotation.y = -st.clk / 1440 * Math.PI * 2; lClk.set(st.cron.length ? `cron ${hm(st.clk)}` : "cron: хуваарь алга"); },
     read: () => { const f = st.F[X.p.f], r = can(X.p.u, X.p.f, X.p.op); return [["Биелсэн даалгавар", `${st.done} / ${TASK.length}`], ["Эрх", `${oct(f[3])} ${rwx(f[3]).slice(1)}`], ["Эзэн : бүлэг", `${f[1]}:${f[2]}`], [`${X.p.u}-ийн анги`, CN[cls(X.p.u, X.p.f)]], ["Хандалт", r.ok ? "зөвшөөрнө" : "хориглоно"], ["Терминалын хэрэглэгч", st.who], ["cron", `${nfi(cruns().length)}/өдөр`]]; },
-    snap: () => pack(st), load(q) { K.settle(); keep(st, q); lRes.show(false); hot.visible = false; ppl.forEach((m) => m.g.position.set(...m.home)); gates.forEach((b) => { b.rotation.z = 0; }); draw(); },
+    snap: () => pack({ ...st, F: Object.entries(st.F) }), // файлын зам («/»-тай түлхүүр) хамтрагчийн төлөв ариутгахад хасагддаг тул хос болгон дамжуулна
+    load(q) { K.settle(); const F = Array.isArray(q?.F) ? Object.fromEntries(q.F.filter((e) => Array.isArray(e) && typeof e[0] === "string" && Array.isArray(e[1]))) : {}; keep(st, { ...q, F: { ...FS0(), ...F } }); lRes.show(false); hot.visible = false; ppl.forEach((m) => m.g.position.set(...m.home)); gates.forEach((b) => { b.rotation.z = 0; }); draw(); },
   };
   function sh0() { say("root# ls -l /srv/project"); say(CMD.ls(["-l", "/srv/project"])); }
 };
