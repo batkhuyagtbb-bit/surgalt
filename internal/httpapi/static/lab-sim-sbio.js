@@ -19,7 +19,13 @@ const sdev = (a) => { if (a.length < 2) return 0; const m = mean(a); return Math
 const angD = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 const FONT = (px, w = 700) => `${w} ${px}px Manrope, system-ui, sans-serif`;
 const MONO = "ui-monospace, Menlo, Consolas, monospace";
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// Хамтрагчаас ирсэн snapshot-ийг load() дотор шалгах (гүнзгий хамгаалалт): төгсгөлтэй, мужид хавчсан тоо; урт хязгаартай мөр; объект эсэх
+const sNum = (v, a, b, d = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, a, b) : d; };
+const sInt = (v, a, b, d = 0) => Math.round(sNum(v, a, b, d));
+const sStr = (v, n = 300) => (typeof v === "string" ? v.slice(0, n) : "");
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const sArr = (v, n) => (Array.isArray(v) ? v.slice(-n) : []);
 function txt(c, s, x, y, px, color = "#0f172a", align = "left", w = 700, fam = "Manrope, system-ui, sans-serif") {
   c.font = `${w} ${px}px ${fam}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = "middle"; c.fillText(s, x, y);
 }
@@ -378,7 +384,9 @@ MODES.meiosis = (X, K) => {
     read() { const k = Math.round(pos()), c = counts(k); return [["Үе шат", PH[k].n], ["Эсийн тоо", String(c.cellsN)], ["Хромосом / эс", String(c.chrom)], ["Хроматид / эс", String(c.chrd)], ["Плоид", c.ploidy], ["ДНХ / эс", c.c + "c"], ["Сорил", qN ? `${qOk}/${qN}` : "—"]]; },
     busy: () => !!anim || (!!X.p.auto && cur < 8),
     snap: () => ({ seed, cur, recs, qOk, qN }),
-    load(s) { if (!s) return; seed = s.seed || seed; layout(); cur = clamp(s.cur | 0, 0, 8); anim = null; recs = s.recs || {}; qOk = s.qOk | 0; qN = s.qN | 0; done8 = cur === 8; ui(); if (done8) conclude(); replot(); dirty = true; },
+    load(s) { if (!s) return; seed = sInt(s.seed, 1, 2147483647, 0) || seed; layout(); cur = clamp(s.cur | 0, 0, 8); anim = null;
+      recs = {}; if (isObj(s.recs)) for (let k = 0; k <= 8; k++) { const r = s.recs[k]; if (isObj(r)) recs[k] = counts(k); } // бүртгэлийг үе шатаас нь дахин тооцно
+      qN = sInt(s.qN, 0, 1e6); qOk = sInt(s.qOk, 0, qN); done8 = cur === 8; ui(); if (done8) conclude(); replot(); dirty = true; },
   };
 };
 
@@ -477,7 +485,7 @@ MODES.dna = (X, K) => {
   }
 
   /* ---- төлөв ---- */
-  let gene = PRE.ex[1], orig = gene, custom = "ATGTGGCATTAA", mutInfo = null, n = gene.length;
+  let gene = PRE.ex[1], orig = gene, custom = "ATGTGGCATTAA", mutInfo = null, mutSrc = null, n = gene.length;
   let nb = 0, fly = 1, tx = 0, p = -3, tl = 0, j = 0, u = 0, wantTx = false, wantTl = false, miss = 0, dirty = true, rel = 0, rows = 0;
   const xi = (i) => XC + (i - (n - 1) / 2) * DX;
   const S1 = new Float32Array(3 * MAXN), S2 = new Float32Array(3 * MAXN), S1c = new Float32Array(3 * MAXN), S2c = new Float32Array(3 * MAXN), OPEN = new Float32Array(MAXN);
@@ -610,7 +618,7 @@ MODES.dna = (X, K) => {
   let lastUi = "";
   function uiDyn() {
     if (!box) return; const dynEl = box.querySelector(".sb-dyn"); if (!dynEl) return;
-    const sp = (s) => s.replace(/(...)/g, "$1 ").trim(), col = (s) => s.split("").map((b) => (b === " " ? " " : `<span style="color:${BC[b]}">${b}</span>`)).join("");
+    const sp = (s) => s.replace(/(...)/g, "$1 ").trim(), col = (s) => s.split("").map((b) => (b === " " ? " " : `<span style="color:${BC[b] || "#e2e8f0"}">${esc(b)}</span>`)).join("");
     const tmpl = gene.slice(0, nb).split("").map((b) => COMP[b]).join(""), mr = tx === 2 ? gene.replace(/T/g, "U") : tx === 1 ? gene.slice(0, Math.max(0, Math.floor(p) + 1)).replace(/T/g, "U") : "";
     const prot = translate(gene), nc = ncod(), madeAA = tl === 2 ? prot.filter((a) => a !== "*").length : tl === 1 ? (u >= 0.55 ? j + 1 : j) : 0;
     const curCod = tl === 1 && j < nc ? gene.slice(3 * j, 3 * j + 3).replace(/T/g, "U") : "";
@@ -623,7 +631,7 @@ MODES.dna = (X, K) => {
     h += `<div style="margin:6px 0 2px"><b>Уураг:</b> ${madeAA ? prot.slice(0, madeAA).map((a) => chip(a)).join("–") : "<span style='color:#94a3b8'>трансляц хийгээгүй</span>"}</div>`;
     if (mutInfo) {
       const po = translate(orig), pm = translate(gene);
-      h += `<div style="margin:6px 0;padding:6px 8px;border-radius:10px;background:#fff1f2;border:1px solid #fecdd3"><b>Мутаци:</b> ${mutInfo.txt}<br><span style="color:#475569">Анхны уураг:</span> ${po.map((a) => chip(a)).join("")}<br><span style="color:#475569">Мутант уураг:</span> ${pm.map((a, k) => chip(a, k, po[k] !== a)).join("")}<br><b style="color:#be123c">${mutInfo.cls}</b></div>`;
+      h += `<div style="margin:6px 0;padding:6px 8px;border-radius:10px;background:#fff1f2;border:1px solid #fecdd3"><b>Мутаци:</b> ${esc(mutInfo.txt)}<br><span style="color:#475569">Анхны уураг:</span> ${po.map((a) => chip(a)).join("")}<br><span style="color:#475569">Мутант уураг:</span> ${pm.map((a, k) => chip(a, k, po[k] !== a)).join("")}<br><b style="color:#be123c">${mutInfo.safe ? mutInfo.cls : esc(mutInfo.cls)}</b></div>`;
     }
     // генетик кодын хүснэгт
     const U4 = "UCAG", used = new Set(); for (let k = 0; k < nc; k++) used.add(gene.slice(3 * k, 3 * k + 3).replace(/T/g, "U"));
@@ -640,7 +648,7 @@ MODES.dna = (X, K) => {
 
   /* ---- үйлдэл ---- */
   function setGene(g, keepMut) {
-    gene = g.slice(0, MAXN); n = gene.length; if (!keepMut) { orig = gene; mutInfo = null; }
+    gene = g.slice(0, MAXN); n = gene.length; if (!keepMut) { orig = gene; mutInfo = null; mutSrc = null; }
     nb = 0; fly = 1; tx = 0; p = -3; tl = 0; j = 0; u = 0; rel = 0; wantTx = wantTl = false; X.act("tx", { on: false }); X.act("tl", { on: false });
     X.setParam("mpos", clamp(X.p.mpos, 1, n)); buildDyn(); placeStatic(); bars(); X.result(null); dirty = true; uiInit();
   }
@@ -665,10 +673,18 @@ MODES.dna = (X, K) => {
   }
   function mutate() {
     const pos = clamp(Math.round(X.p.mpos), 1, n) - 1, b = X.p.mbase, type = X.p.mtype, old = gene;
+    const r = mutCalc(old, pos, b, type); if (r.err) { X.note(r.err, true); return; }
+    mutInfo = { txt: r.txt, cls: r.cls, safe: true }; mutSrc = { old, pos, b, type };
+    setGene(r.g, true); nb = n; fly = 1; bars(); dirty = true; uiDyn(); X.step(4);
+    X.result(`Мутаци: ${r.txt}. ${r.cls}`); X.sync();
+  }
+  // мутаци → {g, txt, cls} | {err}; цэвэр функц — хамтрагчийн snapshot-оос мутацийн тайлбарыг (HTML) дамжуулахгүй, эндээс дахин тооцно
+  const GENE_RE = /^[ATGC]{6,24}$/;
+  function mutCalc(old, pos, b, type) {
     let g, txt;
-    if (type === "sub") { if (old[pos] === b) { X.note(`${pos + 1}-р байрлалд аль хэдийн ${b} байна — өөр суурь сонгоно уу`, true); return; } g = old.slice(0, pos) + b + old.slice(pos + 1); txt = `орлуулалт — ${pos + 1}-р нуклеотид ${old[pos]} → ${b}`; }
-    else if (type === "del") { if (old.length <= 6) { X.note("Ген хэт богино болно", true); return; } g = old.slice(0, pos) + old.slice(pos + 1); txt = `хасалт — ${pos + 1}-р нуклеотид (${old[pos]}) устсан`; }
-    else { if (old.length >= MAXN) { X.note(`Загварт ${MAXN} хосоос урт ген багтахгүй`, true); return; } g = old.slice(0, pos) + b + old.slice(pos); txt = `нэмэлт — ${pos + 1}-р байрлалд ${b} орсон`; }
+    if (type === "sub") { if (old[pos] === b) return { err: `${pos + 1}-р байрлалд аль хэдийн ${b} байна — өөр суурь сонгоно уу` }; g = old.slice(0, pos) + b + old.slice(pos + 1); txt = `орлуулалт — ${pos + 1}-р нуклеотид ${old[pos]} → ${b}`; }
+    else if (type === "del") { if (old.length <= 6) return { err: "Ген хэт богино болно" }; g = old.slice(0, pos) + old.slice(pos + 1); txt = `хасалт — ${pos + 1}-р нуклеотид (${old[pos]}) устсан`; }
+    else { if (old.length >= MAXN) return { err: `Загварт ${MAXN} хосоос урт ген багтахгүй` }; g = old.slice(0, pos) + b + old.slice(pos); txt = `нэмэлт — ${pos + 1}-р байрлалд ${b} орсон`; }
     const ci = Math.floor(pos / 3), p0 = translate(old), stop0 = p0.indexOf("*"), last = stop0 >= 0 ? stop0 : p0.length - 1, same = p0.join("") === translate(g).join("");
     const outside = stop0 >= 0 ? "стоп кодоны цаана (уншигддаггүй хэсэгт)" : "бүтэн кодон болоогүй төгсгөлийн хэсэгт";
     let cls;
@@ -682,9 +698,19 @@ MODES.dna = (X, K) => {
       else if (a0 === "*") cls = `Стоп кодон алдагдсан: ${c0} (стоп) → ${c1} (${AA3[a1]}) — рибосом энд зогсохгүй, уураг илүү урт болно.`;
       else cls = `Буруу утгатай (missense) мутаци: ${ci + 1}-р кодон ${AA3[a0]} → ${AA3[a1]} (${AAMN[a0]} → ${AAMN[a1]}).`
         + (X.p.gene === "hbb" && ci === 6 && a0 === "E" && a1 === "V" ? " Энэ бол <b>хадуур эсийн цус багадалт</b>-ын (HbS) мутаци: ДНХ-д GAG → GTG, иРНХ-д GAG → GUG. Эхлэлийн Met бэлэн уургаас тасардаг тул сурах бичигт үүнийг β-гинжний <b>6-р</b> амин хүчил Glu → Val гэж дугаарладаг (эхлэл кодоноос тоолбол 7-р кодон, 20-р нуклеотид). Хүчилтөрөгч багатай үед ийм гемоглобин хоорондоо наалдаж, улаан эс хадуур хэлбэртэй болно." : ""); }
-    mutInfo = { txt, cls };
-    setGene(g, true); nb = n; fly = 1; bars(); dirty = true; uiDyn(); X.step(4);
-    X.result(`Мутаци: ${txt}. ${cls}`); X.sync();
+    return { g, txt, cls };
+  }
+  // хамтрагчийн мутаци: эх үүсвэр (old, pos, b, type)-оос дахин тооцож, үр дүн нь ирсэн gene-тэй таарвал л хүлээн авна;
+  // хуучин хувилбарын хамтрагч зөвхөн {txt, cls} илгээвэл — шошгогүй энгийн текст болгож, рендер дээр escape хийнэ
+  function loadMut(s) {
+    mutSrc = null; mutInfo = null;
+    const m = s.ms;
+    if (isObj(m) && typeof m.old === "string" && GENE_RE.test(m.old) && Number.isInteger(m.pos) && m.pos >= 0 && m.pos < m.old.length && typeof m.b === "string" && /^[ATGC]$/.test(m.b) && (m.type === "sub" || m.type === "del" || m.type === "ins")) {
+      const r = mutCalc(m.old, m.pos, m.b, m.type);
+      if (!r.err && r.g === gene) { mutInfo = { txt: r.txt, cls: r.cls, safe: true }; mutSrc = { old: m.old, pos: m.pos, b: m.b, type: m.type }; return; }
+    }
+    if (isObj(s.mutInfo)) { const plain = (v, k) => sStr(v, k).replace(/‹\/?b>/g, "").replace(/[<>]/g, "");
+      mutInfo = { txt: plain(s.mutInfo.txt, 200), cls: plain(s.mutInfo.cls, 1200), safe: false }; }
   }
 
   return {
@@ -738,8 +764,10 @@ MODES.dna = (X, K) => {
     read() { const gc = n ? Math.round(gene.split("").filter((b) => b === "G" || b === "C").length / n * 100) : 0, pr = translate(gene).filter((a) => a !== "*");
       return [["Ген", String(n), "хос"], ["Угсарсан", `${nb}/${n}`], ["GC агуулга", String(gc), "%"], ["Устөрөгчийн холбоо", String(hb())], ["иРНХ", tx === 2 ? `${n} нуклеотид` : tx === 1 ? "нийлэгжиж байна" : "—"], ["Уураг", tl === 2 ? `${pr.length} амин хүчил` : "—"], ["Буруу хос", String(miss)]]; },
     busy: () => fly < 1 || tx === 1 || tl === 1,
-    snap: () => ({ gene, orig, custom, mutInfo, nb, tx: tx === 1 ? 0 : tx, tl: tl === 1 ? 0 : tl }),
-    load(s) { if (!s || !s.gene) return; custom = s.custom || custom; orig = s.orig || s.gene; setGene(s.gene, true); orig = s.orig || s.gene; mutInfo = s.mutInfo || null; nb = clamp(s.nb | 0, 0, n); tx = s.tx === 2 ? 2 : 0; tl = s.tl === 2 ? 2 : 0; rel = 1; if (tl === 2) j = ncod() - 1; bars(); uiDyn(); dirty = true; },
+    snap: () => ({ gene, orig, custom, mutInfo, ms: mutSrc, nb, tx: tx === 1 ? 0 : tx, tl: tl === 1 ? 0 : tl }),
+    // gene/orig/custom — зөвхөн ATGC (6–24); mutInfo — loadMut()-оор дахин тооцно
+    load(s) { if (!s || typeof s.gene !== "string" || !GENE_RE.test(s.gene)) return; const ok = (v) => typeof v === "string" && GENE_RE.test(v);
+      if (ok(s.custom)) custom = s.custom; setGene(s.gene, true); orig = ok(s.orig) ? s.orig : s.gene; loadMut(s); nb = clamp(s.nb | 0, 0, n); tx = s.tx === 2 ? 2 : 0; tl = s.tl === 2 ? 2 : 0; rel = 1; if (tl === 2) j = ncod() - 1; bars(); uiDyn(); dirty = true; },
   };
   function finish() {
     const pr = translate(gene), aa = pr.filter((a) => a !== "*"), stopped = pr.includes("*");
@@ -956,7 +984,7 @@ MODES.germ = (X, K) => {
     read() { const s0 = jarStat(0, t, false), s = jarStat(sel, t, false); return [["Хоног", t.toFixed(1)], ["Хяналт: соёолсон", s0.pct.toFixed(0), "%"], [`${sel + 1}-р сав: соёолсон`, s.pct.toFixed(0), "%"], [`${sel + 1}-р сав: үндэс`, s.root.toFixed(1), "мм"], [`${sel + 1}-р сав: иш`, s.shoot.toFixed(1), "мм"], ["6-р сав", `${X.p.ct} °C`]]; },
     busy: () => play,
     snap: () => ({ seed, t, sel, rec }),
-    load(s) { if (!s) return; seed = s.seed || seed; t = clamp(+s.t || 0, 0, DMAX); sel = s.sel | 0; rec = s.rec | 0; gen(); setup(); recompute(); dirty = true; },
+    load(s) { if (!s) return; seed = sInt(s.seed, 1, 2147483647, 0) || seed; t = sNum(s.t, 0, DMAX); sel = sInt(s.sel, 0, 5); rec = sInt(s.rec, 0, 1e6); gen(); setup(); recompute(); dirty = true; },
   };
 };
 
@@ -1213,7 +1241,11 @@ MODES.heart = (X, K) => {
     read() { return [["Төлөв", STATE[X.p.st][0].split(" (")[0]], ["Тоолсон ЗЦ", res.hrM ? String(res.hrM) : "—", "/мин"], ["Хэмжсэн даралт", res.sysM ? `${res.sysM}/${res.diaM}` : "—", "мм МУБ"], ["Цохилтын эзэлхүүн", SV().toFixed(0), "мл"], ["Минутын эзэлхүүн", res.hrM ? (res.hrM * SV() / 1000).toFixed(1) : "—", "л/мин"]]; },
     busy: () => !!auto || !!count || pumping || valveOpen,
     snap: () => ({ data, res }),
-    load(s) { if (!s) return; data = s.data || []; res = s.res || res; replot(); conclude(); },
+    load(s) { if (!s) return; // хэмжилт бүрийг төрөл, төлөв, тоон мужаар шалгана (X.result-д ордог)
+      data = sArr(s.data, 300).filter((d) => isObj(d) && (d.k === "hr" || d.k === "bp") && typeof d.st === "string" && Object.prototype.hasOwnProperty.call(STATE, d.st))
+        .map((d) => d.k === "hr" ? { k: "hr", st: d.st, tr: sNum(d.tr, 0, 5), hr: sInt(d.hr, 0, 400) } : { k: "bp", st: d.st, tr: sNum(d.tr, 0, 5), s: sInt(d.s, 0, 300), d: sInt(d.d, 0, 300) });
+      const r = isObj(s.res) ? s.res : {}, rn = (v) => (v == null ? null : sInt(v, 0, 400));
+      res = { hrM: rn(r.hrM), sysM: rn(r.sysM), diaM: rn(r.diaM) }; replot(); conclude(); },
   };
 };
 
@@ -1440,7 +1472,10 @@ MODES.reflex = (X, K) => {
       return [["Оролдлого", String(trials.length)], ["Сүүлийн t", trials.length ? String(trials[trials.length - 1].ms) : "—", "мс"], ["Дундаж t", a.length ? String(Math.round(mean(a))) : "—", "мс"], ["Рефлексийн хугацаа", kn ? String(Math.round(kn.lat)) : "—", "мс"], ["Өдөөлт", X.p.rx === "wd" ? "халуун" : "алх"]]; },
     busy: () => !!rf || !!autoQ || (!!rt && (rt.st === "wait" || rt.st === "fall")),
     snap: () => ({ trials, rec, nTrial }),
-    load(s) { if (!s) return; trials = s.trials || []; rec = s.rec || []; nTrial = s.nTrial | 0; replot(); conclude(); },
+    load(s) { if (!s) return; // оролдлого бүрийг тоон мужаар шалгана (X.result, график руу ордог)
+      trials = sArr(s.trials, 500).filter(isObj).map((q) => ({ k: sInt(q.k, 0, 2), n: sInt(q.n, 0, 1e6), ms: sInt(q.ms, 0, 5000) }));
+      rec = sArr(s.rec, 200).filter((r) => isObj(r) && (r.kd === "knee" || r.kd === "wd")).map((r) => ({ kd: r.kd, lat: sNum(r.lat, 0, 1000), ok: r.ok === true }));
+      nTrial = sInt(s.nTrial, 0, 1e6); replot(); conclude(); },
   };
 };
 
@@ -1615,7 +1650,7 @@ MODES.food = (X, K) => {
       + `<div><b>Энергийн пирамид</b> — өвсний жилийн бүтээмжээс <b>10%-ийн дүрмээр тооцсон</b>: ${E1.toFixed(0)} → ${(E1 * 0.1).toFixed(0)} → ${(E1 * 0.01).toFixed(1)} → ${(E1 * 0.001).toFixed(2)} кЖ/м²·жил.</div>`
       + `<div style="margin-top:3px"><b>Загварын биомасс</b> (амьд жин): ${fmtN(lv[0])} → ${fmtN(lv[1])} → ${fmtN(lv[2])} → ${fmtN(lv[3])} кг/км².</div>`
       + `<div style="color:#64748b;margin-top:2px">Яагаад яг 10% биш вэ? 10% бол дундаж ойролцоолол — бодит хээрт шат хоорондын шилжилт 1–20%: өвсний ихэнх нь идэгдэлгүй хагдарч задлагчид очдог, халуун цуст амьтад энергийнхээ ихэнхийг амьсгал, дулаанд зарцуулдаг. Мөн биомасс бол нөөц, харин пирамид жилийн энергийн урсгалыг харуулна.</div>`
-      + (evLog.length ? `<div style="margin-top:4px;color:#475569"><b>Өөрчлөлтүүд:</b> ${evLog.map((e) => `${e.y}-р жил — ${e.n}`).join("; ")}</div>` : "") + "</div>";
+      + (evLog.length ? `<div style="margin-top:4px;color:#475569"><b>Өөрчлөлтүүд:</b> ${evLog.map((e) => `${e.y | 0}-р жил — ${esc(e.n)}`).join("; ")}</div>` : "") + "</div>";
     if (h !== lastUi) { lastUi = h; X.ui(h); }
   }
   const fmtN = (x) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x >= 1 ? x.toFixed(2) : x.toFixed(3));
@@ -1700,7 +1735,16 @@ MODES.food = (X, K) => {
     read() { const b2 = bal(); return [["Жил", String(year)], ["Холбоо", `${found.size}/${NL}`], ["Өвс", fmtN(B[0] / 1000), "т/км²"], ["Чоно", fmtN(B[6] * SPC[6].k), "/100 км²"], ["Туулай", fmtN(B[2] * SPC[2].k), "/км²"], ["Тэнцвэр", `${b2} — ${balTxt(b2)}`]]; },
     busy: () => play,
     snap: () => ({ B: Array.from(B), rem: Array.from(rem), Dt, year, drought, found: [...found], hist: hist.slice(-60), evLog, ev0 }),
-    load(s) { if (!s || !s.B) return; s.B.forEach((v, j) => (B[j] = v)); (s.rem || []).forEach((v, j) => (rem[j] = v)); Dt = s.Dt || D0; year = s.year | 0; drought = s.drought | 0; found = new Set(s.found || []); ARR.forEach((a, i) => (a.g.visible = found.has(i))); hist = s.hist || hist; evLog = s.evLog || []; ev0 = s.ev0 || null; replot(); setFig(); ui(); },
+    // хамтрагчийн төлөв: биомасс — N тоо, холбоо — LINKS-ийн индекс, үйл явдлын нэр — EV-ийн мэдэгдэх нэрсээс (X.ui-д ордог)
+    load(s) { if (!s || !Array.isArray(s.B)) return;
+      const nums = (a, n, d) => Array.from({ length: n }, (_, j) => sNum(a[j], 0, 1e12, d ? d[j] : 0)), evN = (v) => Object.values(EV).some((e) => e[0] === v) ? v : null;
+      nums(s.B, N, BS).forEach((v, j) => (B[j] = v)); const rm = Array.isArray(s.rem) ? s.rem : []; for (let j = 0; j < N; j++) rem[j] = rm[j] ? 1 : 0;
+      Dt = sNum(s.Dt, 0, 1e9) || D0; year = sInt(s.year, 0, 1000); drought = sInt(s.drought, 0, 3);
+      found = new Set(sArr(s.found, NL).filter((i) => Number.isInteger(i) && i >= 0 && i < NL)); ARR.forEach((a, i) => (a.g.visible = found.has(i)));
+      const hh = sArr(s.hist, 201).filter((h) => Array.isArray(h) && h.length >= N + 1).map((h) => nums(h, N + 1)); if (hh.length) hist = hh;
+      evLog = sArr(s.evLog, 100).filter((e) => isObj(e) && evN(e.n)).map((e) => ({ y: sInt(e.y, 0, 1000), n: e.n }));
+      ev0 = isObj(s.ev0) && evN(s.ev0.n) && Array.isArray(s.ev0.B) ? { y: sInt(s.ev0.y, 0, 1000), B: nums(s.ev0.B, s.ev0.B.length > N ? N + 1 : N), n: s.ev0.n } : null;
+      replot(); setFig(); ui(); },
   };
 };
 

@@ -21,6 +21,10 @@ const gate = (hz = 10) => { let a = 1e3; return (dt) => ((a += dt) >= 1 / hz ? (
 const sum = (a) => { let s = 0; for (const v of a) s += v; return s; };
 const F = (px, w = 700) => `${w} ${px}px Manrope, system-ui, sans-serif`;
 const MONO = (px, w = 700) => `${w} ${px}px ui-monospace, Menlo, Consolas, monospace`;
+// Хамтрагчаас ирсэн snapshot-ийг load() дотор шалгах (гүнзгий хамгаалалт): төгсгөлтэй, мужид хавчсан тоо
+const sNum = (v, a, b, d = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, a, b) : d; };
+const sInt = (v, a, b, d = 0) => Math.round(sNum(v, a, b, d));
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const fmtW = (w) => w >= 1e6 ? (w / 1e6).toFixed(w >= 1e7 ? 1 : 2) + " МВт" : w >= 1e3 ? (w / 1e3).toFixed(w >= 1e4 ? 0 : 1) + " кВт" : w.toFixed(w >= 10 ? 0 : 1) + " Вт";
 
 /* ---------- 2D канвас (монитор, дэлгэц, overlay) ---------- */
@@ -602,7 +606,7 @@ M.pop = (X) => {
     read: () => { const cf = C(), E = eq(); return [["Хугацаа", t.toFixed(1), "жил"], [cf.prey, Math.round(N)], [cf.pred, P.toFixed(1)], ["N* тэнцвэр", isFinite(E.N) ? Math.round(E.N) : "—"], ["P* тэнцвэр", isFinite(E.N) && E.P > 0 ? E.P.toFixed(1) : "—"]]; },
     busy: () => run,
     snap: () => ({ N: +N.toFixed(1), P: +P.toFixed(2), t: +t.toFixed(2), r: run }),
-    load(s) { if (!s) return; N = s.N; P = s.P; t = s.t; run = !!s.r; dirty = true; X.act("run", { n: run ? "Зогсоох" : "Ажиллуулах", icon: run ? "pause" : "play", on: run }); },
+    load(s) { if (!s) return; N = sNum(s.N, 0, 1e6, N); P = sNum(s.P, 0, 1e5, P); t = sNum(s.t, 0, 1e4, t); run = !!s.r; dirty = true; X.act("run", { n: run ? "Зогсоох" : "Ажиллуулах", icon: run ? "pause" : "play", on: run }); },
   };
   return inst;
 };
@@ -773,7 +777,8 @@ M.mendel = (X) => {
     read: () => { const ks = Object.keys(exp); return [["Үр удам", kids.length], ["Фенотип", ks.length || Object.keys(table().pr).length], ["χ²", kids.length ? chi.toFixed(2) : "—"], ["p утга", kids.length ? pv.toFixed(3) : "—"], ["Дүгнэлт", !kids.length ? "—" : pv > 0.05 ? "нийцэж байна" : "ялгаатай"]]; },
     busy: () => anim > 0,
     snap: () => ({ k: kids.slice(-400) }),
-    load(s) { if (!s) return; kids = s.k || []; if (kids.length) stats(); show(); dirty = true; },
+    load(s) { if (!s) return; const ok = new Set(table().cells.flat()); // зөвхөн энэ эрлийзжүүлэлтээс гарах боломжтой генотип
+      kids = (Array.isArray(s.k) ? s.k.slice(-400) : []).filter((g) => typeof g === "string" && ok.has(g)); if (kids.length) stats(); show(); dirty = true; },
   };
 };
 /* ======================= nuke — цөмийн реакторын кинетик ======================= */
@@ -906,7 +911,8 @@ M.nuke = (X) => {
     read: () => [["Чадал", (n * P0 / 1e6).toFixed(0), "МВт"], ["k_eff", (1 / (1 - rho())).toFixed(5)], ["Реактивность", (rho() * 1e5).toFixed(0), "pcm"], ["Түлшний T", Tf.toFixed(0), "°C"], ["Хөргөгч", Tc.toFixed(0), "°C"]],
     busy: () => run,
     snap: () => ({ n, Ci, Tf, Tc, t, s: scrammed, r: run }),
-    load(s) { if (!s) return; n = s.n; Ci = s.Ci || Ci; Tf = s.Tf; Tc = s.Tc; t = s.t; scrammed = !!s.s; run = !!s.r; dirty = true; },
+    load(s) { if (!s) return; n = sNum(s.n, 0, 50, n); if (Array.isArray(s.Ci) && s.Ci.length === 6) Ci = s.Ci.map((v, i) => sNum(v, 0, 1e9, Ci[i]));
+      Tf = sNum(s.Tf, -50, 5000, Tf); Tc = sNum(s.Tc, -50, 5000, Tc); t = sNum(s.t, 0, 1e7, t); scrammed = !!s.s; run = !!s.r; dirty = true; },
   };
   return inst;
 };
@@ -1022,7 +1028,7 @@ M.pk = (X) => {
     read: () => { const D = C(), u = uscale(), cc = conc() * u; return [["Хугацаа", t.toFixed(1), "ц"], ["Концентраци", cc.toFixed(cc < 1 ? 3 : 2), unit()], ["Cmax", (cmaxSeen * u).toFixed(cc < 1 ? 3 : 2), unit()], ["Тун өгсөн", doses.length], ["Төлөв", cc > D.MTC * u ? "хоруу" : cc >= D.MEC * u ? "эмчилгээний" : "дэд"]]; },
     busy: () => run,
     snap: () => ({ Ag, Ab, t: +t.toFixed(2), d: doses.length, r: run }),
-    load(s) { if (!s) return; Ag = s.Ag; Ab = s.Ab; t = s.t; run = !!s.r; dirty = true; },
+    load(s) { if (!s) return; Ag = sNum(s.Ag, 0, 1e7, Ag); Ab = sNum(s.Ab, 0, 1e7, Ab); t = sNum(s.t, 0, 1e4, t); run = !!s.r; dirty = true; },
   };
   return inst;
 };
@@ -1144,7 +1150,7 @@ M.drift = (X) => {
     read: () => [["Үе", gen], ["Дундаж p(A)", meanP().toFixed(3)], ["H (гетероз.)", Het().toFixed(3)], ["Тогтсон A", fixA + "/" + REP], ["Тогтсон a", fixB + "/" + REP]],
     busy: () => run,
     snap: () => ({ g: gen, p: pop.map((v) => +v.toFixed(4)) }),
-    load(s) { if (!s) return; gen = s.g; pop = s.p || pop; fixA = pop.filter((p) => p >= 1).length; fixB = pop.filter((p) => p <= 0).length; dirty = true; },
+    load(s) { if (!s) return; gen = sInt(s.g, 0, 1e6, gen); if (Array.isArray(s.p) && s.p.length === REP) pop = s.p.map((v, i) => sNum(v, 0, 1, pop[i])); fixA = pop.filter((p) => p >= 1).length; fixB = pop.filter((p) => p <= 0).length; dirty = true; },
   };
 };
 
@@ -1282,7 +1288,7 @@ M.gcirc = (X) => {
     read: () => [["Хугацаа", t.toFixed(0), "мин"], ["GFP", G.toFixed(2), "н.н."], ["Индуктор", I.toFixed(1), "н.н."], [X.p.circ === "toggle" ? "U репрессор" : "Репрессор", (X.p.circ === "toggle" ? U : R).toFixed(2)], ["Төлөв", X.p.circ === "toggle" ? (state ? "ON" : "OFF") : G > bmax() * 0.5 ? "индукцлагдсан" : "дарагдсан"]],
     busy: () => run,
     snap: () => ({ t: +t.toFixed(1), G: +G.toFixed(3), R: +R.toFixed(3), U: +U.toFixed(3), V: +V.toFixed(3), I: +I.toFixed(2), r: run }),
-    load(s) { if (!s) return; t = s.t; G = s.G; R = s.R; U = s.U; V = s.V; I = s.I; run = !!s.r; dirty = true; },
+    load(s) { if (!s) return; t = sNum(s.t, 0, 1e7, t); G = sNum(s.G, 0, 1e3, G); R = sNum(s.R, 0, 1e3, R); U = sNum(s.U, 0, 1e3, U); V = sNum(s.V, 0, 1e3, V); I = sNum(s.I, 0, 1e5, I); run = !!s.r; dirty = true; },
   };
   return inst;
 };
@@ -1416,7 +1422,7 @@ M.climate = (X) => {
     read: () => [["Он", yr.toFixed(0)], ["CO₂", C.toFixed(0), "ppm"], ["Нөлөөлөл F", forcing(C).toFixed(2), "Вт/м²"], ["ΔT дэлхий", (dT() >= 0 ? "+" : "") + dT().toFixed(2), "°C"], ["ΔT Монгол", (dTmn() >= 0 ? "+" : "") + dTmn().toFixed(2), "°C"]],
     busy: () => run,
     snap: () => ({ y: yr, C: +C.toFixed(1), T: +Tk.toFixed(3), r: run }),
-    load(s) { if (!s) return; yr = s.y; C = s.C; Tk = s.T; run = !!s.r; dirty = true; },
+    load(s) { if (!s) return; yr = sNum(s.y, 1850, 1e5, yr); C = sNum(s.C, 1, 1e5, C); Tk = sNum(s.T, 100, 1000, Tk); run = !!s.r; dirty = true; }, // yr хавчина: «2100 он хүртэл» while давталт
   };
 };
 
@@ -1532,7 +1538,10 @@ M.div = (X) => {
     read: () => [["Квадрат", quads], ["Бодгаль", total()], ["Зүйл S", S()], ["Шеннон H′", shannon().toFixed(3)], ["Жигд J′", even().toFixed(3)]],
     busy: () => false,
     snap: () => ({ q: quads, c: counts }),
-    load(s) { if (!s) return; quads = s.q || 0; counts = s.c || {}; accum = []; for (let i = 1; i <= quads; i++) accum.push([i, S()]); dirty = true; },
+    // q — давталтын тоо тул хавчина (1e9 өгвөл таб гацна); c — зөвхөн энэ орчны зүйлийн нэр, бүхэл тоо
+    load(s) { if (!s) return; quads = sInt(s.q, 0, 10000); counts = {};
+      if (isObj(s.c)) for (const [nm] of cfg()[1]) if (Object.prototype.hasOwnProperty.call(s.c, nm)) { const v = sInt(s.c[nm], 0, 1e7); if (v > 0) counts[nm] = v; }
+      accum = []; const sN = S(); for (let i = 1; i <= quads; i++) accum.push([i, sN]); dirty = true; },
   };
   return inst;
 };
@@ -1701,7 +1710,7 @@ M.grid = (X) => {
       return [["Цаг", String(Math.floor(hr) % 24).padStart(2, "0") + ":" + String(Math.round((hr % 1) * 60)).padStart(2, "0")], ["Ачаалал", h.ld.toFixed(1), "кВт"], ["Сэргээгдэх", (h.pv + h.wd).toFixed(1), "кВт"], ["SOC", (soc * 100).toFixed(0), "%"], ["Дизель", h.dies.toFixed(1), "кВт"], ["Тасалдал", unmet.toFixed(2), "кВт·ц"]]; },
     busy: () => run,
     snap: () => ({ h: hr, s: +soc.toFixed(3), r: run, f: +fuel.toFixed(2), c: Math.round(cost), u: +unmet.toFixed(2) }),
-    load(s) { if (!s) return; hr = s.h; soc = s.s; run = !!s.r; fuel = s.f || 0; cost = s.c || 0; unmet = s.u || 0; dirty = true; },
+    load(s) { if (!s) return; hr = sNum(s.h, 0, 1e6, hr); soc = sNum(s.s, 0, 1, soc); run = !!s.r; fuel = sNum(s.f, 0, 1e9); cost = sNum(s.c, 0, 1e13); unmet = sNum(s.u, 0, 1e9); dirty = true; }, // hr ≥ 0: «Бүтэн хоног» (24 − hr)/STEP удаа давтана (сөрөг асар том hr-д төгсгөлгүй); 24-өөс давж болно (алхмаар)
   };
   return inst;
 };

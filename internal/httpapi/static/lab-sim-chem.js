@@ -6,6 +6,10 @@ const L = window.SGLab; if (!L) return;
 const hex2rgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 const mix = (a, b, t) => { const A = hex2rgb(a), B = hex2rgb(b); return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * Math.min(1, Math.max(0, t))).toString(16).padStart(2, "0")).join(""); };
 const sig = (x) => 1 / (1 + Math.exp(-x));
+// Хамтрагчаас ирсэн snapshot-ийг load() дотор шалгах (гүнзгий хамгаалалт): төгсгөлтэй, мужид хавчсан тоо
+const sNum = (v, a, b, d = 0) => { v = +v; return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
+const sInt = (v, a, b, d = 0) => Math.round(sNum(v, a, b, d));
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 /* ======================= titr — титрлэлт ======================= */
 L.sim("titr", (X, mode) => {
@@ -162,7 +166,8 @@ L.sim("titr", (X, mode) => {
     read: () => [[vname === "E" ? "E" : vname, kind === "redox" ? (val() * 1000).toFixed(0) : val().toFixed(2), kind === "redox" ? "мВ" : ""], ["Зарцуулсан", V.toFixed(2), "мл"], ["Өнгө", colorOf()[2]], ["Төгсгөл", ep != null ? ep.toFixed(2) : "—", ep != null ? "мл" : ""]],
     busy: () => holding || flowOpen,
     snap: () => ({ V, ep }),
-    load(s) { if (!s) return; V = s.V || 0; ep = s.ep ?? null; lastPlot = V; shown = colorOf()[0]; },
+    // V — бюреткийн мужид (onParam 0..V-ээр 0.05 алхмаар давтана)
+    load(s) { if (!s) return; V = sNum(s.V, 0, 50); ep = s.ep == null ? null : sNum(s.ep, 0, 50, null); lastPlot = V; shown = colorOf()[0]; },
   };
 });
 
@@ -405,7 +410,14 @@ L.sim("titr", (X, mode) => {
       read: () => { const lam = nano ? lmax || "—" : X.p.lam, a = last ? last.A : null; return [["λ", lam, "нм"], ["A", a == null ? "—" : a.toFixed(3)], ["T", a == null ? "—" : (100 * 10 ** -a).toFixed(1), a == null ? "" : "%"], ["λmax", lmax || "—", lmax ? "нм" : ""], ["Кювет", name(cur)]]; },
       busy: () => scanT >= 0 || measT >= 0 || mv.length > 0,
       snap: () => ({ seed, cur, ref, lmax, amax, last, recs: recs.slice(-24) }),
-      load(s) { if (!s) return; seed = s.seed || seed; uC = C.unk(rng(seed), X.p); cur = cv[s.cur] ? s.cur : "b"; ref = s.ref || null; lmax = s.lmax || 0; amax = s.amax || 0; last = s.last || null; recs = s.recs || []; scanN = 0; place(); recolor(); result(); },
+      // кювет — зөвхөн KS-ээс («constructor» г.м. прототипийн түлхүүр биш); last/recs — бүтэц, тоогоор шалгана (result() → X.result)
+      load(s) { if (!s) return; const okK = (k) => typeof k === "string" && KS.includes(k);
+        seed = sInt(s.seed, 1, 4294967295, 0) || seed; uC = C.unk(rng(seed), X.p); cur = okK(s.cur) ? s.cur : "b"; ref = okK(s.ref) ? s.ref : null; lmax = sInt(s.lmax, 0, 780); amax = sNum(s.amax, -5, 10);
+        last = isObj(s.last) && okK(s.last.k) ? { k: s.last.k, lam: sInt(s.last.lam, 380, 780), A: sNum(s.last.A, -5, 10) } : null;
+        recs = (Array.isArray(s.recs) ? s.recs.slice(-40) : []).filter((r) => isObj(r) && okK(r.k)).map((r) => nano
+          ? { k: r.k, t: r.k === "u" ? "u" : +r.k >= 2 ? "qd" : "au", d: r.k === "u" ? null : sNum(r.d, 0, 1000), lam: sInt(r.lam, 380, 780) }
+          : { k: r.k, C: sNum(r.C, 0, 1e6), lam: sInt(r.lam, 380, 780), A: sNum(r.A, -5, 10) });
+        scanN = 0; place(); recolor(); result(); },
     };
   }
 
@@ -542,7 +554,12 @@ L.sim("titr", (X, mode) => {
       read: () => { const e = el(), v = last && last.v[e] != null ? last.v[e] : null; return [[icp ? "Изотоп" : "Шугам", icp ? EL[e].m : EL[e].wl, icp ? "" : "нм"], [icp ? "Дохио" : "A", v == null ? "—" : fy(v), icp && v != null ? "т/с" : ""], ["Уусмал", name(cur)], [icp ? "Плазм" : "Дөл", fl ? "асаалттай" : "унтарсан"], ["Стандарт", recs.filter((r) => r.k !== "u" && r.v[e] != null).length, "цэг"]]; },
       busy: () => aspT >= 0,
       snap: () => ({ seed, fl, cur, off, last, recs: recs.slice(-30) }),
-      load(s) { if (!s) return; seed = s.seed || seed; mkU(); fl = !!s.fl; cur = bk[s.cur] ? s.cur : "b"; off = s.off || {}; last = s.last || null; recs = s.recs || []; X.act("ign", { n: ignN(), on: fl }); dirty = true; result(); },
+      // cur — зөвхөн KS-ээс (bk["constructor"] үнэн гарна); off/v — зөвхөн ELS түлхүүр, тоо (result() → X.result)
+      load(s) { if (!s) return; const okK = (k) => typeof k === "string" && KS.includes(k), ev = (o) => { const r = {}; if (isObj(o)) for (const e of ELS) if (o[e] != null) r[e] = sNum(o[e], -1e9, 1e9); return r; };
+        seed = sInt(s.seed, 1, 4294967295, 0) || seed; mkU(); fl = !!s.fl; cur = okK(s.cur) ? s.cur : "b"; off = ev(s.off);
+        last = isObj(s.last) && okK(s.last.k) ? { k: s.last.k, v: ev(s.last.v) } : null;
+        recs = (Array.isArray(s.recs) ? s.recs.slice(-60) : []).filter((r) => isObj(r) && okK(r.k)).map((r) => ({ k: r.k, v: ev(r.v) }));
+        X.act("ign", { n: ignN(), on: fl }); dirty = true; result(); },
     };
     return inst;
   }
@@ -693,7 +710,7 @@ L.sim("titr", (X, mode) => {
       read: () => { let mx = 0; if (odm) for (let i = 0; i < 96; i++) if (odm[i] > mx) mx = odm[i]; return [["Шат", `${st}/5`], ["λ", WL, "нм"], ["OD max", odm ? mx.toFixed(3) : "—"], [elisa ? "Тэг OD" : "Хяналт OD", !odm ? "—" : (elisa ? (W(7, 0) + W(7, 1)) / 2 : W(3, 2)).toFixed(3)], ["Төлөв", an ? (an.k === "read" ? "уншиж байна" : ST[st - 1]) : odm ? "уншсан" : st < 5 ? "бэлтгэл" : "бэлэн"]]; },
       busy: () => !!an,
       snap: () => ({ seed, st, rd: odm ? 1 : 0, an: fitR ? 1 : 0 }),
-      load(s) { if (!s) return; seed = s.seed || seed; st = s.st || 0; an = null; build(); paint(); trM.color.copy(X.col(trCol())); odm = s.rd ? Float32Array.from(od) : null; nextLabel(); dirty = true; if (odm && s.an) analyse(); },
+      load(s) { if (!s) return; seed = sInt(s.seed, 1, 4294967295, 0) || seed; st = sInt(s.st, 0, 5); an = null; /* st — ST[]-ийн индекс */ build(); paint(); trM.color.copy(X.col(trCol())); odm = s.rd ? Float32Array.from(od) : null; nextLabel(); dirty = true; if (odm && s.an) analyse(); },
     };
     return inst;
   }
@@ -855,7 +872,10 @@ L.sim("titr", (X, mode) => {
       read: () => [["Температур", T.toFixed(1), "°C"], ["Төлөв", state()], ["Хугацаа", mmss(t), "мин:с"], ["Мөс / ус / уур", `${(mi * 1000).toFixed(0)} / ${(mw * 1000).toFixed(0)} / ${(mv * 1000).toFixed(0)}`, "г"], ["Q = P·t", (Ein / 1000).toFixed(1), "кЖ"]],
       busy: () => on,
       snap: () => ({ mi, mw, mv, T, t, on, st, Ein, mk, done }),
-      load(s) { if (!s) return; ({ mi, mw, mv, T, t, on, st, Ein, mk, done } = Object.assign({ mk: {} }, s)); last = t; X.act("heat", { on, n: on ? "Унтраах" : "Халаах" }); },
+      // бүгд тоо/логик (tick-д .toFixed, finish() → X.result); mk — зөвхөн мэдэгдэх түлхүүрүүд
+      load(s) { if (!s) return; mi = sNum(s.mi, 0, 1, mi); mw = sNum(s.mw, 0, 1, mw); mv = sNum(s.mv, 0, 1, mv); T = sNum(s.T, -50, 150, T); t = sNum(s.t, 0, 1e7, t); on = !!s.on; st = !!s.st; Ein = sNum(s.Ein, -1e10, 1e10, Ein); done = !!s.done;
+        mk = {}; if (isObj(s.mk)) for (const k of ["tm0", "E0", "tm1", "E1", "tb0", "Eb0", "mvb0"]) if (s.mk[k] != null) mk[k] = sNum(s.mk[k], -1e10, 1e10);
+        last = t; X.act("heat", { on, n: on ? "Унтраах" : "Халаах" }); },
     };
   }
 
@@ -959,7 +979,12 @@ L.sim("titr", (X, mode) => {
       read: () => [["T₂ (калориметр)", Tw.toFixed(2), "°C"], ["Металлын T", Tm.toFixed(1), "°C"], ["Хугацаа", t.toFixed(0), "с"], ["Төлөв", PHN[ph]], ["c (тооцоо)", res ? res.toFixed(0) : "—", res ? "Ж/кг·К" : ""]],
       busy: () => ph === "mix" && !done || mv.busy,
       snap: () => ({ ph: ph === "toBath" ? "bath" : ph === "toCal" ? "mix" : ph, Tm, Tw, t, Tm0, Tw0, td, Tmax, tmax, done }),
-      load(s) { if (!s) return; ({ ph, Tm, Tw, t, Tm0, Tw0, td, Tmax, tmax, done } = s); if (ph === "mix" && Tm0 == null) { Tm0 = Tm; Tw0 = Tw; td = t; Tmax = Tw; tmax = t; } mv.set(P()[ph] || P().bal); last = t; },
+      // ph — зөвхөн bal/bath/mix; температур, хугацаа — тоо (tick/read-д .toFixed, finish() → X.result)
+      load(s) { if (!s) return; const n0 = (v, a, b) => v == null ? undefined : sNum(v, a, b);
+        ph = ["bal", "bath", "mix"].includes(s.ph) ? s.ph : "bal"; Tm = sNum(s.Tm, -50, 150, Tm); Tw = sNum(s.Tw, -50, 150, Tw); t = sNum(s.t, 0, 1e7, t);
+        Tm0 = n0(s.Tm0, -50, 150); Tw0 = n0(s.Tw0, -50, 150); td = n0(s.td, 0, 1e7); Tmax = n0(s.Tmax, -50, 150); tmax = n0(s.tmax, 0, 1e7); done = !!s.done;
+        if (ph === "mix") { if (Tm0 == null) { Tm0 = Tm; Tw0 = Tw; td = t; Tmax = Tw; tmax = t; } Tw0 ??= Tw; td ??= t; Tmax ??= Tw; tmax ??= t; }
+        mv.set(P()[ph] || P().bal); last = t; },
     };
   }
   /* ---------------- dsc — дифференциал сканнердах калориметр; sub tga — термогравиметр ---------------- */
@@ -1121,7 +1146,9 @@ L.sim("titr", (X, mode) => {
         : [["Температур", T.toFixed(1), "°C"], ["Дулааны урсгал", hf(T).toFixed(2), "мВт"], ["Хугацаа", (t / 60).toFixed(1), "мин"], ["T_m", ana?.Tm ? ana.Tm.toFixed(0) : "—", ana ? "°C" : ""], ["X_c", ana ? ana.Xc.toFixed(1) : "—", ana ? "%" : ""]],
       busy: () => run,
       snap: () => ({ run, done, T, t }),
-      load(s) { if (!s) return; if (s.run && !run) start(); run = s.run; done = s.done; t = s.t; if (Math.abs(s.T - T) > 3) { T = 25; nextT = 25; D = []; X.plotClear(); while (T < s.T) { sample(); T += 1; nextT = T; } } T = s.T; X.act("run", { on: run, n: run ? "Зогсоох" : "Халаалт эхлүүлэх" }); },
+      // sT — зуухны мужид хавчина (асар том T өгвөл while давталт таб гацаана); давталтад мөн дээд тоо
+      load(s) { if (!s) return; const sT = sNum(s.T, 25, endT() + 50, T); if (s.run && !run) start(); run = !!s.run; done = !!s.done; t = sNum(s.t, 0, 1e6, t);
+        if (Math.abs(sT - T) > 3) { T = 25; nextT = 25; D = []; X.plotClear(); for (let k = 0; T < sT && k < 2000; k++) { sample(); T += 1; nextT = T; } } T = sT; X.act("run", { on: run, n: run ? "Зогсоох" : "Халаалт эхлүүлэх" }); },
     };
   }
   /* ---------------- flash — Пенский–Мартенсийн хаалттай аяга ---------------- */
@@ -1213,7 +1240,8 @@ L.sim("titr", (X, mode) => {
       read: () => [["Температур", T.toFixed(1), "°C"], ["Хугацаа", mmss(t), "мин:с"], ["Дараагийн туршилт", flashT != null ? "—" : next.toFixed(0), flashT != null ? "" : "°C"], ["Гал авалцсан", flashT != null ? flashT.toFixed(0) : "—", flashT != null ? "°C" : ""], ["Засвартай T_c", flashT != null ? (Math.round(corr(flashT) * 2) / 2).toFixed(1) : "—", flashT != null ? "°C" : ""]],
       busy: () => on || dip != null,
       snap: () => ({ T, t, on, flashT, next, fpo }),
-      load(s) { if (!s) return; ({ T, t, on, flashT, next, fpo } = s); last = t; X.act("heat", { on, n: on ? "Зогсоох" : "Халаах" }); },
+      // T, next — мужид: tick-ийн «while (next <= T) next += 2» нь −1e20 г.м. утгад (next + 2 === next) төгсгөлгүй болно
+      load(s) { if (!s) return; T = sNum(s.T, -50, 400, T); t = sNum(s.t, 0, 1e7, t); on = !!s.on; flashT = s.flashT == null ? null : sNum(s.flashT, -50, 400); next = sNum(s.next, -50, 400, next); fpo = sNum(s.fpo, -50, 400, fpo); last = t; X.act("heat", { on, n: on ? "Зогсоох" : "Халаах" }); },
     };
   }
 
@@ -1438,7 +1466,9 @@ L.sim("titr", (X, mode) => {
       read: () => [["Хугацаа", tm.toFixed(1), "мин"], ["Зуух (ISO 834)", (tm > 0 ? iso(tm) : 20).toFixed(0), "°C"], ["Галын тал", Tn[0].toFixed(0), "°C"], ["Ар тал", Tun().toFixed(1), "°C"], ["ΔT ар тал", (Tun() - 20).toFixed(1), "К (≤140)"]],
       busy: () => on,
       snap: () => ({ on, tm, Tn: Array.from(Tn, (v) => +v.toFixed(2)), failT, stopT }),
-      load(s) { if (!s) return; on = s.on; tm = s.tm; failT = s.failT; stopT = s.stopT; if (s.Tn?.length === Tn.length) Tn.set(s.Tn); last = tm; X.act("fire", { on, n: on ? "Түр зогсоох" : stopT != null ? "Дууссан" : "Гал асаах" }); },
+      // tm, Tn — тоо, мужид (тэгээс хол Tn-д step()-ийн dt өчүүхэн болж while удаан эргэнэ; мөр tm-д += залгана)
+      load(s) { if (!s) return; on = !!s.on; tm = sNum(s.tm, 0, 300, tm); failT = s.failT == null ? null : sNum(s.failT, 0, 300); stopT = s.stopT == null ? null : sNum(s.stopT, 0, 300);
+        if (Array.isArray(s.Tn) && s.Tn.length === Tn.length) Tn.set(s.Tn.map((v) => sNum(v, -50, 1500, 20))); last = tm; X.act("fire", { on, n: on ? "Түр зогсоох" : stopT != null ? "Дууссан" : "Гал асаах" }); },
     };
   }
 
@@ -1531,7 +1561,9 @@ L.sim("titr", (X, mode) => {
       read: () => [["Хугацаа", (t / 60).toFixed(1), "мин"], ...SETS[X.p.set].cups.map((cu, i) => [`${i + 1}. ${cu[0]}`, T[i].toFixed(1), "°C"])],
       busy: () => on,
       snap: () => ({ H: H.slice(), sc: sc.slice(), t, on, nucl }),
-      load(s) { if (!s) return; H = s.H.slice(); sc = s.sc.slice(); t = s.t; on = s.on; nucl = s.nucl; for (let i = 0; i < 4; i++) T[i] = Tof(i); last = t; X.act("go", { on, n: on ? "Түр зогсоох" : "Үргэлжлүүлэх" }); },
+      // H, sc — яг 4 элемент (s.H байхгүй бол .slice() унана), тоо/логик; t — тоо (мөр бол += залгана)
+      load(s) { if (!s) return; if (Array.isArray(s.H) && s.H.length === 4) H = s.H.map((v) => sNum(v, -1e7, 1e7)); if (Array.isArray(s.sc) && s.sc.length === 4) sc = s.sc.map((v) => v === true);
+        t = sNum(s.t, 0, 1e5, t); on = !!s.on; nucl = !!s.nucl; for (let i = 0; i < 4; i++) T[i] = Tof(i); last = t; X.act("go", { on, n: on ? "Түр зогсоох" : "Үргэлжлүүлэх" }); },
     };
   }
 
@@ -1625,7 +1657,8 @@ L.sim("titr", (X, mode) => {
       read: () => [["Нийт алдагдал", Math.round(tot()), "Вт"], ["H = ΣUA + вент.", Hc().toFixed(0), "Вт/К"], ["Хананы U", Uw().toFixed(2), "Вт/м²К"], ["Жилийн хэрэгцээ", Math.round(kwh()), "кВт·ц"], ["Нэгж талбайд", (kwh() / 48).toFixed(0), "кВт·ц/м²"]],
       busy: () => false,
       snap: () => ({ recs }),
-      load(s) { if (s?.recs) recs = s.recs; dirty = true; },
+      // recs — [T, ins, win, Q, kWh] тоон мөрүүд (report()-д r[4]-ээр тооцно)
+      load(s) { if (Array.isArray(s?.recs)) recs = s.recs.slice(-200).filter((r) => Array.isArray(r) && r.length >= 5).map((r) => r.slice(0, 5).map((v) => sNum(v, -1e9, 1e9))); dirty = true; },
     };
   }
   /* ---------------- bomb — бомбон калориметр; sub coal — нүүрсний илчлэг ---------------- */
@@ -1672,6 +1705,7 @@ L.sim("titr", (X, mode) => {
       X.plotClear(); X.result(null); X.step(0); X.step(1); X.step(2); X.sync();
     }
     function dick() { // Дикинсоны арга: дрифтийн засвартай ΔT
+      if (!rs.pts.length) rs.pts.push([t, T]); // хамтрагчаас ирсэн гүйлт TEND-д ойр бол цэг хуримтлагдаагүй байж болно
       const p = rs.pts, at = (tt) => { let b = p[0]; for (const q of p) if (Math.abs(q[0] - tt) < Math.abs(b[0] - tt)) b = q; return b[1]; };
       const Ta = at(TFIRE), r1 = (at(TFIRE) - at(TFIRE - 30)) / 30, Tc = at(TEND), r2 = (at(TEND) - at(TEND - 60)) / 60;
       let t60 = TFIRE; for (const q of p) if (q[0] > TFIRE && q[1] - Ta >= 0.6 * (Tc - Ta)) { t60 = q[0]; break; }
@@ -1723,7 +1757,10 @@ L.sim("titr", (X, mode) => {
       read: () => [["Температур", T.toFixed(4), "°C"], ["Хугацаа", t.toFixed(0), "с"], ["Гүйлт", ph === "run" ? (t < TFIRE ? "урьдчилсан үе" : "гал өгсөн") : ph === "done" ? "дууссан" : "бэлэн"], ["C_кал", cal ? cal.toFixed(3) : "тохируулаагүй", cal ? "кЖ/К" : ""], ["Сүүлийн үр дүн", lastRes || "—"]],
       busy: () => ph === "run",
       snap: () => ({ ph, t, T, run, cal, lastRes, rs: rs && { dT: rs.dT, smp: rs.smp, m: rs.m, M: rs.M } }),
-      load(s) { if (!s) return; ({ ph, t, T, run, cal, lastRes } = s); if (s.rs) rs = Object.assign({ pts: [] }, s.rs); last = t; if (ph === "run" && !rs) ph = "idle"; },
+      // ph — зөвхөн 3 төлөв; rs.smp — SM-ийн өөрийн түлхүүр (SM[rs.smp][0]); тоонууд — мужид (finish() → X.result)
+      load(s) { if (!s) return; ph = ["idle", "run", "done"].includes(s.ph) ? s.ph : "idle"; t = sNum(s.t, 0, 1e5, 0); T = sNum(s.T, -50, 200, 24.2); run = sInt(s.run, 0, 1e6); cal = s.cal == null ? null : sNum(s.cal, 0.01, 1e4, null); lastRes = typeof s.lastRes === "string" ? s.lastRes.slice(0, 80) : null;
+        const r = s.rs; rs = isObj(r) && typeof r.smp === "string" && Object.prototype.hasOwnProperty.call(SM, r.smp) ? { pts: [], dT: sNum(r.dT, 0, 1000), smp: r.smp, m: sNum(r.m, 0.01, 100, 1), M: r.M == null ? undefined : sNum(r.M, 0, 100) } : null;
+        last = t; if (ph === "run" && !rs) ph = "idle"; },
     };
   }
 
@@ -1827,7 +1864,9 @@ L.sim("titr", (X, mode) => {
       read: () => [["T (сүү)", Tm.toFixed(1), "°C"], ["Шат", ph === "hold" ? `барьж байна (${Math.max(0, X.p.t - th).toFixed(0)} с)` : PHN[ph]], ["lg N", lgN().toFixed(2), "КНБ/мл"], ["lg бууралт", Lg > 99 ? "> 99" : Lg.toFixed(2)], ["ALP сорил", ph === "done" ? (La >= 2.6 ? "сөрөг" : "эерэг") : "—"]],
       busy: () => ph !== "idle" && ph !== "done",
       snap: () => ({ ph, Tm, t, Lg, La, Lw, th }),
-      load(s) { if (!s) return; ({ ph, Tm, t, Lg, La, Lw, th } = s); mv.set(ph === "idle" ? bench : ph === "cool" || ph === "done" ? icep : slot); last = t; },
+      // ph — PHN-ийн түлхүүр; бусад нь төгсгөлөг тоо (tick-д += ба .toFixed, finish() → X.result)
+      load(s) { if (!s) return; ph = typeof s.ph === "string" && Object.prototype.hasOwnProperty.call(PHN, s.ph) ? s.ph : "idle"; Tm = sNum(s.Tm, -50, 200, 4); t = sNum(s.t, 0, 1e6); th = sNum(s.th, 0, 1e6);
+        Lg = sNum(s.Lg, 0, 1e300); La = sNum(s.La, 0, 1e300); Lw = sNum(s.Lw, 0, 1e300); mv.set(ph === "idle" ? bench : ph === "cool" || ph === "done" ? icep : slot); last = t; },
     };
   }
 
@@ -2006,7 +2045,12 @@ L.sim("titr", (X, mode) => {
       read: () => { const r = run; return [["t", r ? r.t.toFixed(1) : "0.0", "с"], ["V(H₂)", r ? r.V.toFixed(1) : "0.0", "мл"], ["Хурд", rNow.toFixed(2), "мл/с"], kin ? ["ln k", kpts.length ? kpts[kpts.length - 1][4].toFixed(2) : "—"] : ["[HCl]", r ? (r.hcl / 0.05).toFixed(2) : (+X.p.c).toFixed(2), "М"]]; },
       busy: () => !!run && !run.done,
       snap: () => ({ r: run && { n: run.n, c: run.c, T: run.T, S: run.S, f: run.f, nMg: run.nMg, hcl: run.hcl, t: run.t, done: run.done, r0: run.r0, e: run.e }, k: kpts }),
-      load(s) { if (!s) return; kpts = s.k || []; if (kin) X.plotSet(0, kpts.map((p) => [p[1], p[4]])); if (s.r) { run = Object.assign({ V: 0, lp: s.r.t, pts: [[0, 0]] }, s.r); run.V = Vof(run); runs = [run]; if (!kin) runsChart(X, runs); } },
+      // kpts — 5 тоотой мөрүүд; гүйлт — тоонуудыг мужид, хэлбэрийг FORM-оос, нэрийг (n — finish() → X.result) дахин бүтээнэ
+      load(s) { if (!s) return; kpts = (Array.isArray(s.k) ? s.k.slice(-200) : []).filter((p) => Array.isArray(p) && p.length >= 5).map((p) => p.slice(0, 5).map((v) => sNum(v, -1e6, 1e6)));
+        if (kin) X.plotSet(0, kpts.map((p) => [p[1], p[4]]));
+        const q = s.r; if (isObj(q)) { const fm = Object.values(FORM).find((f) => f[0] === q.f) || FORM.rib, c = sNum(q.c, 0.1, 5, 1), T = sNum(q.T, 0, 100, 25), t = sNum(q.t, 0, 1000);
+          run = { n: kin ? `${T} °C, ${c.toFixed(1)} М` : `${c.toFixed(1)} М, ${T} °C, ${fm[0]}`, c, T, S: fm[1], f: fm[0], nMg: sNum(q.nMg, 0, nMg0, nMg0), hcl: sNum(q.hcl, -1, 1, c * 0.05), t, V: 0, lp: t, pts: [[0, 0]], r0: q.r0 == null ? null : sNum(q.r0, 0, 1e4), done: !!q.done, e: sNum(q.e, 0.5, 1.5, 1) };
+          run.V = Vof(run); runs = [run]; if (!kin) runsChart(X, runs); } },
     };
   };
 
@@ -2103,7 +2147,9 @@ L.sim("titr", (X, mode) => {
       read: () => [["t", t.toFixed(0), "мин"], ["T", Tr.toFixed(1), "°C"], ["X", ((1 - CA / A0) * 100).toFixed(1), "%"], ["Y(B)", (CB / A0 * 100).toFixed(1), "%"], ["S", (CB / Math.max(1e-9, CB + CC) * 100).toFixed(1), "%"]],
       busy: () => on,
       snap: () => ({ on, fin, t, CA, CB, CC, Tr, peak, dTmax }),
-      load(s) { if (!s) return; ({ on, fin, t, CA, CB, CC, Tr, peak, dTmax } = s); lastB = CB; lp = t; X.act("go", { n: on ? "Зогсоох" : fin ? "Шинэ гүйлт" : t > 0 ? "Үргэлжлүүлэх" : "Эхлүүлэх", on }); },
+      // бүгд тоо/логик, мужид; peak — тоон талбартай объект эсвэл null (result()-д .toFixed)
+      load(s) { if (!s) return; on = !!s.on; fin = !!s.fin; t = sNum(s.t, 0, 1000); CA = sNum(s.CA, 0, A0, A0); CB = sNum(s.CB, 0, A0); CC = sNum(s.CC, 0, A0); Tr = sNum(s.Tr, -50, 200, +X.p.T); dTmax = sNum(s.dTmax, -300, 300);
+        const p = s.peak; peak = isObj(p) ? { t: sNum(p.t, 0, 1000), CA: sNum(p.CA, 0, A0), CB: sNum(p.CB, 0, A0), CC: sNum(p.CC, 0, A0), T: sNum(p.T, -50, 200) } : null; lastB = CB; lp = t; X.act("go", { n: on ? "Зогсоох" : fin ? "Шинэ гүйлт" : t > 0 ? "Үргэлжлүүлэх" : "Эхлүүлэх", on }); },
     };
   };
 
@@ -2196,7 +2242,11 @@ L.sim("titr", (X, mode) => {
       read: () => [["t", run ? run.t.toFixed(0) : "0", "с"], ["V(O₂)", V.toFixed(1), "мл"], ["Хурд", rNow.toFixed(2), "мл/с"], ["Задарсан H₂O₂", run ? (run.x * 100).toFixed(1) : "0.0", "%"]],
       busy: () => !!run && !run.done,
       snap: () => ({ r: run && { n: run.n, c: run.c, m: run.m, T: run.T, w: run.w, k: run.k, x: run.x, t: run.t, Vinf: run.Vinf, done: run.done } }),
-      load(s) { if (!s?.r) return; run = Object.assign({ lp: s.r.t, pts: [[0, 0]] }, s.r); runs = [run]; V = run.x * run.Vinf; runsChart(X, runs); },
+      // c — CAT-ийн өөрийн түлхүүр (CAT[r.c][0]); тоонууд мужид; нэрийг (n — finish() → X.result) дахин бүтээнэ
+      load(s) { const q = s?.r; if (!isObj(q) || typeof q.c !== "string" || !Object.prototype.hasOwnProperty.call(CAT, q.c)) return;
+        const c = q.c, m = sNum(q.m, 0, 10, 0.5), T = sNum(q.T, 0, 100, 25), t = sNum(q.t, 0, 1000);
+        run = { n: `${CAT[c][0]}${c === "none" ? "" : " " + m.toFixed(2) + " г"}, ${T} °C`, c, m, T, w: sNum(q.w, 0, 100, 3), k: sNum(q.k, 0, 100), x: sNum(q.x, 0, 1), t, lp: t, Vinf: sNum(q.Vinf, 0, 1e4), pts: [[0, 0]], done: !!q.done };
+        runs = [run]; V = run.x * run.Vinf; runsChart(X, runs); },
     };
   };
 
@@ -2301,7 +2351,11 @@ L.sim("titr", (X, mode) => {
       read: () => [["Зай d", X.p.d, "см"], ["1/d²", (1e4 / X.p.d ** 2).toFixed(1), "м⁻²"], ["Тоолсон", counting ? counting.n : last ? last.n : "—", "бөмб."], ["Цаг", counting ? counting.t.toFixed(0) : last ? "60" : "0", "с"]],
       busy: () => !!counting,
       snap: () => ({ c: counting, l: last }),
-      load(s) { if (!s) return; counting = s.c || null; last = s.l || null; },
+      // нөхцөл — тоо, fl — FIL-ийн өөрийн түлхүүр (FIL[fl][0]); last дараа нь recs → result() → X.result руу ордог
+      load(s) { if (!s) return; const okF = (f) => typeof f === "string" && Object.prototype.hasOwnProperty.call(FIL, f), num = (v, a, b, d) => sNum(v, a, b, d);
+        const c = s.c, l = s.l;
+        counting = isObj(c) && okF(c.fl) ? { t: sNum(c.t, 0, 60), n: sInt(c.n, 0, 1e5), d: num(c.d, 8, 50, 20), co2: num(c.co2, 0, 2, 0), T: num(c.T, 5, 45, 25), fl: c.fl } : null;
+        if (isObj(l) && okF(l.fl)) { const d = num(l.d, 8, 50, 20); last = { d, inv: +(1e4 / (d * d)).toFixed(1), T: num(l.T, 5, 45, 25), co2: num(l.co2, 0, 2, 0), fl: l.fl, n: sInt(l.n, 0, 1e5) }; if (l.done === true) last.done = true; } else last = null; },
     };
   };
 
@@ -2387,7 +2441,11 @@ L.sim("titr", (X, mode) => {
       read: () => { const r = run; return [["t", r ? r.t.toFixed(0) : "0", "мин"], ["V(CO₂)", r ? Vof(r).toFixed(0) : "0", "мл"], ["Хурд", rNow.toFixed(1), "мл/мин"], ["Сахар", r ? (r.S * 10).toFixed(1) : (X.p.sug === "none" ? 0 : X.p.conc * 10).toFixed(1), "г/л"], ["Этанол", r ? (r.E * 10).toFixed(1) : "0.0", "г/л"]]; },
       busy: () => !!run && run.on,
       snap: () => ({ r: run && { n: run.n, sug: run.sug, f: run.f, T: run.T, S0: run.S0, S: run.S, Y: run.Y, viab: run.viab, E: run.E, co2: run.co2, t: run.t, on: run.on, done: run.done, e: run.e, half: run.half } }),
-      load(s) { if (!s?.r) return; run = Object.assign({ lp: s.r.t, pts: [[0, 0]] }, s.r); runs = [run]; runsChart(X, runs); X.act("go", { n: run.on ? "Зогсоох" : run.done ? "Шинэ гүйлт" : "Үргэлжлүүлэх", on: run.on }); },
+      // sug — SUG-ийн өөрийн түлхүүр (f-г түүнээс); тоонууд мужид; нэрийг (n — result() → X.result) дахин бүтээнэ
+      load(s) { const q = s?.r; if (!isObj(q) || typeof q.sug !== "string" || !Object.prototype.hasOwnProperty.call(SUG, q.sug)) return;
+        const sg = SUG[q.sug], S0 = sNum(q.S0, 0, 20), T = sNum(q.T, 0, 100, 30), t = sNum(q.t, 0, 1e4);
+        run = { n: `${sg[0]}${q.sug === "none" ? "" : " " + S0 + " %"}, ${T} °C`, sug: q.sug, f: sg[1], T, S0, S: sNum(q.S, 0, S0), Y: sNum(q.Y, 0, 10, 2), viab: sNum(q.viab, 0, 1, 1), E: sNum(q.E, 0, 100), co2: sNum(q.co2, 0, 10), t, lp: t, pts: [[0, 0]], on: !!q.on, done: !!q.done, e: sNum(q.e, 0.5, 1.5, 1), half: !!q.half };
+        runs = [run]; runsChart(X, runs); X.act("go", { n: run.on ? "Зогсоох" : run.done ? "Шинэ гүйлт" : "Үргэлжлүүлэх", on: run.on }); },
     };
   };
 
@@ -2518,7 +2576,11 @@ L.sim("titr", (X, mode) => {
       read: () => { const E = EZ[X.p.enz]; return [["T", X.p.T, "°C"], ["pH", (+X.p.pH).toFixed(1)], ["Хэмжилт", as ? as.t.toFixed(0) : "—", as ? "с" : ""], ["v₀", last ? last.v : "—", E.u]]; },
       busy: () => !!as,
       snap: () => ({ a: as, l: last, view }),
-      load(s) { if (!s) return; as = s.a || null; last = s.l || null; if (s.view) { view = s.view; replot(); } },
+      // e — EZ-ийн өөрийн түлхүүр; нөхцөл, хурд — тоо (last → recs → result() → X.result); spot — 0..12 индекс; view — VN-ийн түлхүүр
+      load(s) { if (!s) return; const okE = (e) => typeof e === "string" && Object.prototype.hasOwnProperty.call(EZ, e), a = s.a, l = s.l;
+        as = isObj(a) && okE(a.e) ? { e: a.e, T: sNum(a.T, 0, 80, 37), pH: sNum(a.pH, 2, 12, 7), S0: sNum(a.S0, 0, 3), S: sNum(a.S, 0, 3), t: sNum(a.t, 0, 1e4), vm: sNum(a.vm, 0, 1e6), v0: sNum(a.v0, 0, 1e6), spot: sInt(a.spot, 0, 12), ach: sNum(a.ach, 0, 1e4) } : null;
+        last = isObj(l) && okE(l.e) ? { e: l.e, T: sNum(l.T, 0, 80, 37), pH: sNum(l.pH, 2, 12, 7), S: sNum(l.S, 0.01, 3, 1), v: sNum(l.v, 0, 1e6), done: l.done === true } : null;
+        if (typeof s.view === "string" && Object.prototype.hasOwnProperty.call(VN, s.view)) { view = s.view; replot(); } },
     };
   };
 
@@ -2624,7 +2686,10 @@ L.sim("titr", (X, mode) => {
       read: () => [["Хоног", d.toFixed(1)], ["T", T.toFixed(1), "°C"], ["O₂", (O * 21).toFixed(1), "%"], ["≥55 °C", a55.toFixed(1), "хоног"], ["Үе шат", phase()]],
       busy: () => on,
       snap: () => ({ on, fin, d, T, B, O, lt, turns, a55, pk, cn: run ? run.cn : +X.p.cn }),
-      load(s) { if (!s) return; ({ on, fin, d, T, B, O, lt, turns, a55, pk } = s); if (!run) { run = { n: "Хамтрагчийн овоо", cn: s.cn, pts: [] }; runs = [run]; runsChart(X, runs); } run.cn = s.cn; lp = d; X.act("go", { n: on ? "Түр зогсоох" : fin ? "Шинэ овоо" : "Үргэлжлүүлэх", on }); },
+      // бүгд тоо/логик, мужид (sim, result() → X.result-д тооцно); pk — {T, d}
+      load(s) { if (!s) return; on = !!s.on; fin = !!s.fin; d = sNum(s.d, 0, 1000); T = sNum(s.T, -50, 120, T); B = sNum(s.B, 0, 1, 1); O = sNum(s.O, 0, 1, 1); lt = sNum(s.lt, 0, 1000); turns = sInt(s.turns, 0, 1e5); a55 = sNum(s.a55, 0, 1000);
+        pk = isObj(s.pk) ? { T: sNum(s.pk.T, -50, 120), d: sNum(s.pk.d, 0, 1000) } : { T, d: 0 }; const cn = sNum(s.cn, 10, 60, 28);
+        if (!run) { run = { n: "Хамтрагчийн овоо", cn, pts: [] }; runs = [run]; runsChart(X, runs); } run.cn = cn; lp = d; X.act("go", { n: on ? "Түр зогсоох" : fin ? "Шинэ овоо" : "Үргэлжлүүлэх", on }); },
     };
   };
 
@@ -2721,7 +2786,10 @@ L.sim("titr", (X, mode) => {
       read: () => [["t", t.toFixed(0), "мин"], ["T", Tl.toFixed(1), "°C"], ["FAME", (Xc * 100).toFixed(1), "%"], ["Глицерин", (Xc * 10.4).toFixed(1), "г"]],
       busy: () => on,
       snap: () => ({ on, t, Xc, Tl, sepd, r: run && { ratio: run.ratio, koh: run.koh } }),
-      load(s) { if (!s) return; ({ on, t, Xc, Tl } = s); if (s.r) { run = { n: `${s.r.ratio}:1, KOH ${s.r.koh} %`, ratio: s.r.ratio, koh: s.r.koh, pts: [] }; runs = [run]; runsChart(X, runs); } lp = t; X.act("go", { n: on ? "Зогсоох" : "Үргэлжлүүлэх", on }); },
+      // тоонууд мужид (sim, result() → X.result); run.ratio/koh — тоо; гүйлтгүй үед on болохгүй (sim run.ratio-г уншина)
+      load(s) { if (!s) return; t = sNum(s.t, 0, 1e4); Xc = sNum(s.Xc, 0, 1); Tl = sNum(s.Tl, -50, 100, Tl);
+        if (isObj(s.r)) { const ratio = sNum(s.r.ratio, 3, 12, 6), koh = sNum(s.r.koh, 0, 5, 1); run = { n: `${ratio}:1, KOH ${koh} %`, ratio, koh, pts: [] }; runs = [run]; runsChart(X, runs); }
+        on = !!s.on && !!run; lp = t; X.act("go", { n: on ? "Зогсоох" : "Үргэлжлүүлэх", on }); },
     };
   };
 
@@ -2830,7 +2898,12 @@ L.sim("titr", (X, mode) => {
       read: () => { const s = SYS[run ? run.sys : X.p.sys]; return [["t", t.toFixed(1), "ц"], ["X", (Xc * 100).toFixed(1), "%"], [`${s.m} уусмалд`, s.m === "Au" ? (2 * Xc).toFixed(2) : (10 * Xc).toFixed(2), s.m === "Au" ? "мг/л" : "г/л"], ["r_c/r₀", Math.cbrt(1 - Xc).toFixed(3)], ["pH", pH().toFixed(1)]]; },
       busy: () => on,
       snap: () => ({ on, fin, t, Xc, r: run && { sys: run.sys, d: run.d, T: run.T, c: run.c, recs: run.recs.slice(-12) } }),
-      load(s) { if (!s) return; ({ on, fin, t, Xc } = s); if (s.r) { run = Object.assign({ pts: [[0, 0]] }, s.r); run.n = `${SYS[run.sys].m}: d80 ${run.d} мкм, ${run.T} °C`; runs = [run]; runsChart(X, runs); } lp = t; X.act("go", { n: on ? "Зогсоох" : fin ? "Шинэ гүйлт" : "Үргэлжлүүлэх", on }); },
+      // sys — SYS-ийн өөрийн түлхүүр (буруу бол SYS[run.sys].m унана); тоонууд мужид; recs — [t, X] тоон хос
+      load(s) { if (!s) return; fin = !!s.fin; t = sNum(s.t, 0, 1e4); Xc = sNum(s.Xc, 0, 0.9995); const q = s.r;
+        if (isObj(q) && typeof q.sys === "string" && Object.prototype.hasOwnProperty.call(SYS, q.sys)) {
+          run = { sys: q.sys, d: sNum(q.d, 38, 500, 75), T: sNum(q.T, 15, 80, 25), c: sNum(q.c, 0.05, 50, 0.5), recs: (Array.isArray(q.recs) ? q.recs.slice(-200) : []).filter((p) => Array.isArray(p) && p.length >= 2).map((p) => [sNum(p[0], 0, 1e4), sNum(p[1], 0, 1)]), pts: [[0, 0]] };
+          run.n = `${SYS[run.sys].m}: d80 ${run.d} мкм, ${run.T} °C`; runs = [run]; runsChart(X, runs); }
+        on = !!s.on && !!run; lp = t; X.act("go", { n: on ? "Зогсоох" : fin ? "Шинэ гүйлт" : "Үргэлжлүүлэх", on }); },
     };
   };
 
