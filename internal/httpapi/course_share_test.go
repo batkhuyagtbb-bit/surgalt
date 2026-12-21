@@ -36,7 +36,7 @@ func TestCourseShareQRAndOG(t *testing.T) {
 	// Сургалтын хуудас: сургалтын өөрийн OG зураг, «Хуваалцах» товч, QR цонх, Facebook холбоос.
 	res, body := get("/c/" + cid)
 	html := string(body)
-	for _, want := range []string{"/c/" + cid + "/og.jpg?v=", `data-course-share`, `id="courseShareModal"`, `/c/` + cid + `/qr.png?size=512`, `facebook.com/sharer/sharer.php?u=`, `qr.png?size=1024&download=1`} {
+	for _, want := range []string{"/c/" + cid + "/og.jpg?v=", `data-course-share`, `id="courseShareModal"`, `/c/` + cid + `/qr.png?v=2&size=512`, `facebook.com/sharer/sharer.php?u=`, `qr.png?v=2&size=1024&download=1`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("сургалтын хуудсанд %q алга", want)
 		}
@@ -46,7 +46,7 @@ func TestCourseShareQRAndOG(t *testing.T) {
 	}
 
 	// QR: PNG, хэмжээ хязгаартай, татах үед нэртэй.
-	res, b := get("/c/" + cid + "/qr.png?size=99999&download=1")
+	res, b := get("/c/" + cid + "/qr.png?v=2&size=99999&download=1")
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" {
 		t.Fatalf("qr.png: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
 	}

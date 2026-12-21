@@ -34,7 +34,7 @@ func (s *Server) handleCourseQR(w http.ResponseWriter, r *http.Request) {
 	size = min(max(size, 256), 1024)
 	url := courseJoinURL(s.baseURL(r), id)
 	png, err := s.qrs.GetOrLoad(r.Context(), url+"|"+strconv.Itoa(size), func(context.Context) ([]byte, error) {
-		return qrcode.Encode(url, qrcode.High, size)
+		return prettyQR(url, size)
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "QR үүсгэж чадсангүй")

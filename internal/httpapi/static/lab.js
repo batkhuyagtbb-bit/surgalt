@@ -2408,8 +2408,36 @@ function showTip(h, ms) {
   $tip.style.transform = `translate(${Math.min(h.x + 14, (R.w || 300) - 180)}px,${Math.max(h.y - 34, 4)}px)`;
   clearTimeout(showTip.t); if (ms) showTip.t = setTimeout(() => ($tip.hidden = true), ms);
 }
-function hover(e) { const h = hit(e); $cv.style.cursor = h?.o.userData.pick ? "pointer" : ""; showTip(h); }
-function tap(e) { const h = hit(e); showTip(h, 1800); if (h?.o.userData.pick) { try { h.o.userData.pick(h.o); } catch (err) { console.error(err); } userSync(); } }
+function hover(e) { const h = hit(e); $cv.style.cursor = h?.o.userData.pick ? "pointer" : zoomHit(e) ? "zoom-in" : ""; showTip(h); }
+function tap(e) { const h = hit(e); showTip(h, 1800); if (h?.o.userData.pick) { try { h.o.userData.pick(h.o); } catch (err) { console.error(err); } userSync(); return; } const z = zoomHit(e); if (z) openZoom(z.cv, z.name); }
+// ---- Дэлгэц томруулах: X.screen / X.monitor (эсвэл userData.zoom = canvas тэмдэглэсэн хавтгай) дээр дарахад бүтэн цонхонд
+// амьдаар (кадр бүрд хуулж) харуулна. Дэлгэц өөрөө товч (pick) бол товчийн үйлдэл хэвээр.
+function zoomHit(e) {
+  if (!R || !exp) return null;
+  const r = $cv.getBoundingClientRect();
+  ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, activeCam());
+  for (const h of ray.intersectObject(exp.g, true)) {
+    if (!h.object.visible) continue;
+    let cv = null, name = "";
+    for (let o = h.object; o && o !== exp.g; o = o.parent) { if (o.userData.pick) return null; if (!cv && o.userData.zoom) cv = o.userData.zoom; if (!name && o.userData.tag) name = o.userData.tag; }
+    return cv ? { cv, name } : null; // зөвхөн хамгийн ойрын (харагдаж буй) объект
+  }
+  return null;
+}
+let ZOOM = null;
+function openZoom(src, name) {
+  closeZoom();
+  const z = document.createElement("div"); z.className = "lab-zoom"; z.setAttribute("role", "dialog"); z.setAttribute("aria-modal", "true"); z.setAttribute("aria-label", name || "Дэлгэц");
+  z.innerHTML = `<div class="lab-zoom-card"><div class="lab-zoom-top"><b></b><button type="button" class="lab-ib" data-z="x" aria-label="Хаах">${ico("x", 20)}</button></div><canvas></canvas></div>`;
+  z.querySelector("b").textContent = name || "Дэлгэц";
+  const cv = z.querySelector("canvas"), cx = cv.getContext("2d"); cv.width = src.width; cv.height = src.height; cv.style.aspectRatio = src.width + " / " + src.height; cv.style.width = `min(100%, calc((100dvh - 120px) * ${(src.width / Math.max(1, src.height)).toFixed(4)}))`; // жижиг канвас ч томоор, харьцаагаа хадгална
+  const draw = () => { if (!ZOOM || ZOOM.z !== z) return; try { if (cv.width !== src.width || cv.height !== src.height) { cv.width = src.width; cv.height = src.height; } cx.drawImage(src, 0, 0); } catch {} ZOOM.raf = requestAnimationFrame(draw); };
+  z.addEventListener("click", (e) => { if (e.target === z || e.target.closest("[data-z=x]")) closeZoom(); });
+  z.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeZoom(); } });
+  for (const ev of ["pointerdown", "wheel", "contextmenu"]) z.addEventListener(ev, (e) => e.stopPropagation());
+  ZOOM = { z, raf: 0, back: document.activeElement }; root.append(z); draw(); z.querySelector("[data-z=x]").focus({ preventScroll: true });
+}
+function closeZoom() { if (!ZOOM) return; cancelAnimationFrame(ZOOM.raf); ZOOM.z.remove(); const b = ZOOM.back; ZOOM = null; if (b && root?.contains(b)) b.focus?.({ preventScroll: true }); }
 
 /* ---------- кадр ---------- */
 let simT = 0;
@@ -2477,7 +2505,7 @@ function makeX(ex, g) {
     screen(w, h, o = {}) {
       const W = o.px || 320, H = Math.round(W * h / w), cv = document.createElement("canvas"); cv.width = W; cv.height = H;
       const ctx = cv.getContext("2d"), tex = canvasTex(cv);
-      const mesh = MM(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false }));
+      const mesh = MM(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false })); mesh.userData.zoom = cv; // дарахад томоор (openZoom)
       const S = { mesh, cv, ctx, W, H, set(v) {
         ctx.fillStyle = o.bg || "#0d1f18"; ctx.fillRect(0, 0, W, H);
         if (typeof v === "function") v(ctx, W, H);
@@ -2582,7 +2610,7 @@ function makeX(ex, g) {
       const bz = X.rbox(w + 0.22, h + 0.22, 0.2, 0.08, "#111827", { r: 0.4 }); bz.position.set(0, 1.0, -0.1); mg.add(bz);
       const W = 1024, H = Math.round(1024 * h / w), cv = document.createElement("canvas"); cv.width = W; cv.height = H;
       const ctx = cv.getContext("2d"), tex = canvasTex(cv); ctx.fillStyle = "#0b1020"; ctx.fillRect(0, 0, W, H);
-      const scr = MM(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.position.set(0, 1.11 + h / 2, 0.006); mg.add(scr);
+      const scr = MM(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.position.set(0, 1.11 + h / 2, 0.006); mg.add(scr); scr.userData.zoom = cv;
       return { g: mg, cv, ctx, W, H, mesh: scr, refresh() { tex.needsUpdate = true; } };
     },
     // microscope() → {g, slide:{cv, ctx, refresh()}, stageY, setObj(i), light(on)} — гэрлийн микроскоп
@@ -2754,6 +2782,7 @@ async function startExp(i, snap, re) {
   refreshReads(); chartDirty();
 }
 function disposeExp() {
+  closeZoom();
   if (!exp) return;
   try { exp.inst.dispose?.(); } catch {}
   exp.labels.forEach((l) => l.el.remove()); exp.huds.forEach((h) => h.remove()); $views.innerHTML = ""; $tip.hidden = true;

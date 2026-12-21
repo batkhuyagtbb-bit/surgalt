@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	qrcode "github.com/skip2/go-qrcode"
 
 	"surgalt/internal/store"
 )
@@ -419,7 +418,7 @@ func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
 	size = min(max(size, 256), 1024)
 	url := s.baseURL(r) + "/t/" + username
 	png, err := s.qrs.GetOrLoad(r.Context(), url+"|"+strconv.Itoa(size), func(context.Context) ([]byte, error) {
-		return qrcode.Encode(url, qrcode.High, size)
+		return prettyQR(url, size)
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "QR үүсгэж чадсангүй")

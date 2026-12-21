@@ -215,3 +215,13 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab-card.seq-lock:hover{transform:none}
 .lab-card.seq-done .lab-seq-n{background:#16a34a}
 .lab-chips i.ok{background:#dcfce7;color:#15803d}
+
+/* Дэлгэц томруулах (lab.js openZoom): лабын дэлгэц, монитор дээр дарахад амьд дүрсийг бүтэн цонхонд */
+.lab-zoom{position:absolute;inset:0;z-index:30;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:rgba(8,12,24,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:lab-zoom-in .18s ease-out;cursor:zoom-out}
+.lab-zoom-card{display:flex;flex-direction:column;gap:8px;width:min(1100px,100%);max-height:100%;padding:10px;border-radius:18px;background:#0f172a;box-shadow:0 30px 80px -20px rgba(0,0,0,.7);cursor:default}
+.lab-zoom-top{display:flex;align-items:center;gap:10px;color:#e2e8f0;font-size:14px;line-height:1.3}
+.lab-zoom-top b{flex:1;min-width:0;padding-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab-zoom-top .lab-ib{flex:none;color:#e2e8f0}
+.lab-zoom canvas{display:block;align-self:center;max-width:100%;height:auto;border-radius:10px;background:#000;image-rendering:auto}
+@keyframes lab-zoom-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.lab-zoom{animation:none}}
