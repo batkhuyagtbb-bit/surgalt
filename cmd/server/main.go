@@ -319,6 +319,7 @@ func run(log *slog.Logger) error {
 		LabGuardOff:  os.Getenv("LAB_GUARD") == "0",
 		IntroDir:     env("STORAGE_DIR", "./data") + "/intro",
 		AbcAudioDir:  env("STORAGE_DIR", "./data") + "/abc-audio",
+		LabThumbDir:  env("STORAGE_DIR", "./data") + "/lab-thumbs",
 		// Өгөгдлийн сангийн автомат нөөшлөлт (backup.go): schedule.json байхгүй үед ашиглах анхдагч.
 		BackupIntervalHours: int(envInt("BACKUP_INTERVAL_HOURS", 168)),
 		BackupKeep:          int(envInt("BACKUP_KEEP", 7)),

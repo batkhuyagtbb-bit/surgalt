@@ -72,6 +72,8 @@ type Config struct {
 	IntroDir string
 	// AbcAudioDir — «Уншиж сурах» тоглоомын хүний дууны бичлэгийн хавтас (abc_audio.go); хоосон бол бичлэггүй.
 	AbcAudioDir string
+	// LabThumbDir — лабораторийн жагсаалтын дэлгэцийн зураг (lab_thumbs.go; tools/labdev/thumbs.js үүсгэнэ); хоосон бол зураггүй.
+	LabThumbDir string
 	// Өгөгдлийн сангийн автомат нөөшлөлтийн анхдагч хуваарь (backup.go; schedule.json байхгүй үед). 0 бол унтраана.
 	BackupIntervalHours int // анхдагч 168 (7 хоног)
 	BackupKeep          int // сүүлийн хэдийг үлдээх (анхдагч 7; 0 бол бүгдийг)
@@ -132,6 +134,7 @@ type Server struct {
 	imgs         imgSearch          // зураг хайлтын кэш, орчуулга (board_images.go)
 	tts          *ttsService        // /api/tts — монгол дуу хоолой (tts.go)
 	abc          *abcAudio          // «Уншиж сурах» тоглоомын хүний дууны бичлэг (abc_audio.go); nil — хавтасгүй
+	thumbs       *labThumbs         // лабын дэлгэцийн зураг (lab_thumbs.go); nil — хавтасгүй
 	hits         hitBuf             // сайтын хандалтын түр сан (admin.go)
 	adm          adminCache         // хянагчийн самбарын агшин зураг
 	load         *loadMon           // ачааллын хяналт (loadmon.go)
@@ -208,6 +211,7 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 		wipeLim:      ratelimit.New(1.0/60, 3),
 		tts:          newTTS(cfg.TTS),
 		abc:          newAbcAudio(cfg.AbcAudioDir),
+		thumbs:       newLabThumbs(cfg.LabThumbDir),
 		wipeSem:      make(chan struct{}, 1),
 		markLim:      ratelimit.New(journalMarkRate, journalMarkBurst),
 		markCells:    ratelimit.New(journalCellsPerDay/86400, journalCellsPerDay),
@@ -651,6 +655,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ar.html", permRedirect("/ar")) // давхардсан хаяг → гол хаяг руу 301
 	// «Хамтын ажиллагааны лаборатори» — виртуал 3D лаборатори (static/lab.html + lab.js; мобайл апп WebView-ээр нээнэ).
 	mux.HandleFunc("GET /lab", s.pageLab)
+	// Салбар бүрийн тусдаа хуудас (/lab/phys …) ба лабын дэлгэцийн зураг (lab_thumbs.go).
+	mux.HandleFunc("GET /lab/{cat}", s.pageLabCat)
+	mux.HandleFunc("GET /lab-thumb/{name}", s.handleLabThumb)
+	mux.HandleFunc("GET /api/lab/thumbs", s.handleLabThumbs)
 	// «Тоглоомын лаборатори» (GameLab) — хүүхдэд зориулсан 3D сургалтын тоглоом (lab.js-ийн GAME салбарууд).
 	mux.HandleFunc("GET /gamelab", s.pageGameLab)
 	// Тоглоомын лабораторийн монгол дуу хоолой (Azure Speech → mp3 кэш; tts.go).

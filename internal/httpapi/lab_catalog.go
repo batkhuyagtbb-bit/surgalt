@@ -210,6 +210,40 @@ type labPage struct {
 	other                                                                    [2]string // нөгөө хуудасны холбоос: зам, нэр
 	game                                                                     bool
 	cat                                                                      func() labCatalog
+	catKey                                                                   string    // /lab/<салбар> хуудас (labCatPage): <html data-lab-cat>
+	parent                                                                   [2]string // замын мөрийн дунд шат (нэр, зам) — салбарын хуудсанд «Виртуал лаборатори»
+}
+
+// labCatPage — /lab/<салбар>: нэг салбарын лабораториудын тусдаа хуудас (өөрийн title, description, canonical, JSON-LD,
+// серверийн жагсаалт). Ижил lab.html + lab.js — <html data-lab-cat="<салбар>">-аар зөвхөн тэр салбарыг харуулна.
+func labCatPage(key string) (labPage, bool) {
+	for _, c := range labs().Cats {
+		if c.Key != key {
+			continue
+		}
+		cat, n := c, strconv.Itoa(len(c.Labs))
+		one := labCatalog{Cats: []labCat{cat}, Labs: len(cat.Labs)}
+		pg := labPageLab
+		pg.path, pg.catKey, pg.parent = "/lab/"+key, key, [2]string{labPageLab.crumb, labPageLab.path}
+		pg.title = cat.Name + " — виртуал 3D лаборатори | surgalt.mn"
+		pg.h1 = cat.Name + " — виртуал лаборатори"
+		pg.ogTitle = cat.Name + " — виртуал 3D лаборатори · surgalt.mn"
+		pg.ogAlt = "surgalt.mn — " + cat.Name + " виртуал лаборатори"
+		pg.crumb, pg.listName = cat.Name, cat.Name+" — лабораториуд"
+		pg.cat = func() labCatalog { return one }
+		names := make([]string, len(cat.Labs))
+		for i, l := range cat.Labs {
+			names[i] = l.Name
+		}
+		pg.desc = func(labCatalog) string {
+			return metaDesc(cat.Name + ": " + n + " виртуал 3D лаборатори — " + strings.Join(names, ", ") + ". Хөтөч дээрээ туршилт хийж, хэмжилтээ график, хүснэгтэд буулгаарай.")
+		}
+		pg.lead = func(labCatalog) string {
+			return html.EscapeString(cat.Name) + ` салбарын ` + n + ` лабораторийн ажлыг хөтөч дээрээ, 3D орчинд хийнэ. Програм суулгах, бүртгүүлэх шаардлагагүй.`
+		}
+		return pg, true
+	}
+	return labPage{}, false
 }
 
 var (
@@ -268,6 +302,9 @@ func (pg labPage) head(c labCatalog, base string) string {
 		"isPartOf": ldWebsiteRef(base), "primaryImageOfPage": img}
 	list := map[string]any{"@type": "ItemList", "name": pg.listName, "numberOfItems": len(items), "itemListElement": items}
 	crumbs := ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{pg.crumb, url})
+	if pg.parent[0] != "" {
+		crumbs = ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{pg.parent[0], base + pg.parent[1]}, [2]string{pg.crumb, url})
+	}
 	b.WriteString(`<script type="application/ld+json">` + string(ldJS(map[string]any{"@context": "https://schema.org", "@graph": []any{page, list, crumbs}})) + `</script>`)
 	return b.String()
 }
@@ -293,8 +330,15 @@ func (pg labPage) static(c labCatalog) string {
 	b.WriteString(`<h1>` + e(pg.h1) + `</h1>` + "\n")
 	b.WriteString(`<p class="ls-lead">` + pg.lead(c) + `</p>` + "\n")
 	b.WriteString(`<nav class="ls-cats" aria-label="Салбарууд">`)
+	if pg.parent[0] != "" {
+		b.WriteString(`<a href="` + e(pg.parent[1]) + `">← Бүх салбар</a>`)
+	}
 	for _, cat := range c.Cats {
-		b.WriteString(`<a href="#s-` + e(cat.Key) + `"><span aria-hidden="true">` + e(cat.Emoji) + `</span> ` + e(cat.Name) + ` <i>` + strconv.Itoa(len(cat.Labs)) + `</i></a>`)
+		href := "#s-" + cat.Key
+		if !pg.game && pg.catKey == "" {
+			href = pg.path + "/" + cat.Key // салбар бүр тусдаа хуудастай (/lab/<салбар>)
+		}
+		b.WriteString(`<a href="` + e(href) + `"><span aria-hidden="true">` + e(cat.Emoji) + `</span> ` + e(cat.Name) + ` <i>` + strconv.Itoa(len(cat.Labs)) + `</i></a>`)
 	}
 	b.WriteString("</nav>\n")
 	for _, cat := range c.Cats {
@@ -334,6 +378,8 @@ func labPageHTML(base string, pg labPage) ([]byte, error) {
 	b = labStaticRe.ReplaceAllLiteral(b, []byte(pg.static(c)))
 	if pg.game {
 		b = bytes.Replace(b, []byte("<html lang=\"mn\" data-lab-page>"), []byte("<html lang=\"mn\" data-lab-page=\"game\">"), 1)
+	} else if pg.catKey != "" {
+		b = bytes.Replace(b, []byte("<html lang=\"mn\" data-lab-page>"), []byte("<html lang=\"mn\" data-lab-page data-lab-cat=\""+html.EscapeString(pg.catKey)+"\">"), 1)
 	}
 	for _, f := range []string{"/static/lab.js", "/static/vendor/three-r128.min.js", "/static/bgc.js", "/static/lab-static.js"} {
 		b = bytes.ReplaceAll(b, []byte(`src="`+f+`"`), []byte(`src="`+f+`?v=`+assetVersion+`"`))
