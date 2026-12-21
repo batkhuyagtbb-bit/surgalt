@@ -5741,8 +5741,12 @@ async function students() {
     } st.q = e.target.value; const q = st.q.trim().toLowerCase(); $$(".an-table tbody tr[data-uid]").forEach((tr) => (tr.hidden = !!q && !tr.textContent.toLowerCase().includes(q))); }
   main.addEventListener("click", onClick); main.addEventListener("change", onChange); main.addEventListener("input", onInput);
   timer = setInterval(() => { if (!document.hidden && !$(".modal.open")) load().catch(() => {}); }, 60000); // минут тутам (сервер 20 сек кэштэй)
-  cleanup = () => { clearInterval(timer); main.removeEventListener("click", onClick); main.removeEventListener("change", onChange); main.removeEventListener("input", onInput); };
+  // Чатаас ирсэн (#students&stu=<id>): тухайн суралцагчийн дэлгэрэнгүйг шууд нээнэ (таб аль хэдийн нээлттэй үед ч)
+  const stuHash = () => { const id = new URLSearchParams(location.hash.slice(1)).get("stu"); if (!id) return; history.replaceState(null, "", location.pathname + location.search + "#students"); detail(id).catch?.((x) => toast(x.message, true)); };
+  addEventListener("hashchange", stuHash);
+  cleanup = () => { clearInterval(timer); main.removeEventListener("click", onClick); main.removeEventListener("change", onChange); main.removeEventListener("input", onInput); removeEventListener("hashchange", stuHash); };
   await load();
+  stuHash();
 }
 
 /* ---------- Данс: банкны данс холбох, орлого татах (гараар / хуваариар), орлогын статистик ---------- */

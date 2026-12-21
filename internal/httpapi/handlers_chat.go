@@ -437,7 +437,50 @@ func (s *Server) handleMyConversations(w http.ResponseWriter, r *http.Request) {
 	}
 	convs = s.dropHiddenConvs(r.Context(), c.UID, convs)
 	s.knowConvs(c.UID, convs)
-	writeJSON(w, http.StatusOK, convs)
+	writeJSON(w, http.StatusOK, s.withPeerProfiles(r.Context(), c.UID, convs))
+}
+
+// convOut — багшийн чатын жагсаалт: нөгөө тал багшлах профайлтай (/t/<нэр>) бол peer_username (чатын «⋯» цэсний «Профайл үзэх»).
+type convOut struct {
+	store.Conversation
+	PeerUsername string `json:"peer_username,omitempty"`
+}
+
+func (s *Server) withPeerProfiles(ctx context.Context, me string, convs []store.Conversation) []convOut {
+	out := make([]convOut, len(convs))
+	var ids []string
+	for i, c := range convs {
+		out[i].Conversation = c
+		if c.Kind == "" && c.UserID != "" && c.UserID != me {
+			ids = append(ids, c.UserID)
+		} else if c.Kind == "" && c.UserID == me && c.TeacherID != "" {
+			ids = append(ids, c.TeacherID)
+		}
+	}
+	if len(ids) == 0 {
+		return out
+	}
+	users, err := s.store.UsersByIDs(ctx, ids)
+	if err != nil {
+		return out
+	}
+	names := map[string]string{}
+	for _, u := range users {
+		if u.Role == store.RoleTeacher && u.Username != "" {
+			names[u.ID] = u.Username
+		}
+	}
+	for i, c := range convs {
+		if c.Kind != "" {
+			continue
+		}
+		peer := c.UserID
+		if peer == me {
+			peer = c.TeacherID
+		}
+		out[i].PeerUsername = names[peer]
+	}
+	return out
 }
 
 // handleWS: /api/chat/ws?token=... — шинэ мессежийг бодит цагт түлхэнэ.
