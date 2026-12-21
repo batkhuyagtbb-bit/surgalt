@@ -2409,7 +2409,7 @@ function showTip(h, ms) {
   clearTimeout(showTip.t); if (ms) showTip.t = setTimeout(() => ($tip.hidden = true), ms);
 }
 function hover(e) { const h = hit(e); $cv.style.cursor = h?.o.userData.pick ? "pointer" : zoomHit(e) ? "zoom-in" : ""; showTip(h); }
-function tap(e) { const h = hit(e); showTip(h, 1800); if (h?.o.userData.pick) { try { h.o.userData.pick(h.o); } catch (err) { console.error(err); } userSync(); return; } const z = zoomHit(e); if (z) openZoom(z.cv, z.name); }
+function tap(e) { const h = hit(e); showTip(h, 1800); if (h?.o.userData.pick) { try { h.o.userData.pick(h.o); } catch (err) { console.error(err); } userSync(); return; } const z = zoomHit(e); if (z) openZoom(z.cv, z.name, z.mesh); }
 // ---- Дэлгэц томруулах: X.screen / X.monitor (эсвэл userData.zoom = canvas тэмдэглэсэн хавтгай) дээр дарахад бүтэн цонхонд
 // амьдаар (кадр бүрд хуулж) харуулна. Дэлгэц өөрөө товч (pick) бол товчийн үйлдэл хэвээр.
 function zoomHit(e) {
@@ -2418,15 +2418,35 @@ function zoomHit(e) {
   ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, activeCam());
   for (const h of ray.intersectObject(exp.g, true)) {
     if (!h.object.visible) continue;
-    let cv = null, name = "";
-    for (let o = h.object; o && o !== exp.g; o = o.parent) { if (o.userData.pick) return null; if (!cv && o.userData.zoom) cv = o.userData.zoom; if (!name && o.userData.tag) name = o.userData.tag; }
-    return cv ? { cv, name } : null; // зөвхөн хамгийн ойрын (харагдаж буй) объект
+    let cv = null, name = "", mesh = null;
+    for (let o = h.object; o && o !== exp.g; o = o.parent) { if (o.userData.pick) return null; if (!cv && o.userData.zoom) { cv = o.userData.zoom; mesh = o; } if (!name && o.userData.tag) name = o.userData.tag; }
+    return cv ? { cv, name, mesh } : null; // зөвхөн хамгийн ойрын (харагдаж буй) объект
   }
   return null;
 }
 let ZOOM = null;
-function openZoom(src, name) {
-  closeZoom();
+// zoomRect(mesh) — 3D дэлгэцийн хавтгайн хөтчийн цонх дээрх тэгш өнцөгт (наашаа томрох хөдөлгөөний эхлэл/төгсгөл)
+function zoomRect(mesh) {
+  if (!R || !mesh?.geometry || !mesh.parent) return null;
+  const g = mesh.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, cam = activeCam(), r = $cv.getBoundingClientRect();
+  mesh.updateMatrixWorld(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of [[b.min.x, b.min.y], [b.max.x, b.min.y], [b.min.x, b.max.y], [b.max.x, b.max.y]]) {
+    const v = new T.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(cam); if (v.z > 1) return null;
+    const px = r.left + ((v.x + 1) / 2) * r.width, py = r.top + ((1 - v.y) / 2) * r.height;
+    x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py);
+  }
+  return x1 - x0 > 2 && y1 - y0 > 2 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+// zoomFly(card, canvas, rect, out) — карт дэлгэцийн байрлалаас наашаа томорно (out — буцаад жижгэрнэ)
+function zoomFly(card, cv, sr, out) {
+  if (!sr || !card.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const fr = card.getBoundingClientRect(), cr = cv.getBoundingClientRect(); if (!cr.width || !cr.height) return null;
+  card.style.transformOrigin = `${cr.left + cr.width / 2 - fr.left}px ${cr.top + cr.height / 2 - fr.top}px`;
+  const from = { transform: `translate(${sr.x + sr.w / 2 - (cr.left + cr.width / 2)}px, ${sr.y + sr.h / 2 - (cr.top + cr.height / 2)}px) scale(${sr.w / cr.width}, ${sr.h / cr.height})`, opacity: 0.85 }, to = { transform: "none", opacity: 1 };
+  return card.animate(out ? [to, from] : [from, to], { duration: out ? 260 : 380, easing: out ? "cubic-bezier(.4,0,.8,.4)" : "cubic-bezier(.2,.9,.25,1)", fill: "both" });
+}
+function openZoom(src, name, mesh) {
+  closeZoom(true);
   const z = document.createElement("div"); z.className = "lab-zoom"; z.setAttribute("role", "dialog"); z.setAttribute("aria-modal", "true"); z.setAttribute("aria-label", name || "Дэлгэц");
   z.innerHTML = `<div class="lab-zoom-card"><div class="lab-zoom-top"><b></b><button type="button" class="lab-ib" data-z="x" aria-label="Хаах">${ico("x", 20)}</button></div><canvas></canvas></div>`;
   z.querySelector("b").textContent = name || "Дэлгэц";
@@ -2435,9 +2455,18 @@ function openZoom(src, name) {
   z.addEventListener("click", (e) => { if (e.target === z || e.target.closest("[data-z=x]")) closeZoom(); });
   z.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeZoom(); } });
   for (const ev of ["pointerdown", "wheel", "contextmenu"]) z.addEventListener(ev, (e) => e.stopPropagation());
-  ZOOM = { z, raf: 0, back: document.activeElement }; root.append(z); draw(); z.querySelector("[data-z=x]").focus({ preventScroll: true });
+  ZOOM = { z, raf: 0, back: document.activeElement, mesh }; root.append(z); draw(); z.querySelector("[data-z=x]").focus({ preventScroll: true });
+  const card = z.querySelector(".lab-zoom-card"), a = zoomFly(card, cv, zoomRect(mesh), false); if (a) a.onfinish = () => { a.cancel(); card.style.transformOrigin = ""; };
 }
-function closeZoom() { if (!ZOOM) return; cancelAnimationFrame(ZOOM.raf); ZOOM.z.remove(); const b = ZOOM.back; ZOOM = null; if (b && root?.contains(b)) b.focus?.({ preventScroll: true }); }
+// closeZoom(now) — now: шууд (туршилт солигдох, өөр дэлгэц нээх); эс бөгөөс дэлгэц рүүгээ буцаж жижгэрээд арилна
+function closeZoom(now) {
+  if (!ZOOM) return; const { z, raf, back, mesh } = ZOOM; ZOOM = null;
+  if (back && root?.contains(back)) back.focus?.({ preventScroll: true });
+  const card = z.querySelector(".lab-zoom-card"), cv = z.querySelector("canvas"), fin = () => { cancelAnimationFrame(raf); z.remove(); };
+  const a = now ? null : zoomFly(card, cv, zoomRect(mesh), true);
+  if (!a) return fin();
+  z.style.pointerEvents = "none"; z.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }); a.onfinish = fin; setTimeout(fin, 600);
+}
 
 /* ---------- кадр ---------- */
 let simT = 0;
@@ -2782,7 +2811,7 @@ async function startExp(i, snap, re) {
   refreshReads(); chartDirty();
 }
 function disposeExp() {
-  closeZoom();
+  closeZoom(true);
   if (!exp) return;
   try { exp.inst.dispose?.(); } catch {}
   exp.labels.forEach((l) => l.el.remove()); exp.huds.forEach((h) => h.remove()); $views.innerHTML = ""; $tip.hidden = true;
