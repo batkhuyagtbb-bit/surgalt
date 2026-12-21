@@ -1588,6 +1588,15 @@ for (const c of CATS) {
     LABS.push(lab); LAB[lab.id] = lab; return lab;
   }).filter(Boolean);
 }
+// Харагдах (тоглоомын замын) дараалал — id нь мөрийн дугаараар тогтмол хэвээр (хичээлийн «lab» хэсэг, ахиц, холбоос эвдрэхгүй);
+// жагсаалтад ороогүй лаборатори төгсгөлд. Сервер (lab_catalog.go) энэ мөрийг уншина.
+const ORDER = { mnread: [1, 8, 2, 3, 4, 5, 6, 7, 9] };
+for (const c of CATS) {
+  const o = ORDER[c.k]; if (!o) continue;
+  const rank = (l) => { const k = o.indexOf(+l.id.slice(c.k.length + 1)); return k < 0 ? o.length + 1 : k; };
+  c.labs.sort((a, b) => rank(a) - rank(b));
+}
+LABS.length = 0; for (const c of CATS) LABS.push(...c.labs);
 for (let i = CATS.length; i--;) if (!CATS[i].labs.length) CATS.splice(i, 1);
 for (const c of CATS) c.game = GAME.has(c.k);
 // Одоогийн хуудасны (лаборатори эсвэл тоглоом) салбар, лабораториуд
@@ -1652,15 +1661,31 @@ function linfit(pts) {
   return { a, b, r2: st > 0 ? 1 - se / st : 1 };
 }
 const loaded = {};
+// Хөдөлгүүрийн файл (lab-sim-*.js) зөвхөн лабын түлхүүр cookie-тэй <script> ачаалалтад өгөгдөнө (lab_guard.go, 24 цаг) —
+// анх болон 6 цаг тутам шинэчилнэ; ачаалалт амжилтгүй бол дараагийн оролдлогод дахин авна.
+let keyP = null, keyAt = 0;
+function labKey() {
+  if (!keyP || Date.now() - keyAt > 6 * 36e5) {
+    keyAt = Date.now();
+    keyP = fetch(new URL("/api/lab/k", ME || location.href), { method: "POST", credentials: "same-origin" }).then(() => {}, () => { keyP = null; });
+  }
+  return keyP;
+}
 function loadJS(name) {
-  return (loaded[name] ||= new Promise((res, rej) => {
+  return (loaded[name] ||= labKey().then(() => new Promise((res, rej) => {
     const s = document.createElement("script");
     s.src = BASE + name + ".js" + (VER ? "?v=" + VER : "");
     s.onload = res;
-    s.onerror = () => { delete loaded[name]; s.remove(); rej(new Error("Лабораторийг ачаалж чадсангүй — интернэт холболтоо шалгана уу")); };
+    s.onerror = () => { delete loaded[name]; keyP = null; s.remove(); rej(new Error("Лабораторийг ачаалж чадсангүй — интернэт холболтоо шалгана уу")); };
     document.head.append(s);
-  }));
+  })));
 }
+// Лаборатори нээлттэй үед Ctrl/⌘+S (хадгалах), Ctrl/⌘+U (эх код) — хаана (e.code: монгол гарын байрлалд ч ажиллана).
+document.addEventListener("keydown", (e) => {
+  if (!root || root.hidden || !(e.ctrlKey || e.metaKey) || e.altKey || (e.code !== "KeyS" && e.code !== "KeyU")) return;
+  e.preventDefault(); e.stopPropagation();
+  if (!e.repeat) toast("Лабораторийг хадгалах боломжгүй", true);
+}, true);
 function toast(msg, bad) {
   if (window.SG?.toast && !opts.standalone) return window.SG.toast(msg, bad);
   const t = document.createElement("div"); t.className = "lab-toast" + (bad ? " bad" : ""); t.textContent = msg;
@@ -1798,6 +1823,8 @@ function shell() {
   bindHold();
   // Самбар (host) доторх цонх: үйлдэл самбарын сонсогч хүртэл хөөрөхгүй
   for (const ev of ["click", "change", "input", "pointerdown", "wheel", "contextmenu"]) root.addEventListener(ev, (e) => e.stopPropagation());
+  // Баруун товчны цэс (хадгалах, эх код харах) — бичих талбараас бусад газар хаана
+  root.addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea, [contenteditable]")) e.preventDefault(); });
   homeHead();
   syncDimBtns();
 }

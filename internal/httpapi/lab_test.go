@@ -3,6 +3,7 @@ package httpapi
 import (
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"regexp"
 	"strings"
@@ -14,8 +15,13 @@ import (
 func TestLabPage(t *testing.T) {
 	srv, _ := newTestServer(t)
 	defer srv.Close()
+	jar, _ := cookiejar.New(nil)
+	cl := &http.Client{Jar: jar}
+	if res, err := cl.Post(srv.URL+"/api/lab/k", "", nil); err == nil { // lab-sim-д лабын түлхүүр (lab_guard.go)
+		res.Body.Close()
+	}
 	get := func(p string) (int, string) {
-		res, err := http.Get(srv.URL + p)
+		res, err := cl.Get(srv.URL + p)
 		if err != nil {
 			t.Fatal(err)
 		}

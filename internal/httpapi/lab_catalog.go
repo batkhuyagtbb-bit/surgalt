@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,8 @@ var (
 	labCatRe     = regexp.MustCompile("(?s)\\[\\s*(\"(?:[^\"\\\\]|\\\\.)*\")\\s*,\\s*(\"(?:[^\"\\\\]|\\\\.)*\")\\s*,\\s*(\"(?:[^\"\\\\]|\\\\.)*\")\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\"\\s*,\\s*`([^`]*)`\\s*\\]")
 	labGameRe    = regexp.MustCompile(`(?s)const GAME = new Set\(\[(.*?)\]\)`)
 	labPendingRe = regexp.MustCompile(`(?s)const PENDING = new Set\(\[(.*?)\]\)`)
+	labOrderRe   = regexp.MustCompile(`const ORDER = \{(.*?)\};`)
+	labOrdPairRe = regexp.MustCompile(`(\w+)\s*:\s*\[([\d,\s]*)\]`)
 	labNamesRe   = regexp.MustCompile(`(?s)const SN = \{(.*?)\n\};`)
 	labPairRe    = regexp.MustCompile(`("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")`)
 	labStrRe     = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
@@ -69,6 +72,16 @@ func parseLabCatalog(src string) labCatalog {
 	if m := labNamesRe.FindStringSubmatch(src); m != nil {
 		for _, p := range labPairRe.FindAllStringSubmatch(m[1], -1) {
 			names[jsStr(p[1])] = jsStr(p[2])
+		}
+	}
+	order := map[string][]int{}
+	if m := labOrderRe.FindStringSubmatch(src); m != nil {
+		for _, p := range labOrdPairRe.FindAllStringSubmatch(m[1], -1) {
+			for _, x := range strings.Split(p[2], ",") {
+				if n, err := strconv.Atoi(strings.TrimSpace(x)); err == nil {
+					order[p[1]] = append(order[p[1]], n)
+				}
+			}
 		}
 	}
 	var out labCatalog
@@ -109,6 +122,18 @@ func parseLabCatalog(src string) labCatalog {
 				continue
 			}
 			cat.Labs = append(cat.Labs, lab)
+		}
+		if o := order[cat.Key]; len(o) > 0 { // lab.js ORDER — харагдах дараалал (id тогтмол)
+			rank := func(l labItem) int {
+				n, _ := strconv.Atoi(strings.TrimPrefix(l.ID, cat.Key+"-"))
+				for k, v := range o {
+					if v == n {
+						return k
+					}
+				}
+				return len(o) + 1
+			}
+			sort.SliceStable(cat.Labs, func(a, b int) bool { return rank(cat.Labs[a]) < rank(cat.Labs[b]) })
 		}
 		if len(cat.Labs) > 0 {
 			out.Cats = append(out.Cats, cat)

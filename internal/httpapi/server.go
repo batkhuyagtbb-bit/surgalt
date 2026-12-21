@@ -66,8 +66,12 @@ type Config struct {
 	CSPMode string
 	// MinifyStatic — static JS/CSS-ийг minify хийж өгөх (minify.go).
 	MinifyStatic bool
+	// LabGuardOff — lab-sim-*.js-ийн хамгаалалтыг унтраах (LAB_GUARD=0; lab_guard.go).
+	LabGuardOff bool
 	// IntroDir — нүүрний танилцуулга видеоны (HD) хавтас дискэнд: /static/intro/<нэр> эндээс (хоосон бол зөвхөн embed).
 	IntroDir string
+	// AbcAudioDir — «Уншиж сурах» тоглоомын хүний дууны бичлэгийн хавтас (abc_audio.go); хоосон бол бичлэггүй.
+	AbcAudioDir string
 	// Өгөгдлийн сангийн автомат нөөшлөлтийн анхдагч хуваарь (backup.go; schedule.json байхгүй үед). 0 бол унтраана.
 	BackupIntervalHours int // анхдагч 168 (7 хоног)
 	BackupKeep          int // сүүлийн хэдийг үлдээх (анхдагч 7; 0 бол бүгдийг)
@@ -127,6 +131,7 @@ type Server struct {
 	peerAl       peerAlertDedup     // харилцан үнэлгээний анхааруулга: (сургалт, хүүхэд) бүрт өдөрт нэг (peer_ratings.go)
 	imgs         imgSearch          // зураг хайлтын кэш, орчуулга (board_images.go)
 	tts          *ttsService        // /api/tts — монгол дуу хоолой (tts.go)
+	abc          *abcAudio          // «Уншиж сурах» тоглоомын хүний дууны бичлэг (abc_audio.go); nil — хавтасгүй
 	hits         hitBuf             // сайтын хандалтын түр сан (admin.go)
 	adm          adminCache         // хянагчийн самбарын агшин зураг
 	load         *loadMon           // ачааллын хяналт (loadmon.go)
@@ -202,6 +207,7 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 		resetLim:     ratelimit.New(1.0/120, 2),
 		wipeLim:      ratelimit.New(1.0/60, 3),
 		tts:          newTTS(cfg.TTS),
+		abc:          newAbcAudio(cfg.AbcAudioDir),
 		wipeSem:      make(chan struct{}, 1),
 		markLim:      ratelimit.New(journalMarkRate, journalMarkBurst),
 		markCells:    ratelimit.New(journalCellsPerDay/86400, journalCellsPerDay),
@@ -654,7 +660,18 @@ func (s *Server) Handler() http.Handler {
 	// /me — нэвтэрсэн хүний өөрийн хуудас руу шилжүүлнэ (багш: /t/<нэр>, суралцагч: /). Хуучин /studio холбоос ч мөн.
 	mux.HandleFunc("GET /me", s.pageStatic("me"))
 	mux.HandleFunc("GET /studio", s.pageStatic("me"))
-	mux.Handle("GET /static/", staticHandler(s.cfg.MinifyStatic, s.cfg.IntroDir, s.log))
+	var labOK func(*http.Request) bool
+	if !s.cfg.LabGuardOff {
+		labOK = s.labSimAllowed
+	}
+	mux.Handle("GET /static/", staticHandler(s.cfg.MinifyStatic, s.cfg.IntroDir, s.log, labOK))
+	// Лабын хөдөлгүүрийн түлхүүр cookie (lab_guard.go).
+	mux.HandleFunc("POST /api/lab/k", s.handleLabKey)
+	// «Уншиж сурах» тоглоомын хүний дууны бичлэг (abc_audio.go).
+	mux.HandleFunc("GET /api/abc/clips", s.handleAbcClips)
+	mux.HandleFunc("GET /abc-audio/{name}", s.handleAbcAudioFile)
+	mux.HandleFunc("PUT /api/admin/abc/clips/{k}", s.handleAdminAbcClip)
+	mux.HandleFunc("DELETE /api/admin/abc/clips/{k}", s.handleAdminAbcClip)
 	mux.HandleFunc("GET /embed-frame", s.pageEmbedFrame)
 	mux.HandleFunc("POST /api/csp-report", s.handleCSPReport)
 
