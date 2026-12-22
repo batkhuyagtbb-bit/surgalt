@@ -63,3 +63,36 @@ func TestLabThumbs(t *testing.T) {
 		}
 	}
 }
+
+// /lab/<салбар>/<лаб> — хуваалцах хаяг: data-lab-id, өөрийн og:image; буруу салбар → зөв хаяг; OG зураг JPEG.
+func TestLabItemShare(t *testing.T) {
+	srv, _ := newTestServer(t)
+	defer srv.Close()
+	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	_, body := getPage(t, srv, "/lab/phys/phys-1")
+	for _, want := range []string{`data-lab-cat="phys" data-lab-id="phys-1"`, `/lab-og/phys-1.jpg"`, `/lab/phys/phys-1"`, `"LearningResource"`, "Механик"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/lab/phys/phys-1-д %q алга", want)
+		}
+	}
+	if _, cb := getPage(t, srv, "/lab/phys"); !strings.Contains(cb, `/lab-og/c-phys.jpg"`) {
+		t.Error("салбарын хуудасны og:image алга")
+	}
+	if res, err := cl.Get(srv.URL + "/lab/chem/phys-1"); err != nil || res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != "/lab/phys/phys-1" {
+		t.Fatalf("буруу салбар: %v %v", err, res)
+	}
+	for _, p := range []string{"/lab-og/phys-1.jpg", "/lab-og/c-phys.jpg"} {
+		res, err := http.Get(srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/jpeg" || len(b) < 10000 {
+			t.Fatalf("%s: %d %q %d", p, res.StatusCode, res.Header.Get("Content-Type"), len(b))
+		}
+		if dir := os.Getenv("OG_OUT"); dir != "" {
+			_ = os.WriteFile(filepath.Join(dir, strings.ReplaceAll(strings.TrimPrefix(p, "/lab-og/"), "/", "_")), b, 0o644)
+		}
+	}
+}

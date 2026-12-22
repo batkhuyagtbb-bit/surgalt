@@ -212,6 +212,9 @@ type labPage struct {
 	cat                                                                      func() labCatalog
 	catKey                                                                   string    // /lab/<салбар> хуудас (labCatPage): <html data-lab-cat>
 	parent                                                                   [2]string // замын мөрийн дунд шат (нэр, зам) — салбарын хуудсанд «Виртуал лаборатори»
+	parent2                                                                  [2]string // лабын хуудсанд: салбар (нэр, зам)
+	labID                                                                    string    // /lab/<салбар>/<лаб> (lab_og.go): <html data-lab-id>
+	ogImg                                                                    string    // хуваалцах зургийн зам (хоосон бол /og.jpg)
 }
 
 // labCatPage — /lab/<салбар>: нэг салбарын лабораториудын тусдаа хуудас (өөрийн title, description, canonical, JSON-LD,
@@ -231,6 +234,7 @@ func labCatPage(key string) (labPage, bool) {
 		pg.ogAlt = "surgalt.mn — " + cat.Name + " виртуал лаборатори"
 		pg.crumb, pg.listName = cat.Name, cat.Name+" — лабораториуд"
 		pg.cat = func() labCatalog { return one }
+		pg.ogImg = "/lab-og/c-" + key + ".jpg"
 		names := make([]string, len(cat.Labs))
 		for i, l := range cat.Labs {
 			names[i] = l.Name
@@ -284,6 +288,9 @@ func (pg labPage) head(c labCatalog, base string) string {
 	b.WriteString(`<meta property="og:title" content="` + e(pg.ogTitle) + `">` + "\n")
 	b.WriteString(`<meta property="og:description" content="` + e(desc) + `">` + "\n")
 	img := base + "/og.jpg"
+	if pg.ogImg != "" {
+		img = base + pg.ogImg
+	}
 	b.WriteString(`<meta property="og:image" content="` + e(img) + `"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` +
 		`<meta property="og:image:alt" content="` + e(pg.ogAlt) + `"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="` + e(img) + `">` + "\n")
 
@@ -302,8 +309,16 @@ func (pg labPage) head(c labCatalog, base string) string {
 		"isPartOf": ldWebsiteRef(base), "primaryImageOfPage": img}
 	list := map[string]any{"@type": "ItemList", "name": pg.listName, "numberOfItems": len(items), "itemListElement": items}
 	crumbs := ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{pg.crumb, url})
-	if pg.parent[0] != "" {
+	if pg.parent2[0] != "" {
+		crumbs = ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{pg.parent[0], base + pg.parent[1]}, [2]string{pg.parent2[0], base + pg.parent2[1]}, [2]string{pg.crumb, url})
+	} else if pg.parent[0] != "" {
 		crumbs = ldCrumbs([2]string{"surgalt.mn", base + "/"}, [2]string{pg.parent[0], base + pg.parent[1]}, [2]string{pg.crumb, url})
+	}
+	if pg.labID != "" { // лабын хуудас: LearningResource (жагсаалт биш)
+		res := map[string]any{"@type": "LearningResource", "@id": url, "url": url, "name": pg.h1, "description": desc, "inLanguage": "mn",
+			"learningResourceType": pg.resType, "isAccessibleForFree": true, "image": img, "isPartOf": ldWebsiteRef(base)}
+		b.WriteString(`<script type="application/ld+json">` + string(ldJS(map[string]any{"@context": "https://schema.org", "@graph": []any{res, crumbs}})) + `</script>`)
+		return b.String()
 	}
 	b.WriteString(`<script type="application/ld+json">` + string(ldJS(map[string]any{"@context": "https://schema.org", "@graph": []any{page, list, crumbs}})) + `</script>`)
 	return b.String()
@@ -379,7 +394,11 @@ func labPageHTML(base string, pg labPage) ([]byte, error) {
 	if pg.game {
 		b = bytes.Replace(b, []byte("<html lang=\"mn\" data-lab-page>"), []byte("<html lang=\"mn\" data-lab-page=\"game\">"), 1)
 	} else if pg.catKey != "" {
-		b = bytes.Replace(b, []byte("<html lang=\"mn\" data-lab-page>"), []byte("<html lang=\"mn\" data-lab-page data-lab-cat=\""+html.EscapeString(pg.catKey)+"\">"), 1)
+		attr := " data-lab-cat=\"" + html.EscapeString(pg.catKey) + "\""
+		if pg.labID != "" {
+			attr += " data-lab-id=\"" + html.EscapeString(pg.labID) + "\""
+		}
+		b = bytes.Replace(b, []byte("<html lang=\"mn\" data-lab-page>"), []byte("<html lang=\"mn\" data-lab-page"+attr+">"), 1)
 	}
 	for _, f := range []string{"/static/lab.js", "/static/vendor/three-r128.min.js", "/static/bgc.js", "/static/lab-static.js"} {
 		b = bytes.ReplaceAll(b, []byte(`src="`+f+`"`), []byte(`src="`+f+`?v=`+assetVersion+`"`))

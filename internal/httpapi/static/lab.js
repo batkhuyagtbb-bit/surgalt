@@ -1911,6 +1911,7 @@ const exName = (ex) => SN[ex.key] || SN[ex.sim + "." + ex.mode] || ex.key;
 
 /* ===================== жижиг туслахууд ===================== */
 const IC = {
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/>',
   back: '<path d="m15 18-6-6 6-6"/>', x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
   flask: '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/>',
@@ -2071,6 +2072,7 @@ function shell() {
       <div class="lab-sp"></div>
       <div class="lab-peers" hidden></div>
       <button type="button" class="lab-pill lab-share" data-l="share" hidden>${ico("users", 16)}<span>Хамт</span></button>
+      <button type="button" class="lab-pill lab-fb" data-l="fbshare" hidden title="Facebook, Messenger-т хуваалцах">${ico("share", 16)}<span>Хуваалцах</span></button>
       <button type="button" class="lab-pill lab-kidside" data-l="kidside" aria-expanded="false" aria-label="Эцэг эх, багшид" title="Зорилго, ажлын дараалал, арга зүй" hidden>${ico("info", 16)}<span>Эцэг эх, багшид</span></button>
       <button type="button" class="lab-ib" data-l="close" aria-label="Хаах" ${opts.standalone ? "hidden" : ""}>${ico("x", 20)}</button>
     </header>
@@ -3201,8 +3203,8 @@ async function openLab(id, e = 0, snap) {
   cur = { lab, e: clamp(e, 0, lab.ex.length - 1) };
   $home.hidden = true; $room.hidden = false; root.querySelector('[data-l="back"]').hidden = false;
   root.querySelector(".lab-ttl b").textContent = lab.n; root.querySelector(".lab-ttl small").textContent = lab.w && WN[lab.w] ? WN[lab.w] : lab.cat.e + " " + lab.cat.n;
-  syncShareBtn(); renderPeers();
-  if (opts.standalone) try { history.replaceState(null, "", "#" + id + (cur.e ? "/" + cur.e : "")); } catch {}
+  syncShareBtn(); syncFbBtn(); renderPeers();
+  if (opts.standalone) try { history.replaceState(null, "", labURL(lab, cur.e, true)); } catch {}
   initGL();
   if (R) R.room.setTheme(lab.cat);
   visible = true; if (!raf) raf = requestAnimationFrame(loop);
@@ -3211,6 +3213,7 @@ async function openLab(id, e = 0, snap) {
 // re — X.restart()-аас (дэлгэц эргэх г.м.): туршилт өөрийн төлвөөр дахин баригдана; X.restarted = true, нээлттэй самбар хаагдахгүй
 async function startExp(i, snap, re) {
   const lab = cur.lab, ex = lab.ex[i]; cur.e = i;
+  if (opts.standalone && !re) try { history.replaceState(null, "", labURL(lab, i, true)); } catch {}
   $load.hidden = false; $side.classList.add("lab-busy");
   try { const deps = []; for (let d = SD[ex.sim]; d && deps.length < 4; d = SD[d]) deps.unshift(d); for (const d of deps) await loadJS(SF[d]); await loadJS(SF[ex.sim]); } catch (err) { if (navigator.onLine === false) { toast(err.message, true); $load.hidden = true; return; } }
   if (cur.lab !== lab || cur.e !== i) return; // хэрэглэгч энэ хооронд өөр зүйл сонгосон
@@ -3257,9 +3260,23 @@ function backHome() {
   $room.hidden = true; $home.hidden = false; root.querySelector('[data-l="back"]').hidden = true;
   root.querySelector(".lab-ttl b").textContent = homeTitle(); root.querySelector(".lab-ttl small").textContent = homeSub();
   if (cur.lab && shareOn && canSend()) send("x");
-  cur = { lab: null, e: 0 }; syncShareBtn(); renderPeers(); renderGrid();
-  if (opts.standalone) try { history.replaceState(null, "", location.pathname); } catch {}
+  cur = { lab: null, e: 0 }; syncShareBtn(); syncFbBtn(); renderPeers(); renderGrid();
+  if (opts.standalone) try { history.replaceState(null, "", opts.game ? location.pathname : opts.cat ? "/lab/" + opts.cat : "/lab"); } catch {}
 }
+// labURL(лаб, туршилт, харьцангуй) — лабын хуваалцах хаяг: /lab/<салбар>/<лаб>[#<лаб>/<туршилт>]; тоглоом — /gamelab#<лаб>
+function labURL(lab, e = 0, rel) {
+  const p = lab.cat.game ? "/gamelab#" + lab.id + (e ? "/" + e : "") : "/lab/" + lab.cat.k + "/" + lab.id + (e ? "#" + lab.id + "/" + e : "");
+  return rel ? p : location.origin + p;
+}
+// Хуваалцах: утсанд системийн цонх (Facebook, Messenger …), компьютерт Facebook-ийн хуваалцах цонх
+function shareLab() {
+  const lab = cur.lab; if (!lab) return; const url = labURL(lab), title = lab.n + " — виртуал 3D лаборатори";
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) { navigator.share({ title, text: lab.d, url }).catch(() => {}); return; }
+  const w = 640, h = 560, x = Math.max(0, (screen.width - w) / 2), y = Math.max(0, (screen.height - h) / 3);
+  const win = window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(url), "fbshare", `width=${w},height=${h},left=${x},top=${y},noopener`);
+  if (!win) { try { navigator.clipboard?.writeText(url); toast("🔗 Холбоос хуулагдлаа"); } catch {} }
+}
+function syncFbBtn() { const b = root?.querySelector('[data-l="fbshare"]'); if (b) b.hidden = !opts.standalone || !cur.lab || !!opts.collab; }
 
 /* ---------- хажуугийн самбар ---------- */
 function paramHTML(p, v) {
@@ -3431,6 +3448,7 @@ function onClick(e) {
   if (l === "dim") { dim = b.dataset.v; lsSet("sg_lab_dim", dim); syncDimBtns(); if (dim === "2d" && CAM.g) { CAM.g.th = 0; CAM.g.ph = Math.PI / 2; } else if (CAM.home) camSet(CAM.home.pos, CAM.home.tgt); return; }
   if (l === "labels") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $lbls.hidden = !on; return; }
   if (l === "home-view") { if (CAM.home) camSet(CAM.home.pos, CAM.home.tgt); if (dim === "2d") { CAM.g.th = 0; CAM.g.ph = Math.PI / 2; } return; }
+  if (l === "fbshare") { shareLab(); return; }
   if (l === "share") { shareOn = !shareOn; syncShareBtn(); if (shareOn) userSync(true); else send("x"); toast(shareOn ? "👥 Хамтрагчид энэ лабораторид нэгдэж болно" : "Хамтын горимыг унтраалаа — зөвхөн танд харагдана"); return; }
   if (l === "csv") return csv();
   if (l === "png" || l === "export") return exportImg(l === "export");
@@ -3624,7 +3642,8 @@ if (document.documentElement.hasAttribute("data-lab-page")) {
   // /lab/<салбар> хуудас: <html data-lab-cat="phys"> — тухайн салбарын жагсаалт; танигдаагүй түлхүүр бол нүүр (бүх салбар)
   const catAttr = document.documentElement.getAttribute("data-lab-cat") || "", cat = !game && CATS.some((c) => c.k === catAttr && !c.game) ? catAttr : "";
   const boot = () => {
-    const [id, e] = location.hash.slice(1).split("/");
+    let [id, e] = location.hash.slice(1).split("/");
+    if (!LAB[id]) { id = document.documentElement.getAttribute("data-lab-id") || ""; e = 0; } // /lab/<салбар>/<лаб> (хуваалцсан холбоос)
     if (LAB[id] && LAB[id].cat.game !== game) { location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); return; }
     open({ standalone: true, game, cat, id: LAB[id] ? id : "", e: +e || 0 });
   };

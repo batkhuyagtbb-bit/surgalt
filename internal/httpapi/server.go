@@ -657,6 +657,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /lab", s.pageLab)
 	// Салбар бүрийн тусдаа хуудас (/lab/phys …) ба лабын дэлгэцийн зураг (lab_thumbs.go).
 	mux.HandleFunc("GET /lab/{cat}", s.pageLabCat)
+	mux.HandleFunc("GET /lab/{cat}/{lab}", s.pageLabItem) // лабын хуваалцах хаяг (lab_og.go)
+	mux.HandleFunc("GET /lab-og/{name}", s.handleLabOG)   // лаб, салбарын хуваалцах зураг
 	mux.HandleFunc("GET /lab-thumb/{name}", s.handleLabThumb)
 	mux.HandleFunc("GET /api/lab/thumbs", s.handleLabThumbs)
 	// «Тоглоомын лаборатори» (GameLab) — хүүхдэд зориулсан 3D сургалтын тоглоом (lab.js-ийн GAME салбарууд).
