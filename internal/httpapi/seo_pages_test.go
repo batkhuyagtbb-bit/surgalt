@@ -364,14 +364,14 @@ func TestLabStaticCatalogue(t *testing.T) {
 			t.Errorf("/lab-д %q алга", want)
 		}
 	}
+	// хуучин хатуу бичсэн «200 гаруй» (каталог өсөхөд «1200 гаруй» гэх мэт тоо зөв — цифргүй өмнөх тэмдэгттэй үед л алдаа)
+	if regexp.MustCompile(`(^|[^0-9])200 гаруй`).MatchString(body) && l.Labs/100 != 2 {
+		t.Error("/lab-д хуучин «200 гаруй» текст байх ёсгүй")
+	}
 	for _, bad := range []string{"LAB_HEAD", "LAB_STATIC", "data:image/svg+xml"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("/lab-д %q байх ёсгүй", bad)
 		}
-	}
-	// Хуучин гараар бичсэн «200 гаруй» үлдээгүй — «1200 гаруй» (каталогийн бодит тоо) үүнд орохгүй.
-	if regexp.MustCompile(`(^|[^0-9])200 гаруй`).MatchString(body) {
-		t.Errorf("/lab-д гараар бичсэн %q байх ёсгүй", "200 гаруй")
 	}
 	// Жагсаалт серверийн HTML-д нуугдаагүй (display:none / hidden биш) — зөвхөн [hidden] үед л нуух дүрэмтэй.
 	if regexp.MustCompile(`<main class="lab-static" id="labStatic"[^>]*(hidden|style=)`).MatchString(body) || regexp.MustCompile(`\.lab-static\{[^}]*display:none`).MatchString(body) {

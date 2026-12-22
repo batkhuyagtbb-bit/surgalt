@@ -1052,6 +1052,7 @@ Hybrid/EV электрон системийн лаборатори|Өндөр х
 Хөдөлгүүрийн дулааны лаборатори|Шаталтын температур: илүүдэл агаарын коэффициент λ-аас адиабат дөлийн температур, хоёр бүсийн загвараар шатсан хийн T, NOx үүсэлт (Зельдович), яндангийн хийн температур; хөдөлгүүрийн дулааны баланс (ашигтай ажил, хөргөлт, яндан).|ice.heat
 Хөдөлгүүрийн чадлын лаборатори|Тоормосны стенд дээр бүрэн ачааллын гадаад шинж авах: момент, чадал P = 2π·n·M, хувийн зарцуулалт BSFC, дүүргэлтийн коэффициент, чадлын засвар (ISO 1585); хольц ба асаалтын өнцгийг хамгийн их моментод (MBT) тааруулах.|ice.dyno
 Дизель хөдөлгүүрийн лаборатори|Common-rail дизелийн цацалт: рейлийн даралт, урьдчилсан, үндсэн, дараах цацалт, цацрагийн нэвтрэлт ба дуслын хэмжээ, асах хоцрогдол, дулаан ялгаралтын хурд, шаталтын дуу чимээ, тортог–NOx-ийн зөрчил, EGR-ийн нөлөө.|icesys.crdi
+Дөрвөн тактын Отто хөдөлгүүр — 3D загвар|Ил тод их бие бүхий суудлын машин доторх хөдөлгүүр, явах эд анги; зүсэлттэй цилиндрийн дөрвөн такт, хавхлагын фаз, асаалт, хийн урсгал, p–φ диаграмм.|pro.otto,pro.car
 `],
 ["aircraft", "Нисэх техникийн механик", "✈️", "#0284c7", `
 Нисэх онгоцны бүтцийн лаборатори|Далавчны хайрцган бүтэц (лонжерон, нервюр, стрингер, бүрээс): өргөх хүчний тархалтаас далавчны дагуух хөндлөн хүч, гулзайлтын ба мушгих момент, лонжероны тавиурын хүчдэл, бүрээсийн шилжилтийн урсгал q = T/(2A), V–n диаграмм.|aero.struct
@@ -1791,6 +1792,7 @@ const SN = {
   "prl.viral": "Сошиал сүлжээнд мэдээлэл тархах", "prl.poll": "Санал асуулгын алдааны хязгаар, хандлага", "prl.text": "Бичвэр ангилах (TF-IDF, Байес)", "prl.reput": "Оролцогч талууд ба нэр хүндийн индекс", "prl.crisis": "Хямралын 72 цаг: стратеги ба мэдэгдэл",
   "swk.interview": "Анхан шатны ярилцлага", "swk.triage": "Хүлээлгийн жагсаалт ба эрсдэлийн эрэмбэ", "swk.survey": "Судалгааны өгөгдөл: α, жин, хи-квадрат", "swk.poverty": "Ядуурлын индекс, Жини, зорилтот бүлэг", "swk.case": "Кейсийн үнэлгээ ба үйлчилгээний төлөвлөгөө",
   "psy.rt": "Урвалын хугацаа ба Хикийн хууль", "psy.attn": "Орон зайн анхаарлын дохионы туршилт", "psy.mem": "Богино хугацааны ойн хайлт", "psy.stroop": "Өнгө–үгийн зөрчил (Струп)", "psy.design": "Судалгааны загвар ба түүврийн хэмжээ", "psy.online": "Онлайн цуглуулалт ба цагийн нарийвчлал", "psy.stat": "t-тест, дисперсийн шинжилгээ, корреляц", "psy.viz": "Алдааны шугам ба харилцан үйлчлэлийн график",
+  "pro.otto": "Отто хөдөлгүүрийн 4 такт (3D)", "pro.car": "Машин задлах, угсрах (3D)",
   "stat.prob": "Гальтоны самбар ба χ² тохирол", "stat.dist": "MLE, Q–Q ба Колмогоров–Смирнов", "stat.test": "t, ANOVA, чадал ба 100 CI", "stat.reg": "Абрамсын хууль ба бетоны бат бэх", "stat.mva": "PCA, varimax ба Уордын кластер", "stat.ts": "SARIMA-г AIC-аар сонгож таамаглах", "stat.ml": "Насосны эвдрэлийн ангилагч", "stat.samp": "Хотын өрх: SRS, давхарга, кластер",
   "stde.deskr": "Notenspiegel, Kennzahlen ба Boxplot", "stde.spc": "Gage R&R, Attributkarte, EWMA/CUSUM", "stde.wirt": "VPI, Gini ба хүн амын пирамид DE–MN", "stde.umfrage": "Fragebogen: кодлох, α ба χ²", "stde.software": "R, Python, SPSS гаралт ба APA тайлан", "stde.prozess": "2^k DoE: эффект, S/N, баталгаажуулалт",
   "aphy.mech": "Мөргөлдөөн, инерцийн момент, прецесс", "aphy.thermo": "Хийн кинетик даралт ба CO₂ изотерм", "aphy.em": "Орны зураглал, Гельмгольц ба e/m", "aphy.optic": "Интерферометр, тор ба аберрац", "aphy.wave": "Акустик импеданс, Доплер ба DFT", "aphy.semi": "R(T), PN шилжилт ба C–V", "aphy.quant": "FDM түвшин, STM, Бальмер ба дифракц", "aphy.nucl": "B/A, задралын гинж ба γ-спектр", "aphy.plasma": "Вакуумын шахалт ба Ленгмюрын зонд", "aphy.instr": "Осциллограф, DMM, калибровк ба GUM",
@@ -1832,6 +1834,8 @@ const SF = {
   mbio: "lab-sim-mbio", btech: "lab-sim-btech", nutr: "lab-sim-nutr", fqa: "lab-sim-fqa", gdes: "lab-sim-gdes", anim: "lab-sim-anim", fash: "lab-sim-fash", idsn: "lab-sim-idsn", intr: "lab-sim-intr", lthr: "lab-sim-lthr", txtl: "lab-sim-txtl", frst: "lab-sim-frst", fmach: "lab-sim-fmach", lmach: "lab-sim-lmach", ftech: "lab-sim-ftech", cook: "lab-sim-cook", garm: "lab-sim-garm", prnt: "lab-sim-prnt", wood: "lab-sim-wood",
   // Бизнес, нийгэм, хүмүүнлэг (lab-sim-bizk.js — эдгээрийн нийтлэг kit; өөрөө lab-sim-itk.js дээр суурилна)
   bizk: "lab-sim-bizk", badm: "lab-sim-badm", fin: "lab-sim-fin", mkt: "lab-sim-mkt", hrm: "lab-sim-hrm", opm: "lab-sim-opm", mgt: "lab-sim-mgt", ban: "lab-sim-ban", ibz: "lab-sim-ibz", pad: "lab-sim-pad", trd: "lab-sim-trd", tour: "lab-sim-tour", prl: "lab-sim-prl", swk: "lab-sim-swk", psy: "lab-sim-psy",
+  // Мэргэжлийн 3D үзүүлэгч: lab-pro.js (window.SGPro) ← vendor/lab3d-r187.min.js (three r187 + post-processing, r128-аас тусдаа)
+  p3d: "vendor/lab3d-r187.min", prok: "lab-pro", pro: "lab-sim-pro",
   stat: "lab-sim-stat", stde: "lab-sim-stde", aphy: "lab-sim-aphy", enve: "lab-sim-enve", nano: "lab-sim-nano", cheng: "lab-sim-cheng", cproc: "lab-sim-cproc", coal: "lab-sim-coal", oilp: "lab-sim-oilp", mats: "lab-sim-mats", neng: "lab-sim-neng", sgie: "lab-sim-sgie",
 };
 // Бэлэн болоогүй хөдөлгүүр («sim») эсвэл туршилт («sim.mode»): каталогт бичигдсэн ч жагсаалтад гарахгүй.
@@ -1852,7 +1856,8 @@ if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэл
 // lab-sim-itk.js-ийн нийтлэг kit-ийг ашиглана)
 const SD = { abw: "abc", abs: "abc", abv: "abc", num: "abc", iq: "abc",
   cs: "itk", aint: "itk", sweng: "itk", cnet: "itk", csec: "itk", dsci: "itk", isys: "itk", itech: "itk", eleng: "itk", mmedia: "itk", iot: "itk", telco: "itk", wcomm: "itk", robai: "itk",
-  bizk: "itk", badm: "bizk", fin: "bizk", mkt: "bizk", hrm: "bizk", opm: "bizk", mgt: "bizk", ban: "bizk", ibz: "bizk", pad: "bizk", trd: "bizk", tour: "bizk", prl: "bizk", swk: "bizk", psy: "bizk" };
+  bizk: "itk", badm: "bizk", fin: "bizk", mkt: "bizk", hrm: "bizk", opm: "bizk", mgt: "bizk", ban: "bizk", ibz: "bizk", pad: "bizk", trd: "bizk", tour: "bizk", prl: "bizk", swk: "bizk", psy: "bizk",
+  prok: "p3d", pro: "prok" };
 // «Тоглоомын лаборатори» (GameLab, /gamelab): хүүхдэд зориулсан тоглоомын салбарууд. /lab-д харагдахгүй, /gamelab-д зөвхөн эдгээр;
 // id нь ижил дүрмээр («mnread-3») тул хичээлийн «lab» хэсэг, холбоос хэвээр ажиллана (буруу хуудаснаас зөв рүү нь шилжүүлнэ).
 // Сервер (lab_catalog.go) энэ мөрийг уншина — нэрийг өөрчилбөл тэндхийг ч засна.
@@ -1906,7 +1911,8 @@ function seqNext() {
   for (const c of pageCats()) if (!catSel || c.k === catSel) for (const l of c.labs) if (!labDone(l, d)) return { lab: l, e: Math.max(0, l.ex.findIndex((_, i) => !d[l.id + "/" + i])) };
   return null;
 }
-const homeSub = () => { const cs = pageCats(), n = cs.reduce((a, c) => a + c.labs.length, 0); return opts.game ? `${n} тоглоом · 3D` : `${cs.length} салбар · ${n} лаборатори · 3D`; };
+const homeSub = () => { const cs = pageCats(), n = cs.reduce((a, c) => a + c.labs.length, 0); // /lab-д нийт тоо: тоглоомын лабораториудыг оролцуулан, мянгатын таслалтай («1,240»)
+  return opts.game ? `${n} тоглоом · 3D` : `${cs.length} салбар · ${LABS.length.toLocaleString("en-US")} лаборатори · 3D`; };
 const exName = (ex) => SN[ex.key] || SN[ex.sim + "." + ex.mode] || ex.key;
 
 /* ===================== жижиг туслахууд ===================== */
@@ -3245,8 +3251,10 @@ function loop(now) {
 function frame(dt, now, noDraw) {
   simT += dt;
   try { for (const f of exp.anims.slice()) f(dt, simT); exp.inst.tick?.(dt, simT); } catch (err) { console.error(err); }
-  if (R && noDraw) { for (const b of exp.bubbles) b._upd(dt); return; }
-  if (R) {
+  // Мэргэжлийн 3D үзүүлэгч (lab-pro.js, X._pro): r128 өрөөний оронд түүний кадр (tick-ийн дараа) зурагдана
+  if (exp.pro) { try { exp.pro.frame(dt, now, noDraw); } catch (err) { console.error(err); } if (noDraw || !exp) return; }
+  else if (R && noDraw) { for (const b of exp.bubbles) b._upd(dt); return; }
+  if (R && !exp.pro) {
     camUpdate(dt);
     for (const v of exp.vessels) v._upd();
     for (const b of exp.bubbles) b._upd(dt);
@@ -3530,6 +3538,9 @@ function makeX(ex, g) {
     //   Өгөөгүй бол хөдөлгүүр scene.background (уур амьсгал) + сэдвийн sky/gnd-аас өөрөө тооцно; null — автомат руу буцна.
     //   Кино горимгүй үед нөлөөгүй; туршилт солигдоход цэвэрлэгдэнэ.
     envSky(o) { if (exp?.X !== X) return; CINE.envO = o && typeof o === "object" ? { top: o.top, mid: o.mid, gnd: o.gnd } : null; },
+    // _pro(h) — lab-pro.js (SGPro.view): мэргэжлийн 3D үзүүлэгч 3D талбайг бүхэлд нь эзэлнэ → $stage буцаана. r128 өрөөний рендер
+    //   зогсож, кадр бүр (tick-ийн дараа) h.frame(dt, now, noDraw), PNG-д h.capture(), туршилт солигдоход h.dispose(). _pro(null) — салгана.
+    _pro(h) { if (!exp || exp.X !== X) return null; exp.pro = h || null; $stage.classList.toggle("lab-pro-on", !!h); return $stage; },
     _anims: anims, _vessels: vessels, _bubbles: bubbles, _labels: labels, _huds: huds,
   };
   return X;
@@ -3586,6 +3597,7 @@ function disposeExp() {
   closeZoom(true);
   if (!exp) return;
   try { exp.inst.dispose?.(); } catch {}
+  if (exp.pro) { try { exp.pro.dispose(); } catch (err) { console.error(err); } exp.pro = null; } $stage.classList.remove("lab-pro-on"); // r128 өрөө сэргэнэ
   exp.labels.forEach((l) => l.el.remove()); exp.huds.forEach((h) => h.remove()); $views.innerHTML = ""; $tip.hidden = true; CINE.envO = null;
   root.classList.remove("lab-kid", "lab-kid-open", "lab-kid-t"); root.querySelector('[data-l="kidside"]').hidden = true; $cv.style.cursor = "";
   if (R) R.scene.remove(exp.g);
@@ -3834,7 +3846,8 @@ async function exportImg(toBoard) {
   c.fillStyle = lab.cat.c; c.fillRect(0, 0, W, 84); c.fillStyle = "#fff"; c.font = "800 34px Manrope, system-ui, sans-serif"; c.textBaseline = "middle";
   c.fillText(`${lab.cat.e}  ${lab.n} — ${exp.inst.title || exName(exp.ex)}`.slice(0, 80), 32, 44);
   c.font = "600 20px Manrope, system-ui, sans-serif"; c.textAlign = "right"; c.fillText("Хамтын ажиллагааны лаборатори", W - 32, 44); c.textAlign = "left";
-  if (R && exp) { draw(activeCam()); const s = R.ren.domElement, bw = 960, bh = 560, k = Math.max(bw / s.width, bh / s.height), sw = bw / k, sh = bh / k;
+  const s = exp.pro ? (() => { try { return exp.pro.capture(); } catch { return null; } })() : R ? (draw(activeCam()), R.ren.domElement) : null;
+  if (s && s.width && s.height) { const bw = 960, bh = 560, k = Math.max(bw / s.width, bh / s.height), sw = bw / k, sh = bh / k;
     c.save(); c.beginPath(); c.roundRect ? c.roundRect(24, 104, bw, bh, 18) : c.rect(24, 104, bw, bh); c.clip(); c.drawImage(s, (s.width - sw) / 2, (s.height - sh) / 2, sw, sh, 24, 104, bw, bh); c.restore(); }
   let y = 120; const rx = 1010;
   let reads = []; try { reads = exp.inst.read?.() || []; } catch {}
@@ -3965,6 +3978,7 @@ function closeNow() {
   try { close(); } catch {}
   cancelAnimationFrame(raf); raf = 0;
   if (R) { try { cineOff(); R.ren.dispose(); R.ren.forceContextLoss?.(); } catch {} }
+  try { window.SGPro?.release?.(); } catch {} // мэргэжлийн 3D үзүүлэгчийн (r187) контекст
   R = null; CAM.g = null; CINE.base = null; CINE.tier = -1; CINE.lost = false; root?.remove(); root = null; $invite?.remove(); $invite = null; peers.clear(); opts = {};
 }
 
