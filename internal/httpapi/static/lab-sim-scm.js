@@ -895,8 +895,8 @@ M.cost = (X) => {
         ["Чингэлэг", `${R.rail.nC} × ${(CT[P.ct] || CT["40"]).n}`], ["CO₂", nf(s.co2, 2), "т"], ["Хамгийн бага", `${MN[b]} ${usd(R[b].tot)}`], ...(run || tD > 0 ? [["Тээвэрлэлтийн хоног", nf(tD, 1)]] : []), ...(decided ? [["Оноо", `${decided.sc}/100`]] : [])];
     },
     busy: () => run,
-    snap: () => ({ seed, trip, tD, run }),
-    load(s) { if (!s) return; seed = (+s.seed >>> 0) || seed; trip = clamp(+s.trip | 0, 0, 1e6); all(); sampleT(); tD = clamp(fin(+s.tD), 0, 400); run = !!s.run; arr = {}; for (const m of MD) if (tD >= Ts[m]) arr[m] = Ts[m]; X.act("go", { n: run ? "Зогсоох" : "Тээвэрлэх (4 хэлбэрийг зэрэг)", on: run, icon: run ? "pause" : "play" }); train.show(Math.min(6, R.rail.nC)); train2.show(Math.min(4, R.sea.nC)); drawCont(); placeVeh(); setChart(); },
+    snap: () => ({ seed, trip, tD, run, decided }),
+    load(s) { if (!s) return; seed = (+s.seed >>> 0) || seed; trip = clamp(+s.trip | 0, 0, 1e6); all(); sampleT(); tD = clamp(fin(+s.tD), 0, 400); run = !!s.run; const d = s.decided; decided = d && typeof d === "object" && MD.includes(d.b) && Number.isFinite(+d.sc) ? { sc: clamp(Math.round(+d.sc), 0, 100), b: d.b } : null; arr = {}; for (const m of MD) if (tD >= Ts[m]) arr[m] = Ts[m]; X.act("go", { n: run ? "Зогсоох" : "Тээвэрлэх (4 хэлбэрийг зэрэг)", on: run, icon: run ? "pause" : "play" }); train.show(Math.min(6, R.rail.nC)); train2.show(Math.min(4, R.sea.nC)); drawCont(); placeVeh(); setChart(); },
   };
   return I;
 };
