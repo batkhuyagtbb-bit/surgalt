@@ -33,6 +33,8 @@ const ICONS = {
   live: '<circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>',
   db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
   school: '<path d="M3 21h18"/><path d="M5 21V10l7-5 7 5v11"/><path d="M9 21v-5h6v5"/><path d="M12 5V2.5h3"/>',
   upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
   restore: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/>',
@@ -1101,6 +1103,96 @@ VIEWS.system = {
 };
 
 /* ---------- дэлгэрэнгүй цонх ---------- */
+/* ---------- Үсгийн дуу: «Уншиж сурах» тоглоомын хүний бичлэг (abc_audio.go) ---------- */
+// Үсгийг НЭРЭЭР нь биш АВИАГААР нь («м-м-м», «эм» биш) бичнэ. Бичлэгийг хөтөч дээр тайрч (чимээгүй хэсэг), түвшинг тэгшилж,
+// 24 кГц моно WAV болгож хадгална. Хадгалмагц тоглоомд шууд сонсогдоно.
+const ABC_G = [["letter", "Үсэг — «Энэ бол … үсэг» (авиагаар нь)"], ["word", "Түлхүүр үг"], ["prompt", "Тоглоомын хэллэг"]];
+const abcRec = { stream: null, ac: null, proc: null, chunks: [], sr: 48000, key: "", blob: {}, url: {} };
+function abcWav(chunks, sr) {
+  let n = 0; for (const c of chunks) n += c.length;
+  const x = new Float32Array(n); let o = 0; for (const c of chunks) { x.set(c, o); o += c.length; }
+  let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(x[i]));
+  if (pk < 0.01) return null;
+  const thr = Math.max(0.015, pk * 0.06); let a = 0, b = n - 1;
+  while (a < n && Math.abs(x[a]) < thr) a++; while (b > a && Math.abs(x[b]) < thr) b--;
+  a = Math.max(0, a - Math.round(sr * 0.08)); b = Math.min(n - 1, b + Math.round(sr * 0.15));
+  const f = sr >= 44100 ? 2 : 1, rate = Math.round(sr / f), len = Math.floor((b - a + 1) / f), g = 0.9 / pk;
+  const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf), w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, len * 2, true);
+  const fade = Math.round(rate * 0.01);
+  for (let i = 0; i < len; i++) {
+    let s = 0; for (let k = 0; k < f; k++) s += x[a + i * f + k] || 0; s = (s / f) * g;
+    if (i < fade) s *= i / fade; if (len - i < fade) s *= (len - i) / fade;
+    v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+async function abcStart(key) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!navigator.mediaDevices?.getUserMedia || !AC) throw new Error("Энэ хөтөч микрофон дэмжихгүй байна");
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false } });
+  const ac = new AC(), src = ac.createMediaStreamSource(stream), proc = ac.createScriptProcessor(4096, 1, 1), sink = ac.createGain(); sink.gain.value = 0;
+  src.connect(proc); proc.connect(sink); sink.connect(ac.destination);
+  Object.assign(abcRec, { stream, ac, proc, chunks: [], sr: ac.sampleRate, key });
+  proc.onaudioprocess = (e) => { abcRec.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); if (abcRec.chunks.length * 4096 > abcRec.sr * 12) abcStop(); };
+}
+function abcStop() {
+  const r = abcRec; if (!r.stream) return null;
+  try { r.proc.disconnect(); } catch {} r.stream.getTracks().forEach((t) => t.stop()); r.ac.close().catch(() => {});
+  const blob = abcWav(r.chunks, r.sr), key = r.key; Object.assign(r, { stream: null, ac: null, proc: null, chunks: [], key: "" });
+  if (blob) { if (r.url[key]) URL.revokeObjectURL(r.url[key]); r.blob[key] = blob; r.url[key] = URL.createObjectURL(blob); }
+  return blob ? key : null;
+}
+VIEWS.abcaudio = {
+  title: "Үсгийн дуу", sub: "«Уншиж сурах» тоглоомын (6 нас) үсэг, үг, хэллэгийг хүний дуугаар бичнэ — үсгийг авиагаар нь",
+  async render(tools, el, live) {
+    const d = await api("/api/abc/clips"); if (!live()) return;
+    const items = d.items || [], done = items.filter((c) => c.url).length;
+    const row = (c) => { const k = esc(c.k), draft = abcRec.blob[c.k], rec = abcRec.key === c.k;
+      return `<div class="abc-row${rec ? " rec" : ""}" data-k="${k}">
+        <div class="abc-t"><b>${esc(c.text)}</b><small>${esc(c.hint)}</small></div>
+        <span class="chip ${c.url ? "chip-teal" : ""}">${c.url ? "Бичсэн" : "Бичээгүй"}</span>
+        <div class="abc-b">
+          ${c.url ? `<button type="button" class="btn btn-ghost btn-sm" data-play="${esc(c.url)}" title="Хадгалсныг сонсох">${ic("play", 15)}</button>` : ""}
+          <button type="button" class="btn ${rec ? "btn-coral" : "btn-ghost"} btn-sm" data-rec>${ic("mic", 15)} ${rec ? "Зогсоох" : c.url ? "Дахин бичих" : "Бичих"}</button>
+          ${draft ? `<button type="button" class="btn btn-ghost btn-sm" data-play="${esc(abcRec.url[c.k])}" title="Шинэ бичлэгийг сонсох">${ic("play", 15)} Шинэ</button><button type="button" class="btn btn-gold btn-sm" data-save>Хадгалах</button>` : ""}
+          ${c.url ? `<button type="button" class="btn btn-ghost btn-sm" data-del title="Устгах">${ic("trash", 15)}</button>` : ""}
+        </div></div>`; };
+    el.innerHTML = `<section class="adm-card"><p class="muted small" style="margin:0">
+        Бичсэн: <b>${done} / ${items.length}</b>. «Бичих» дараад хэлж, «Зогсоох» дарна — эхэн, төгсгөлийн чимээгүй хэсгийг автоматаар тайрна. «Шинэ»-ээр сонсож шалгаад «Хадгалах».
+        <br>Гийгүүлэгчийг <b>авиагаар нь</b>: «Энэ бол <b>м-м-м</b> үсэг» (сунгадаг авиа: в л м н р с ф х ш), «Энэ бол <b>б</b> үсэг» (богино, «бэ» биш).
+        Чимээгүй өрөөнд, микрофоноос 15–20 см зайтай, тод, удаан хэлээрэй.</p></section>
+      ${ABC_G.map(([g, name]) => `<h2 class="adm-h">${esc(name)}</h2><section class="adm-card abc-list">${items.filter((c) => c.g === g).map(row).join("")}</section>`).join("")}`;
+    let player = null;
+    el.onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b) return; const r = b.closest(".abc-row"), k = r?.dataset.k;
+      if (b.dataset.play) { try { player?.pause(); player = new Audio(b.dataset.play); await player.play(); } catch { toast("Тоглуулж чадсангүй", true); } return; }
+      if (!k) return;
+      if (b.hasAttribute("data-rec")) {
+        if (abcRec.key === k) { const got = abcStop(); if (!got) toast("Дуу бичигдсэнгүй — микрофоноо шалгаад дахин оролдоно уу", true); route(); return; }
+        if (abcRec.key) abcStop();
+        try { await abcStart(k); } catch (x) { toast(x.message && !/Permission|NotAllowed/i.test(x.name + x.message) ? x.message : "Микрофоны зөвшөөрөл өгнө үү", true); return; }
+        route(); return;
+      }
+      if (b.hasAttribute("data-save")) {
+        const blob = abcRec.blob[k]; if (!blob) return; b.disabled = true;
+        try {
+          const res = await fetch("/api/admin/abc/clips/" + encodeURIComponent(k), { method: "PUT", credentials: "same-origin", headers: { ...authHdr(), "Content-Type": "audio/wav" }, body: blob });
+          if (!res.ok) { const j = await res.json().catch(() => null); throw new Error(j?.error || "Хадгалж чадсангүй (" + res.status + ")"); }
+          URL.revokeObjectURL(abcRec.url[k]); delete abcRec.blob[k]; delete abcRec.url[k]; toast("Хадгаллаа"); route();
+        } catch (x) { b.disabled = false; toast(x.message, true); }
+        return;
+      }
+      if (b.hasAttribute("data-del")) {
+        if (!confirm("Энэ бичлэгийг устгах уу?")) return;
+        try { await api("/api/admin/abc/clips/" + encodeURIComponent(k), { method: "DELETE" }); toast("Устгалаа"); route(); } catch (x) { toast(x.message, true); }
+      }
+    };
+  },
+};
+window.addEventListener("hashchange", () => { if (abcRec.key) abcStop(); });
+
 let lastFocus = null;
 function drawer(title, html) {
   const d = $("#admDrawer");

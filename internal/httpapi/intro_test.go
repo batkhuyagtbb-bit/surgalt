@@ -18,7 +18,7 @@ func TestIntroDisk(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(dir), "secret.mp4"), []byte("x"), 0o644); err == nil {
 		defer os.Remove(filepath.Join(filepath.Dir(dir), "secret.mp4"))
 	}
-	h := staticHandler(false, dir, slog.Default())
+	h := staticHandler(false, dir, slog.Default(), nil)
 	req := httptest.NewRequest("GET", "/static/intro/tour-hd.mp4?v=3", nil)
 	req.Header.Set("Range", "bytes=4-7")
 	rec := httptest.NewRecorder()

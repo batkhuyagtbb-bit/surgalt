@@ -1711,12 +1711,21 @@ for (const c of CATS) {
     LABS.push(lab); LAB[lab.id] = lab; return lab;
   }).filter(Boolean);
 }
+// Харагдах (тоглоомын замын) дараалал — id нь мөрийн дугаараар тогтмол хэвээр (хичээлийн «lab» хэсэг, ахиц, холбоос эвдрэхгүй);
+// жагсаалтад ороогүй лаборатори төгсгөлд. Сервер (lab_catalog.go) энэ мөрийг уншина.
+const ORDER = { mnread: [1, 8, 2, 3, 4, 5, 6, 7, 9] };
+for (const c of CATS) {
+  const o = ORDER[c.k]; if (!o) continue;
+  const rank = (l) => { const k = o.indexOf(+l.id.slice(c.k.length + 1)); return k < 0 ? o.length + 1 : k; };
+  c.labs.sort((a, b) => rank(a) - rank(b));
+}
+LABS.length = 0; for (const c of CATS) LABS.push(...c.labs);
 for (let i = CATS.length; i--;) if (!CATS[i].labs.length) CATS.splice(i, 1);
 for (const c of CATS) c.game = GAME.has(c.k);
 // Одоогийн хуудасны (лаборатори эсвэл тоглоом) салбар, лабораториуд
 const pageCats = () => CATS.filter((c) => c.game === !!opts.game);
 const pageLabs = () => LABS.filter((l) => l.cat.game === !!opts.game);
-const homeTitle = () => (opts.game ? "Тоглоомын лаборатори" : "Хамтын ажиллагааны лаборатори");
+const homeTitle = () => (opts.game ? "Тоглоомын лаборатори" : opts.collab ? "Хамтын ажиллагааны лаборатори" : "Виртуал 3D лаборатори");
 // Тоглоомын лабораторийн ЗАМ: салбарын лабораториуд дарааллаараа — өмнөхийн бүх тоглоомыг дуусгасан бол дараагийнх нээгдэнэ.
 // Тоглоом сүүлийн үеэ давахад X.done() дуудна → "sg_lab_done" {"mnread-3/1": 1}. Нүүрэнд: ✓ дууссан, ▶ одоогийн, 🔒 түгжээтэй.
 // (Түгжээ зөвхөн нүүрний сонголтод: хичээл, багшийн холбоосоор шууд нээх боломжтой хэвээр.)
@@ -1752,7 +1761,7 @@ const IC = {
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>', minus: '<path d="M5 12h14"/>', fire: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>', bolt: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
   stop: '<rect width="14" height="14" x="5" y="5" rx="2"/>', check: '<path d="M20 6 9 17l-5-5"/>', zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
-  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>', arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   timer: '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>', shuffle: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
 };
 const ico = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || IC.play}</svg>`;
@@ -1775,15 +1784,31 @@ function linfit(pts) {
   return { a, b, r2: st > 0 ? 1 - se / st : 1 };
 }
 const loaded = {};
+// Хөдөлгүүрийн файл (lab-sim-*.js) зөвхөн лабын түлхүүр cookie-тэй <script> ачаалалтад өгөгдөнө (lab_guard.go, 24 цаг) —
+// анх болон 6 цаг тутам шинэчилнэ; ачаалалт амжилтгүй бол дараагийн оролдлогод дахин авна.
+let keyP = null, keyAt = 0;
+function labKey() {
+  if (!keyP || Date.now() - keyAt > 6 * 36e5) {
+    keyAt = Date.now();
+    keyP = fetch(new URL("/api/lab/k", ME || location.href), { method: "POST", credentials: "same-origin" }).then(() => {}, () => { keyP = null; });
+  }
+  return keyP;
+}
 function loadJS(name) {
-  return (loaded[name] ||= new Promise((res, rej) => {
+  return (loaded[name] ||= labKey().then(() => new Promise((res, rej) => {
     const s = document.createElement("script");
     s.src = BASE + name + ".js" + (VER ? "?v=" + VER : "");
     s.onload = res;
-    s.onerror = () => { delete loaded[name]; s.remove(); rej(new Error("Лабораторийг ачаалж чадсангүй — интернэт холболтоо шалгана уу")); };
+    s.onerror = () => { delete loaded[name]; keyP = null; s.remove(); rej(new Error("Лабораторийг ачаалж чадсангүй — интернэт холболтоо шалгана уу")); };
     document.head.append(s);
-  }));
+  })));
 }
+// Лаборатори нээлттэй үед Ctrl/⌘+S (хадгалах), Ctrl/⌘+U (эх код) — хаана (e.code: монгол гарын байрлалд ч ажиллана).
+document.addEventListener("keydown", (e) => {
+  if (!root || root.hidden || !(e.ctrlKey || e.metaKey) || e.altKey || (e.code !== "KeyS" && e.code !== "KeyU")) return;
+  e.preventDefault(); e.stopPropagation();
+  if (!e.repeat) toast("Лабораторийг хадгалах боломжгүй", true);
+}, true);
 function toast(msg, bad) {
   if (window.SG?.toast && !opts.standalone) return window.SG.toast(msg, bad);
   const t = document.createElement("div"); t.className = "lab-toast" + (bad ? " bad" : ""); t.textContent = msg;
@@ -1882,6 +1907,7 @@ function shell() {
       <button type="button" class="lab-ib" data-l="back" aria-label="Буцах" hidden>${ico("back", 20)}</button>
       <span class="lab-logo" aria-hidden="true">${ico("flask", 20)}</span>
       <div class="lab-ttl"><b></b><small></small></div>
+      <label class="lab-search">${ico("search", 18)}<input type="search" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
       <div class="lab-sp"></div>
       <div class="lab-peers" hidden></div>
       <button type="button" class="lab-pill lab-share" data-l="share" hidden>${ico("users", 16)}<span>Хамт</span></button>
@@ -1889,10 +1915,9 @@ function shell() {
       <button type="button" class="lab-ib" data-l="close" aria-label="Хаах" ${opts.standalone ? "hidden" : ""}>${ico("x", 20)}</button>
     </header>
     <section class="lab-home">
-      <div class="lab-hero"><div><h2></h2><p></p><button type="button" class="lab-btn lab-cont" data-l="continue" hidden></button></div>
-        <label class="lab-search">${ico("search", 18)}<input type="search"></label></div>
+      <div class="lab-hero" hidden><div class="lab-hero-x"></div><button type="button" class="lab-btn lab-cont" data-l="continue" hidden></button></div>
       <nav class="lab-cats" aria-label="Салбар"></nav>
-      <div class="lab-grid"></div>
+      <div class="lab-list"></div>
     </section>
     <section class="lab-room" hidden>
       <div class="lab-stage">
@@ -1921,38 +1946,110 @@ function shell() {
   bindHold();
   // Самбар (host) доторх цонх: үйлдэл самбарын сонсогч хүртэл хөөрөхгүй
   for (const ev of ["click", "change", "input", "pointerdown", "wheel", "contextmenu"]) root.addEventListener(ev, (e) => e.stopPropagation());
+  // Баруун товчны цэс (хадгалах, эх код харах) — бичих талбараас бусад газар хаана
+  root.addEventListener("contextmenu", (e) => { if (!e.target.closest?.("input, textarea, [contenteditable]")) e.preventDefault(); });
+  // Хайлтын талбар дээд мөрөнд: зөвхөн каталог (нүүр) харагдаж байхад — лабораторийн өрөөнд нуугдана
+  const atHome = () => root && root.classList.toggle("lab-at-home", !$home.hidden);
+  atHome(); try { new MutationObserver(atHome).observe($home, { attributes: true, attributeFilter: ["hidden"] }); } catch {}
+  // Дэлгэцийн зураг ачаалагдаагүй бол (404, сүлжээ) зургийг авч, доорх орлуулагч дүрсийг үлдээнэ (CSP: onerror= хориотой)
+  root.querySelector(".lab-list").addEventListener("error", (e) => { const t = e.target; if (t.tagName === "IMG" && t.dataset.th) { thumbBad.add(t.dataset.th); t.remove(); } }, true);
+  loadThumbs();
   homeHead();
   syncDimBtns();
 }
-// Нүүрний толгой: гарчиг, тайлбар, хайлт, салбарын товч (лаборатори / тоглоомын хуудсаар өөр). open() бүрд дахин бөглөнө.
+// Лабын дэлгэцийн зураг (thumbnail): /api/lab/thumbs → {v, ids} — зурагтай лабын жагсаалтыг нэг удаа авна; жагсаалтад
+// байхгүй (эсвэл хүсэлт амжилтгүй) бол салбарын өнгө, эможитой орлуулагч дүрс. Зураг: /lab-thumb/<id>.webp?v=<v> (560×350).
+let thumbIds = null, thumbV = "", thumbP = null;
+const thumbBad = new Set();
+function loadThumbs() {
+  return (thumbP ||= fetch(new URL("/api/lab/thumbs", ME || location.href), { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((o) => {
+    if (!o || !Array.isArray(o.ids)) return;
+    thumbIds = new Set(o.ids); thumbV = String(o.v || "");
+    if (root && !$home.hidden) renderGrid();
+  }).catch(() => {}));
+}
+const hasThumb = (id) => !!thumbIds && thumbIds.has(id) && !thumbBad.has(id);
+const thumbImg = (id) => `<img src="${esc(new URL("/lab-thumb/" + id + ".webp" + (thumbV ? "?v=" + encodeURIComponent(thumbV) : ""), ME || location.href).href)}" data-th="${id}" loading="lazy" decoding="async" width="560" height="350" alt="">`;
+// Зургийн хайрцаг (16:10): доор нь орлуулагч (шинжлэх ухааны тор + эможи), дээр нь зураг — зураг ирэхэд байрлал шилжихгүй
+const thumbBox = (l, extra = "") => `<span class="lab-thumb"><span class="lab-ph" aria-hidden="true">${l.cat.e}</span>${hasThumb(l.id) ? thumbImg(l.id) : ""}${extra}</span>`;
+// Лабын код: салбарын түлхүүр + салбар доторх дугаар («PHYS-01»)
+const labCode = (l) => l.cat.k.toUpperCase() + "-" + String(l.cat.labs.indexOf(l) + 1).padStart(2, "0");
+const catExN = (c) => c.labs.reduce((a, l) => a + l.ex.length, 0);
+// Салбарын хуудас руу: /lab хуудсанд жинхэнэ холбоос (/lab/<түлхүүр> — шинэ хуудас), самбар/хичээл доторх цонхонд байрандаа шүүнэ
+const catNav = () => !!opts.standalone && !opts.game;
+
+// Нүүрний толгой: дээд мөрийн гарчиг, хайлт; салбарын хуудсанд «← Бүх салбар» + салбарын нэр (лаборатори / тоглоомын хуудсаар өөр).
+// open() бүрд дахин бөглөнө.
 let homeFor = null;
 function homeHead() {
-  const key = (opts.game ? "g" : "l") + (opts.collab ? "c" : "");
+  const key = (opts.game ? "g" : "l") + (opts.collab ? "c" : "") + (opts.standalone ? "s" : "") + ":" + (opts.cat || "");
   if (!cur.lab) { root.querySelector(".lab-ttl b").textContent = homeTitle(); root.querySelector(".lab-ttl small").textContent = homeSub(); }
   root.setAttribute("aria-label", homeTitle());
   if (homeFor === key) return; homeFor = key;
+  if (opts.cat) catSel = opts.cat; // /lab/<салбар> хуудас
   if (pageCats().every((c) => c.k !== catSel)) catSel = "";
-  const g = !!opts.game, cs = pageCats(), inp = root.querySelector(".lab-search input");
-  root.querySelector(".lab-hero h2").textContent = g ? "Тоглоомын лаборатори" : "Виртуал 3D лаборатори";
-  root.querySelector(".lab-hero p").textContent = g ? "Хүүхдэд зориулсан 3D сургалтын тоглоом: эхнийхээс эхэлж дарааллаар нь тоглоно — нэгийг дуусгавал дараагийнх нээгдэнэ. Үсэг, үгийг дуудахад ам хэрхэн хөдлөхийг харуулна; эцэг эх, багшид зориулсан тайлбар тоглоом бүрт бий."
-    : "Салбараа сонгоод лабораторид орно. Багаж хэрэгслээ 3D-ээр эргүүлж харж, туршилтаа хийгээд хэмжилтээ хүснэгт, графикт буулгаарай." + (opts.collab ? " Самбар дээрх хамтрагчидтайгаа нэг лабораторид зэрэг ажиллана." : "");
-  inp.placeholder = g ? "Тоглоом хайх…" : "Лаборатори, туршилт хайх…"; inp.setAttribute("aria-label", g ? "Тоглоом хайх" : "Лаборатори хайх");
-  root.querySelector(".lab-cats").innerHTML = `<button type="button" data-cat="" aria-pressed="${!catSel}">Бүгд <i>${cs.reduce((a, c) => a + c.labs.length, 0)}</i></button>` +
-    cs.map((c) => `<button type="button" data-cat="${c.k}" aria-pressed="${c.k === catSel}" style="--c:${c.c}">${c.e} ${esc(c.n)} <i>${c.labs.length}</i></button>`).join("");
-  root.querySelector(".lab-cats").hidden = cs.length < 2; // ганц салбартай (тоглоом) бол «Бүгд» товч илүүц
+  const g = !!opts.game, cs = pageCats(), nav = root.querySelector(".lab-cats");
+  // Тоглоомын хуудас: салбарын шүүлтүүр товчнууд хэвээр (цөөн салбар, бүх тоглоом нэг замд)
+  nav.innerHTML = g ? `<button type="button" data-cat="" aria-pressed="${!catSel}">Бүгд <i>${cs.reduce((a, c) => a + c.labs.length, 0)}</i></button>` +
+    cs.map((c) => `<button type="button" data-cat="${c.k}" aria-pressed="${c.k === catSel}" style="--c:${c.c}">${c.e} ${esc(c.n)} <i>${c.labs.length}</i></button>`).join("") : "";
+  nav.hidden = !g || cs.length < 2; // ганц салбартай бол «Бүгд» товч илүүц
+  heroFill();
   renderGrid();
 }
-let catSel = "", query = "";
-function renderGrid() {
-  const g = root.querySelector(".lab-grid"), q = query.trim().toLowerCase();
-  const list = pageLabs().filter((l) => (!catSel || l.cat.k === catSel) && (!q || (l.n + " " + l.d + " " + l.cat.n + " " + l.ex.map(exName).join(" ")).toLowerCase().includes(q)));
-  const dn = doneAll(), seq = (l) => (opts.game ? seqState(l, dn) : null);
+// Каталогийн дээд хэсэг: тоглоомд — тайлбар + «үргэлжлүүлэх»; салбарын хуудсанд — буцах холбоос, эможи, нэр, тоо; нүүрэнд — хоосон
+function heroFill() {
+  const g = !!opts.game, c = !g && catSel ? CATS.find((x) => x.k === catSel) : null;
+  const hero = root.querySelector(".lab-hero"), inp = root.querySelector(".lab-search input");
+  inp.placeholder = g ? "Тоглоом хайх…" : c ? "Энэ салбараас хайх…" : "Лаборатори, туршилт хайх…";
+  inp.setAttribute("aria-label", g ? "Тоглоом хайх" : c ? c.n + " — салбараас хайх" : "Лаборатори хайх");
+  hero.hidden = !g && !c; hero.classList.toggle("lab-hero-cat", !!c); hero.style.setProperty("--c", c ? c.c : "");
+  hero.querySelector(".lab-hero-x").innerHTML = g ? `<p class="lab-hero-d">Хүүхдэд зориулсан 3D сургалтын тоглоом: эхнийхээс эхэлж дарааллаар нь тоглоно — нэгийг дуусгавал дараагийнх нээгдэнэ. Үсэг, үгийг дуудахад ам хэрхэн хөдлөхийг харуулна; эцэг эх, багшид зориулсан тайлбар тоглоом бүрт бий.</p>`
+    : c ? (catNav() ? `<a class="lab-backl" href="/lab">${ico("back", 16)}<span>Бүх салбар</span></a>` : `<button type="button" class="lab-backl" data-cat="">${ico("back", 16)}<span>Бүх салбар</span></button>`) +
+      `<div class="lab-hero-h"><span class="lab-hero-e" aria-hidden="true">${c.e}</span><div class="lab-hero-t"><h2>${esc(c.n)}</h2><p><b>${c.labs.length}</b> лаборатори<i aria-hidden="true">·</i><b>${catExN(c)}</b> туршилт</p></div></div>` : "";
+}
+let catSel = "", query = "", showN = 60, lastQ = "", listHTML = "";
+const PAGE_N = 60; // хайлтын үр дүнг хэсэгчлэн (олон зуун карт нэг дор зурахгүй)
+// Салбарын карт: зураг (салбарын эхний зурагтай лаб), эможи, нэр, лабын тоо
+function catCard(c) {
+  const th = c.labs.find((l) => hasThumb(l.id)), nav = catNav();
+  const inner = `<span class="lab-thumb"><span class="lab-ph" aria-hidden="true">${c.e}</span>${th ? thumbImg(th.id) : ""}</span>
+      <span class="lab-cat-b">${th ? `<span class="lab-cat-e" aria-hidden="true">${c.e}</span>` : ""}<b class="lab-cat-t">${esc(c.n)}</b>
+      <span class="lab-cat-m"><span><i>${c.labs.length}</i> лаборатори</span>${ico("arrow", 16)}</span></span>`;
+  return nav ? `<a class="lab-cat${th ? " has-img" : ""}" href="/lab/${c.k}" style="--c:${c.c}">${inner}</a>`
+    : `<button type="button" class="lab-cat${th ? " has-img" : ""}" data-cat="${c.k}" style="--c:${c.c}">${inner}</button>`;
+}
+// Лабын карт: зураг, код, нэр, тайлбар, туршилтууд. Тоглоомд: дарааллын дугаар, ✓/▶/🔒 тэмдэг, бүх тоглоомын ахиц.
+function labCard(l, dn, showCat) {
+  const sq = opts.game ? seqState(l, dn) : null, n = l.cat.labs.indexOf(l) + 1, pc = peerCount(l.id);
   const badge = { done: `<span class="lab-seq done">✓ Дууссан</span>`, cur: `<span class="lab-seq cur">▶ Тоглох</span>`, lock: `<span class="lab-seq lock">🔒</span>` };
-  g.innerHTML = list.length ? list.map((l) => { const sq = seq(l), n = sq ? l.cat.labs.indexOf(l) + 1 : 0; return `<button type="button" class="lab-card${sq ? " seq-" + sq : ""}" data-lab="${l.id}" style="--c:${l.cat.c}"${sq === "lock" ? ` aria-disabled="true" aria-label="${esc(n + ". " + l.n)} — түгжээтэй"` : ""}>
-      <span class="lab-card-h">${sq ? `<span class="lab-seq-n" aria-hidden="true">${n}</span>` : ""}<span class="lab-card-e" aria-hidden="true">${l.cat.e}</span><span class="lab-card-c">${esc(l.w && WN[l.w] ? WN[l.w] : l.cat.n)}</span>${sq ? badge[sq] : ""}${peerCount(l.id) ? `<span class="lab-card-live">${ico("users", 12)} ${peerCount(l.id)}</span>` : ""}</span>
-      <b>${esc(l.n)}</b><p>${esc(l.d)}</p>
-      <span class="lab-chips">${l.ex.map((x, i) => `<i${sq && dn[l.id + "/" + i] ? ' class="ok"' : ""}>${sq && dn[l.id + "/" + i] ? "✓ " : ""}${esc(exName(x))}</i>`).join("")}</span></button>`; }).join("")
-    : `<p class="lab-empty">«${esc(query)}» олдсонгүй</p>`;
+  const ex = sq ? l.ex : l.ex.slice(0, 3), more = l.ex.length - ex.length;
+  const over = (sq ? `<span class="lab-seq-n" aria-hidden="true">${n}</span>${badge[sq]}` : "") + (pc ? `<span class="lab-card-live">${ico("users", 12)} ${pc}</span>` : "");
+  const head = sq ? `<span class="lab-card-c">${esc(l.w && WN[l.w] ? WN[l.w] : l.cat.e + " " + l.cat.n)}</span>`
+    : `<span class="lab-code">${labCode(l)}</span><span class="lab-card-c">${showCat ? l.cat.e + " " + esc(l.cat.n) : l.ex.length + " туршилт"}</span>`;
+  return `<button type="button" class="lab-card${sq ? " seq-" + sq : ""}" data-lab="${l.id}" style="--c:${l.cat.c}"${sq === "lock" ? ` aria-disabled="true" aria-label="${esc(n + ". " + l.n)} — түгжээтэй"` : ""}>
+      ${thumbBox(l, over)}
+      <span class="lab-card-b"><span class="lab-card-h">${head}</span>
+      <b class="lab-card-t">${esc(l.n)}</b><span class="lab-card-d">${esc(l.d)}</span>
+      <span class="lab-chips">${ex.map((x, i) => `<i${sq && dn[l.id + "/" + i] ? ' class="ok"' : ""}>${sq && dn[l.id + "/" + i] ? "✓ " : ""}${esc(exName(x))}</i>`).join("")}${more > 0 ? `<i class="more" aria-label="өөр ${more} туршилт">+${more}</i>` : ""}</span></span></button>`;
+}
+// Каталогийн жагсаалт. /lab нүүр: салбарын картууд (хайвал — тохирох салбар + бүх салбарын лаб); салбарын хуудас: тухайн салбарын
+// лабууд; тоглоом: бүх тоглоом дарааллаар.
+function renderGrid() {
+  const g = root.querySelector(".lab-list"), q = query.trim().toLowerCase(), game = !!opts.game;
+  if (q !== lastQ) { lastQ = q; showN = PAGE_N; }
+  const dn = doneAll(), sec = (t, n) => `<h3 class="lab-sec">${t}<i>${n}</i></h3>`;
+  let html;
+  if (!game && !catSel && !q) html = `<div class="lab-cgrid">${pageCats().map(catCard).join("")}</div>`;
+  else {
+    const list = pageLabs().filter((l) => (!catSel || l.cat.k === catSel) && (!q || (l.n + " " + l.d + " " + l.cat.n + " " + l.ex.map(exName).join(" ")).toLowerCase().includes(q)));
+    const cs = !game && !catSel ? pageCats().filter((c) => c.n.toLowerCase().includes(q)) : [];
+    const some = game ? list : list.slice(0, showN);
+    html = (cs.length ? sec("Салбар", cs.length) + `<div class="lab-cgrid">${cs.map(catCard).join("")}</div>` : "") +
+      (list.length ? (!game && !catSel ? sec("Лаборатори", list.length) : "") + `<div class="lab-grid">${some.map((l) => labCard(l, dn, !catSel)).join("")}</div>` +
+        (some.length < list.length ? `<div class="lab-more"><button type="button" class="lab-btn" data-l="more">Цааш үзэх · үлдсэн ${list.length - some.length}</button></div>` : "")
+        : cs.length ? "" : `<p class="lab-empty"><span aria-hidden="true">🔍</span>«${esc(query.trim())}» олдсонгүй</p>`);
+  }
+  if (html !== listHTML || !g.firstChild) g.innerHTML = listHTML = html; // өөрчлөгдөөгүй бол дахин зурахгүй (зураг анивчихгүй)
   const cb = root.querySelector(".lab-cont");
   if (cb) { const nx = opts.game ? seqNext() : null, started = Object.keys(dn).length > 0; cb.hidden = !opts.game;
     cb.innerHTML = nx ? `${ico("play", 18)}<span>${started ? "Үргэлжлүүлэх" : "Эхлэх"}: ${esc(nx.lab.n)}</span>` : `${ico("check", 18)}<span>Бүх тоглоомыг дуусгалаа — дахин тоглох</span>`; }
@@ -2580,8 +2677,65 @@ function showTip(h, ms) {
   $tip.style.transform = `translate(${Math.min(h.x + 14, (R.w || 300) - 180)}px,${Math.max(h.y - 34, 4)}px)`;
   clearTimeout(showTip.t); if (ms) showTip.t = setTimeout(() => ($tip.hidden = true), ms);
 }
-function hover(e) { const h = hit(e); $cv.style.cursor = h?.o.userData.pick ? "pointer" : ""; showTip(h); }
-function tap(e) { const h = hit(e); showTip(h, 1800); if (h?.o.userData.pick) { try { h.o.userData.pick(h.o); } catch (err) { console.error(err); } userSync(); } }
+function hover(e) { const h = hit(e); $cv.style.cursor = h?.o.userData.pick ? "pointer" : zoomHit(e) ? "zoom-in" : ""; showTip(h); }
+function tap(e) { const h = hit(e); showTip(h, 1800); if (h?.o.userData.pick) { try { h.o.userData.pick(h.o); } catch (err) { console.error(err); } userSync(); return; } const z = zoomHit(e); if (z) openZoom(z.cv, z.name, z.mesh); }
+// ---- Дэлгэц томруулах: X.screen / X.monitor (эсвэл userData.zoom = canvas тэмдэглэсэн хавтгай) дээр дарахад бүтэн цонхонд
+// амьдаар (кадр бүрд хуулж) харуулна. Дэлгэц өөрөө товч (pick) бол товчийн үйлдэл хэвээр.
+function zoomHit(e) {
+  if (!R || !exp) return null;
+  const r = $cv.getBoundingClientRect();
+  ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, activeCam());
+  for (const h of ray.intersectObject(exp.g, true)) {
+    if (!h.object.visible) continue;
+    let cv = null, name = "", mesh = null;
+    for (let o = h.object; o && o !== exp.g; o = o.parent) { if (o.userData.pick) return null; if (!cv && o.userData.zoom) { cv = o.userData.zoom; mesh = o; } if (!name && o.userData.tag) name = o.userData.tag; }
+    return cv ? { cv, name, mesh } : null; // зөвхөн хамгийн ойрын (харагдаж буй) объект
+  }
+  return null;
+}
+let ZOOM = null;
+// zoomRect(mesh) — 3D дэлгэцийн хавтгайн хөтчийн цонх дээрх тэгш өнцөгт (наашаа томрох хөдөлгөөний эхлэл/төгсгөл)
+function zoomRect(mesh) {
+  if (!R || !mesh?.geometry || !mesh.parent) return null;
+  const g = mesh.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, cam = activeCam(), r = $cv.getBoundingClientRect();
+  mesh.updateMatrixWorld(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of [[b.min.x, b.min.y], [b.max.x, b.min.y], [b.min.x, b.max.y], [b.max.x, b.max.y]]) {
+    const v = new T.Vector3(x, y, 0).applyMatrix4(mesh.matrixWorld).project(cam); if (v.z > 1) return null;
+    const px = r.left + ((v.x + 1) / 2) * r.width, py = r.top + ((1 - v.y) / 2) * r.height;
+    x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py);
+  }
+  return x1 - x0 > 2 && y1 - y0 > 2 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+// zoomFly(card, canvas, rect, out) — карт дэлгэцийн байрлалаас наашаа томорно (out — буцаад жижгэрнэ)
+function zoomFly(card, cv, sr, out) {
+  if (!sr || !card.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const fr = card.getBoundingClientRect(), cr = cv.getBoundingClientRect(); if (!cr.width || !cr.height) return null;
+  card.style.transformOrigin = `${cr.left + cr.width / 2 - fr.left}px ${cr.top + cr.height / 2 - fr.top}px`;
+  const from = { transform: `translate(${sr.x + sr.w / 2 - (cr.left + cr.width / 2)}px, ${sr.y + sr.h / 2 - (cr.top + cr.height / 2)}px) scale(${sr.w / cr.width}, ${sr.h / cr.height})`, opacity: 0.85 }, to = { transform: "none", opacity: 1 };
+  return card.animate(out ? [to, from] : [from, to], { duration: out ? 260 : 380, easing: out ? "cubic-bezier(.4,0,.8,.4)" : "cubic-bezier(.2,.9,.25,1)", fill: "both" });
+}
+function openZoom(src, name, mesh) {
+  closeZoom(true);
+  const z = document.createElement("div"); z.className = "lab-zoom"; z.setAttribute("role", "dialog"); z.setAttribute("aria-modal", "true"); z.setAttribute("aria-label", name || "Дэлгэц");
+  z.innerHTML = `<div class="lab-zoom-card"><div class="lab-zoom-top"><b></b><button type="button" class="lab-ib" data-z="x" aria-label="Хаах">${ico("x", 20)}</button></div><canvas></canvas></div>`;
+  z.querySelector("b").textContent = name || "Дэлгэц";
+  const cv = z.querySelector("canvas"), cx = cv.getContext("2d"); cv.width = src.width; cv.height = src.height; cv.style.aspectRatio = src.width + " / " + src.height; cv.style.width = `min(100%, calc((100dvh - 120px) * ${(src.width / Math.max(1, src.height)).toFixed(4)}))`; // жижиг канвас ч томоор, харьцаагаа хадгална
+  const draw = () => { if (!ZOOM || ZOOM.z !== z) return; try { if (cv.width !== src.width || cv.height !== src.height) { cv.width = src.width; cv.height = src.height; } cx.drawImage(src, 0, 0); } catch {} ZOOM.raf = requestAnimationFrame(draw); };
+  z.addEventListener("click", (e) => { if (e.target === z || e.target.closest("[data-z=x]")) closeZoom(); });
+  z.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeZoom(); } });
+  for (const ev of ["pointerdown", "wheel", "contextmenu"]) z.addEventListener(ev, (e) => e.stopPropagation());
+  ZOOM = { z, raf: 0, back: document.activeElement, mesh }; root.append(z); draw(); z.querySelector("[data-z=x]").focus({ preventScroll: true });
+  const card = z.querySelector(".lab-zoom-card"), a = zoomFly(card, cv, zoomRect(mesh), false); if (a) a.onfinish = () => { a.cancel(); card.style.transformOrigin = ""; };
+}
+// closeZoom(now) — now: шууд (туршилт солигдох, өөр дэлгэц нээх); эс бөгөөс дэлгэц рүүгээ буцаж жижгэрээд арилна
+function closeZoom(now) {
+  if (!ZOOM) return; const { z, raf, back, mesh } = ZOOM; ZOOM = null;
+  if (back && root?.contains(back)) back.focus?.({ preventScroll: true });
+  const card = z.querySelector(".lab-zoom-card"), cv = z.querySelector("canvas"), fin = () => { cancelAnimationFrame(raf); z.remove(); };
+  const a = now ? null : zoomFly(card, cv, zoomRect(mesh), true);
+  if (!a) return fin();
+  z.style.pointerEvents = "none"; z.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }); a.onfinish = fin; setTimeout(fin, 600);
+}
 
 /* ---------- кадр ---------- */
 let simT = 0;
@@ -2649,7 +2803,7 @@ function makeX(ex, g) {
     screen(w, h, o = {}) {
       const W = o.px || 320, H = Math.round(W * h / w), cv = document.createElement("canvas"); cv.width = W; cv.height = H;
       const ctx = cv.getContext("2d"), tex = canvasTex(cv);
-      const mesh = MM(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false }));
+      const mesh = MM(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false })); mesh.userData.zoom = cv; // дарахад томоор (openZoom)
       const S = { mesh, cv, ctx, W, H, set(v) {
         ctx.fillStyle = o.bg || "#0d1f18"; ctx.fillRect(0, 0, W, H);
         if (typeof v === "function") v(ctx, W, H);
@@ -2754,7 +2908,7 @@ function makeX(ex, g) {
       const bz = X.rbox(w + 0.22, h + 0.22, 0.2, 0.08, "#111827", { r: 0.4 }); bz.position.set(0, 1.0, -0.1); mg.add(bz);
       const W = 1024, H = Math.round(1024 * h / w), cv = document.createElement("canvas"); cv.width = W; cv.height = H;
       const ctx = cv.getContext("2d"), tex = canvasTex(cv); ctx.fillStyle = "#0b1020"; ctx.fillRect(0, 0, W, H);
-      const scr = MM(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.position.set(0, 1.11 + h / 2, 0.006); mg.add(scr);
+      const scr = MM(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.position.set(0, 1.11 + h / 2, 0.006); mg.add(scr); scr.userData.zoom = cv;
       return { g: mg, cv, ctx, W, H, mesh: scr, refresh() { tex.needsUpdate = true; } };
     },
     // microscope() → {g, slide:{cv, ctx, refresh()}, stageY, setObj(i), light(on)} — гэрлийн микроскоп
@@ -2926,6 +3080,7 @@ async function startExp(i, snap, re) {
   refreshReads(); chartDirty();
 }
 function disposeExp() {
+  closeZoom(true);
   if (!exp) return;
   try { exp.inst.dispose?.(); } catch {}
   exp.labels.forEach((l) => l.el.remove()); exp.huds.forEach((h) => h.remove()); $views.innerHTML = ""; $tip.hidden = true;
@@ -3097,7 +3252,15 @@ function onClick(e) {
     return openLab(b.dataset.lab, e);
   }
   if (b.dataset.l === "continue") { const nx = seqNext(); if (nx) return openLab(nx.lab.id, nx.e); const f = pageLabs()[0]; return f && openLab(f.id, 0); }
-  if (b.dataset.cat != null) { catSel = b.dataset.cat; root.querySelectorAll(".lab-cats button").forEach((x) => x.setAttribute("aria-pressed", x === b)); renderGrid(); return; }
+  if (b.dataset.l === "more") { showN += PAGE_N; renderGrid(); return; }
+  if (b.dataset.cat != null) { // салбар сонгох: тоглоомд — шүүлтүүр товч; самбар/хичээл доторх цонхонд — байрандаа салбарын жагсаалт руу
+    catSel = b.dataset.cat;
+    if (opts.game) root.querySelectorAll(".lab-cats button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    else { query = ""; root.querySelector(".lab-search input").value = ""; heroFill(); }
+    renderGrid();
+    if (!opts.game) { $home.scrollTop = 0; (root.querySelector(".lab-backl") || root).focus({ preventScroll: true }); }
+    return;
+  }
   if (b.dataset.ex != null) { if (+b.dataset.ex !== cur.e) startExp(+b.dataset.ex).then(() => userSync(true)); return; }
   if (b.dataset.act && !b.classList.contains("hold")) return act(b.dataset.act);
   const l = b.dataset.l;
@@ -3298,10 +3461,12 @@ window.SGLab = {
 // /lab хуудас (lab.html: <html data-lab-page>): шууд каталогоос эхэлнэ, #лабID/туршилт холбоосыг дэмжинэ
 if (document.documentElement.hasAttribute("data-lab-page")) {
   const game = document.documentElement.getAttribute("data-lab-page") === "game";
+  // /lab/<салбар> хуудас: <html data-lab-cat="phys"> — тухайн салбарын жагсаалт; танигдаагүй түлхүүр бол нүүр (бүх салбар)
+  const catAttr = document.documentElement.getAttribute("data-lab-cat") || "", cat = !game && CATS.some((c) => c.k === catAttr && !c.game) ? catAttr : "";
   const boot = () => {
     const [id, e] = location.hash.slice(1).split("/");
     if (LAB[id] && LAB[id].cat.game !== game) { location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); return; }
-    open({ standalone: true, game, id: LAB[id] ? id : "", e: +e || 0 });
+    open({ standalone: true, game, cat, id: LAB[id] ? id : "", e: +e || 0 });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
   addEventListener("hashchange", () => { const [id, e] = location.hash.slice(1).split("/"); if (!LAB[id] || cur.lab?.id === id) return; if (LAB[id].cat.game !== game) location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); else openLab(id, +e || 0); });

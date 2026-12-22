@@ -66,8 +66,14 @@ type Config struct {
 	CSPMode string
 	// MinifyStatic — static JS/CSS-ийг minify хийж өгөх (minify.go).
 	MinifyStatic bool
+	// LabGuardOff — lab-sim-*.js-ийн хамгаалалтыг унтраах (LAB_GUARD=0; lab_guard.go).
+	LabGuardOff bool
 	// IntroDir — нүүрний танилцуулга видеоны (HD) хавтас дискэнд: /static/intro/<нэр> эндээс (хоосон бол зөвхөн embed).
 	IntroDir string
+	// AbcAudioDir — «Уншиж сурах» тоглоомын хүний дууны бичлэгийн хавтас (abc_audio.go); хоосон бол бичлэггүй.
+	AbcAudioDir string
+	// LabThumbDir — лабораторийн жагсаалтын дэлгэцийн зураг (lab_thumbs.go; tools/labdev/thumbs.js үүсгэнэ); хоосон бол зураггүй.
+	LabThumbDir string
 	// Өгөгдлийн сангийн автомат нөөшлөлтийн анхдагч хуваарь (backup.go; schedule.json байхгүй үед). 0 бол унтраана.
 	BackupIntervalHours int // анхдагч 168 (7 хоног)
 	BackupKeep          int // сүүлийн хэдийг үлдээх (анхдагч 7; 0 бол бүгдийг)
@@ -127,6 +133,8 @@ type Server struct {
 	peerAl       peerAlertDedup     // харилцан үнэлгээний анхааруулга: (сургалт, хүүхэд) бүрт өдөрт нэг (peer_ratings.go)
 	imgs         imgSearch          // зураг хайлтын кэш, орчуулга (board_images.go)
 	tts          *ttsService        // /api/tts — монгол дуу хоолой (tts.go)
+	abc          *abcAudio          // «Уншиж сурах» тоглоомын хүний дууны бичлэг (abc_audio.go); nil — хавтасгүй
+	thumbs       *labThumbs         // лабын дэлгэцийн зураг (lab_thumbs.go); nil — хавтасгүй
 	hits         hitBuf             // сайтын хандалтын түр сан (admin.go)
 	adm          adminCache         // хянагчийн самбарын агшин зураг
 	load         *loadMon           // ачааллын хяналт (loadmon.go)
@@ -202,6 +210,8 @@ func New(cfg Config, st store.Store, tokens *auth.Signer, hub *chat.Hub, fstore 
 		resetLim:     ratelimit.New(1.0/120, 2),
 		wipeLim:      ratelimit.New(1.0/60, 3),
 		tts:          newTTS(cfg.TTS),
+		abc:          newAbcAudio(cfg.AbcAudioDir),
+		thumbs:       newLabThumbs(cfg.LabThumbDir),
 		wipeSem:      make(chan struct{}, 1),
 		markLim:      ratelimit.New(journalMarkRate, journalMarkBurst),
 		markCells:    ratelimit.New(journalCellsPerDay/86400, journalCellsPerDay),
@@ -645,6 +655,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ar.html", permRedirect("/ar")) // давхардсан хаяг → гол хаяг руу 301
 	// «Хамтын ажиллагааны лаборатори» — виртуал 3D лаборатори (static/lab.html + lab.js; мобайл апп WebView-ээр нээнэ).
 	mux.HandleFunc("GET /lab", s.pageLab)
+	// Салбар бүрийн тусдаа хуудас (/lab/phys …) ба лабын дэлгэцийн зураг (lab_thumbs.go).
+	mux.HandleFunc("GET /lab/{cat}", s.pageLabCat)
+	mux.HandleFunc("GET /lab-thumb/{name}", s.handleLabThumb)
+	mux.HandleFunc("GET /api/lab/thumbs", s.handleLabThumbs)
 	// «Тоглоомын лаборатори» (GameLab) — хүүхдэд зориулсан 3D сургалтын тоглоом (lab.js-ийн GAME салбарууд).
 	mux.HandleFunc("GET /gamelab", s.pageGameLab)
 	// Тоглоомын лабораторийн монгол дуу хоолой (Azure Speech → mp3 кэш; tts.go).
@@ -654,7 +668,18 @@ func (s *Server) Handler() http.Handler {
 	// /me — нэвтэрсэн хүний өөрийн хуудас руу шилжүүлнэ (багш: /t/<нэр>, суралцагч: /). Хуучин /studio холбоос ч мөн.
 	mux.HandleFunc("GET /me", s.pageStatic("me"))
 	mux.HandleFunc("GET /studio", s.pageStatic("me"))
-	mux.Handle("GET /static/", staticHandler(s.cfg.MinifyStatic, s.cfg.IntroDir, s.log))
+	var labOK func(*http.Request) bool
+	if !s.cfg.LabGuardOff {
+		labOK = s.labSimAllowed
+	}
+	mux.Handle("GET /static/", staticHandler(s.cfg.MinifyStatic, s.cfg.IntroDir, s.log, labOK))
+	// Лабын хөдөлгүүрийн түлхүүр cookie (lab_guard.go).
+	mux.HandleFunc("POST /api/lab/k", s.handleLabKey)
+	// «Уншиж сурах» тоглоомын хүний дууны бичлэг (abc_audio.go).
+	mux.HandleFunc("GET /api/abc/clips", s.handleAbcClips)
+	mux.HandleFunc("GET /abc-audio/{name}", s.handleAbcAudioFile)
+	mux.HandleFunc("PUT /api/admin/abc/clips/{k}", s.handleAdminAbcClip)
+	mux.HandleFunc("DELETE /api/admin/abc/clips/{k}", s.handleAdminAbcClip)
 	mux.HandleFunc("GET /embed-frame", s.pageEmbedFrame)
 	mux.HandleFunc("POST /api/csp-report", s.handleCSPReport)
 

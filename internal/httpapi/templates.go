@@ -205,7 +205,8 @@ var introTypes = map[string]string{".mp4": "video/mp4", ".webm": "video/webm", "
 
 // staticHandler — embed static. introDir: танилцуулга видео (HD, том файл) програмд шингээлгүй дискнээс
 // (STORAGE_DIR/intro) /static/intro/<нэр>-д өгнө; дискэнд байхгүй бол embed хувилбар руу унана. Range дэмжинэ.
-func staticHandler(minify bool, introDir string, log *slog.Logger) http.Handler {
+// labOK (nil бол унтраалттай) — lab-sim-*.js-ийг өгөх эсэх (lab_guard.go).
+func staticHandler(minify bool, introDir string, log *slog.Logger, labOK func(*http.Request) bool) http.Handler {
 	sub, _ := fs.Sub(staticFS, "static")
 	if minify {
 		sub = newMinFS(sub, log)
@@ -214,6 +215,15 @@ func staticHandler(minify bool, introDir string, log *slog.Logger) http.Handler 
 	gz := &gzStatic{fsys: sub}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		if labOK != nil && isLabSim(strings.TrimPrefix(r.URL.Path, "/static/")) {
+			if !labOK(r) {
+				labSimDeny(w)
+				return
+			}
+			// Хуваалцсан кэш (proxy) хадгалахгүй; табд шууд нээхэд (Sec-Fetch-Dest: document) хөтчийн кэшээс өгөхгүй.
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+			w.Header().Add("Vary", "Sec-Fetch-Dest")
+		}
 		if name, ok := strings.CutPrefix(r.URL.Path, "/static/intro/"); ok && introDir != "" && introName.MatchString(name) {
 			if f, err := os.Open(filepath.Join(introDir, name)); err == nil {
 				defer f.Close()

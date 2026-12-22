@@ -349,3 +349,16 @@ html.adm-noscroll{overflow:hidden}
 .ld-chart.ld-violet .ld-line{stroke:#7c4ddb}.ld-chart.ld-violet .ld-area{fill:#7c4ddb}
 .ld-axis{display:flex;justify-content:space-between;margin-top:4px;color:var(--muted);font-size:.72rem;font-variant-numeric:tabular-nums}
 .ld-bad{color:#e11d48}
+
+/* Үсгийн дуу (abc_audio) */
+.abc-list{padding:6px 12px}
+.abc-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.abc-row:last-child{border-bottom:0}
+.abc-row.rec{background:#fff1f2;border-radius:12px}
+.abc-t{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.abc-t b{font-size:1.05rem}
+.abc-t small{color:var(--muted,#6b7280);font-size:.8rem}
+.abc-b{display:flex;flex-wrap:wrap;gap:6px}
+.btn-coral{background:#ef3f4f;border-color:#ef3f4f;color:#fff}
+.abc-row.rec .btn-coral{animation:abc-pulse 1s ease-in-out infinite}
+@keyframes abc-pulse{50%{box-shadow:0 0 0 6px rgba(239,63,79,.25)}}

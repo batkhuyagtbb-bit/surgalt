@@ -2253,9 +2253,9 @@ async function courseEditor(id) {
         <h3 class="h3">${ico("gear", 18)} Хичээлийн тохиргоо</h3><form class="form ls-form" id="lsForm"></form></div></div>
       <div class="modal" id="gpModal"><div class="modal-card"><button class="icon-btn modal-x" data-close aria-label="Хаах">${ico("x", 18)}</button>
         <h3 class="h3">Сургалтын тохиргоо</h3>
-        ${c.published ? `<div class="gp-share"><a href="/c/${esc(c.id)}#share" target="_blank" rel="noopener" title="Томоор харах"><img src="/c/${esc(c.id)}/qr.png?size=256" alt="Сургалтын QR код" width="104" height="104" loading="lazy"></a>
+        ${c.published ? `<div class="gp-share"><a href="/c/${esc(c.id)}#share" target="_blank" rel="noopener" title="Томоор харах"><img src="/c/${esc(c.id)}/qr.png?v=2&size=512" alt="Сургалтын QR код" width="136" height="136" loading="lazy"></a>
           <div class="gp-share-txt"><b>${ico("qr", 16)} QR · Хуваалцах</b><small class="muted">Уншуулбал сургалт руу шууд нэвтэрнэ — танхимд хэвлэж наах, самбарт харуулах, Facebook-т түгээхэд</small>
-          <div class="gp-share-acts"><a class="btn btn-gold btn-sm" href="/c/${esc(c.id)}/qr.png?size=1024&download=1">${ico("download", 16)}QR татах</a><a class="btn btn-sm qr-fb" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(location.origin + "/c/" + c.id)}" target="_blank" rel="noopener">Facebook-т хуваалцах</a><button type="button" class="btn btn-glass btn-sm" data-gp-copy>${ico("link", 16)}Холбоос хуулах</button><a class="btn btn-glass btn-sm" href="/c/${esc(c.id)}?view=student" target="_blank" rel="noopener">${ico("eye", 16)}Суралцагчаар үзэх</a></div></div></div>`
+          <div class="gp-share-acts"><a class="btn btn-gold btn-sm" href="/c/${esc(c.id)}/qr.png?v=2&size=1024&download=1">${ico("download", 16)}QR татах</a><a class="btn btn-sm qr-fb" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(location.origin + "/c/" + c.id)}" target="_blank" rel="noopener">Facebook-т хуваалцах</a><button type="button" class="btn btn-glass btn-sm" data-gp-copy>${ico("link", 16)}Холбоос хуулах</button><a class="btn btn-glass btn-sm" href="/c/${esc(c.id)}?view=student" target="_blank" rel="noopener">${ico("eye", 16)}Суралцагчаар үзэх</a></div></div></div>`
           : shared ? "" : `<p class="muted small gp-share-off">${ico("qr", 15)} Нийтэлсний дараа энд сургалтын QR код, Facebook-т хуваалцах холбоос гарна.</p>`}
         ${shared ? "" : `<div class="gp-collab"><span class="gp-collab-ico">${ico("users", 20)}</span><div><b>Хамтарч ажиллах</b><small class="muted">Өөр багшийг урьж сургалтаа хамт хөгжүүлэх, эсвэл харуулж өөрийн сургалт болгон хадгалуулах</small></div><button type="button" class="btn btn-glass btn-sm" data-gp-collab>${ico("send", 15)}Багш урих</button></div>`}
         <form class="form" id="gpForm">${courseFormHTML(c)}<p class="form-error" role="alert"></p>
@@ -5741,8 +5741,12 @@ async function students() {
     } st.q = e.target.value; const q = st.q.trim().toLowerCase(); $$(".an-table tbody tr[data-uid]").forEach((tr) => (tr.hidden = !!q && !tr.textContent.toLowerCase().includes(q))); }
   main.addEventListener("click", onClick); main.addEventListener("change", onChange); main.addEventListener("input", onInput);
   timer = setInterval(() => { if (!document.hidden && !$(".modal.open")) load().catch(() => {}); }, 60000); // минут тутам (сервер 20 сек кэштэй)
-  cleanup = () => { clearInterval(timer); main.removeEventListener("click", onClick); main.removeEventListener("change", onChange); main.removeEventListener("input", onInput); };
+  // Чатаас ирсэн (#students&stu=<id>): тухайн суралцагчийн дэлгэрэнгүйг шууд нээнэ (таб аль хэдийн нээлттэй үед ч)
+  const stuHash = () => { const id = new URLSearchParams(location.hash.slice(1)).get("stu"); if (!id) return; history.replaceState(null, "", location.pathname + location.search + "#students"); detail(id).catch?.((x) => toast(x.message, true)); };
+  addEventListener("hashchange", stuHash);
+  cleanup = () => { clearInterval(timer); main.removeEventListener("click", onClick); main.removeEventListener("change", onChange); main.removeEventListener("input", onInput); removeEventListener("hashchange", stuHash); };
   await load();
+  stuHash();
 }
 
 /* ---------- Данс: банкны данс холбох, орлого татах (гараар / хуваариар), орлогын статистик ---------- */

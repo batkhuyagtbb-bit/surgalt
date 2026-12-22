@@ -486,6 +486,8 @@ function chatRail() {
   }
   const teacher = u.role === "teacher";
   const I = {
+    user: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg>`,
+    course: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/></svg>`,
     more: `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>`,
     trash: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>`,
     chat: `<svg data-ico="chat" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg>`,
@@ -548,7 +550,7 @@ function chatRail() {
     const out = new Map();
     if (teacher) {
       const list = await api("/api/me/conversations").catch(() => []);
-      list.forEach((c) => out.set(c.id, { id: c.id, kind: c.kind || "", title: c.visitor_name, sub: c.kind === "group" ? "Бүлэг · сургалтын суралцагчид" : c.user_id ? "Суралцагч" : "Зочин", peer: c.kind === "group" || c.kind === "team" ? "" : (c.teacher_id === u.id ? c.user_id : c.teacher_id) || "", last: c.last_message, at: c.last_message_at }));
+      list.forEach((c) => out.set(c.id, { id: c.id, kind: c.kind || "", title: c.visitor_name, sub: c.kind === "group" ? "Бүлэг · сургалтын суралцагчид" : c.user_id ? "Суралцагч" : "Зочин", stu: !c.kind && c.teacher_id === u.id ? c.user_id || "" : "", pun: c.peer_username || "", peer: c.kind === "group" || c.kind === "team" ? "" : (c.teacher_id === u.id ? c.user_id : c.teacher_id) || "", last: c.last_message, at: c.last_message_at }));
     }
     const h = await meHome(true).catch(() => null);
     (h?.chats || []).forEach((c) => { if (!out.has(c.id)) out.set(c.id, { id: c.id, kind: c.kind || "", title: c.kind === "group" || c.kind === "team" ? c.title : c.teacher?.display_name || "", sub: c.kind === "group" ? "Бүлэг · " + (c.teacher?.display_name || "") : c.kind === "team" ? "Суралцагчдын бүлэг" : c.kind === "dm" ? "Ангийн найз" : "Багш", user: c.kind === "team" ? null : c.teacher, peer: c.kind === "group" || c.kind === "team" ? "" : c.teacher?.id || "", course: c.course_id || "", last: c.last_message, at: c.last_message_at }); });
@@ -713,14 +715,27 @@ function chatRail() {
   $("#railSearch").addEventListener("input", () => { draw(); findPeople(); });
   $("#railList").addEventListener("click", (e) => { const mo = e.target.closest("[data-more]"); if (mo) return moreMenu(mo); const lv = e.target.closest("[data-live]"); if (lv) return lv.dataset.conv ? open(lv.dataset.conv) : startWith(lv.dataset.live); const p = e.target.closest("[data-person]"); if (p) return startWith(p.dataset.person); const it = e.target.closest(".rail-item"); if (it) open(it.dataset.id); });
   $("#railList").addEventListener("scroll", () => closeMenu(), { passive: true });
-  // «⋯» цэс: «Чат устгах» → баталгаажуулах (зөвхөн өөрийн талд устгана, нөгөө тал хэвээр харна).
+  // «⋯» цэс: «Профайл үзэх» (багш — /t/<нэр>) эсвэл «Сургалт руу очих» (бүлэг чат) + «Чат устгах» → баталгаажуулах
+  // (зөвхөн өөрийн талд устгана, нөгөө тал хэвээр харна). Багшид өөрийн суралцагчтай чатад — «Суралцагчийн мэдээлэл»
+  // (студийн «Хяналт ба статистик»); ангийн найз, зочин нээлттэй профайлгүй тул холбоосгүй.
+  // → [{href, label, ico}]: бүлэг — сургалт; нөгөө тал багшлах профайлтай (/t/<нэр>) — «Профайл үзэх»; багшид өөрийн
+  // суралцагч — «Суралцагчийн мэдээлэл» (студийн «Хяналт ба статистик»). Хоёулаа (суралцагч маань багш) бол хоёуланг нь.
+  const profileOf = (c) => {
+    if (c.kind === "group") return c.course ? [{ href: `/c/${encodeURIComponent(c.course)}`, label: "Сургалт руу очих", ico: I.course }] : [];
+    if (c.kind === "team") return [];
+    const out = [], un = c.user?.username || c.pun;
+    if (un) out.push({ href: `/t/${encodeURIComponent(un)}`, label: "Багшлах профайл үзэх", ico: I.user });
+    if (c.stu && u.username) out.push({ href: `/t/${encodeURIComponent(u.username)}#students&stu=${encodeURIComponent(c.stu)}`, label: "Суралцагчийн мэдээлэл", ico: I.course });
+    return out;
+  };
   function closeMenu() { const m = $(".rail-menu"); if (!m) return; m._off?.(); m.remove(); $$(".rail-more[aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false")); }
   function moreMenu(btn) {
     const was = btn.getAttribute("aria-expanded") === "true"; closeMenu(); if (was) return;
     const id = btn.dataset.more, conv = convs.find((x) => x.id === id); if (!conv) return;
     const m = document.createElement("div"); m.className = "rail-menu"; m.setAttribute("role", "menu");
     const place = () => { const r = btn.getBoundingClientRect(); m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px"; m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + "px"; };
-    const step1 = () => { m.innerHTML = `<button type="button" role="menuitem" class="danger" data-rm="ask">${I.trash}<span>Чат устгах</span></button>`; place(); };
+    const pr = profileOf(conv);
+    const step1 = () => { m.innerHTML = pr.map((x) => `<a role="menuitem" class="rm-link" href="${esc(x.href)}">${x.ico}<span>${esc(x.label)}</span></a>`).join("") + `<button type="button" role="menuitem" class="danger" data-rm="ask">${I.trash}<span>Чат устгах</span></button>`; place(); };
     m.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-rm]"); if (!b) return;
       e.stopPropagation();
