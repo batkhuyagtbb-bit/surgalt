@@ -543,6 +543,7 @@ SYS.inj = (X) => {
       const nc = clamp(+s.ncln || 0, 0, 20); if (nc !== ncln) { gen(); for (let k = 0; k < nc; k++) cleanAll(); }
       if (Array.isArray(s.tests)) { TESTS.length = 0; for (const a of s.tests.slice(-60)) if (Array.isArray(a) && a.length >= 12) { const k = ["stat", "dyn", "leak"][+a[0]] || "stat"; TESTS.push({ k, ti: +a[1], f: +a[2], dp: +a[3], U: +a[4], N: +a[5], fl: FLU[a[6]] ? a[6] : "hep", rh: +a[7] || 0.684, V: a.slice(8, 12).map((v) => +v || 0) }); } }
       st.used = new Set(Array.isArray(s.used) ? s.used.map(String) : []);
+      gP.set(st.loc ? 0 : +P.dp); // манометр гөлгөрч хүрдэг (τ 0.25 с) — хамтрагчид тогтсон утгаар нь
       if (s.inp && typeof s.inp === "object") { if (Array.isArray(s.inp.v)) inp.v = [0, 1, 2, 3].map((i) => ["ok", "cln", "rep"].includes(s.inp.v[i]) ? s.inp.v[i] : ""); inp.q = s.inp.q == null ? "" : String(s.inp.q).slice(0, 12); inp.t = s.inp.t == null ? "" : String(s.inp.t).slice(0, 12); }
       oscK = ""; form(); setChart(); drawOsc();
     },
@@ -1418,16 +1419,23 @@ SYS.turbo = (X) => {
         ["p₃ / p₃/p₂", `${nf(S.p3 / 1e5, 2)} бар / ${nf(S.p3 / S.p2, 2)}`], ["P_т / P_к", `${nf(S.Pt / 1000, 1)} / ${nf(S.Pc / 1000, 1)}`, "кВт"], ["η_т / BSR", `${nf(S.etat, 2)} / ${nf(S.bsr, 2)}`], [O.vgt ? "VGT хавтас" : "Wastegate нээлт", O.vgt ? nf(S.vn, 2) : nf(S.xw * 100, 0) + " %"], ["λ (T₃ хамгаалалт)", nf(S.lam, 2)]];
     },
     busy: () => !!tr || !!EV,
-    snap: () => ({ wot: WOT, tip: TIP ? { k: TIP.k, cfg: TIP.cfg, t90: TIP.t90 ?? null, pts: TIP.pts } : null }),
+    // ds — тасралтгүй төлөв (турбо N, Грейцерийн ṁ, p₂, p_im, p₃, wastegate, VGT, тохируулагч, помпаж): хамтрагчийн заалт шилжилтийн үед ч таарна
+    snap: () => ({ wot: WOT, tip: TIP ? { k: TIP.k, cfg: TIP.cfg, t90: TIP.t90 ?? null, pts: TIP.pts } : null, ds: DS.map((k) => +live.S[k].toPrecision(7)) }),
     load(s) {
-      if (!s) return; const pp = (a) => Array.isArray(a) ? a.slice(0, 300).filter((q) => Array.isArray(q) && q.length === 2).map((q) => [+q[0] || 0, +q[1] || 0]) : [];
+      if (!s) return;
+      if (Array.isArray(s.ds) && s.ds.length === DS.length && s.ds.every((v) => Number.isFinite(+v))) {
+        const S = live.S, v = s.ds.map(Number), LIM = [[600, 3e5], [-1, 1], [5000, 8e5], [5000, 6e5], [5000, 8e5], [0, 1], [0, 1], [0, 1], [0, 100], [0, 1]];
+        DS.forEach((k, i) => { S[k] = clamp(v[i], LIM[i][0], LIM[i][1]); });
+        opts(); const th = S.th; live.step(1e-9, +P.n, th, O); S.th = th; // үүсмэл хэмжигдэхүүнийг (M, η, T…) шинэ төлөвөөр дахин бодно
+      }
+      const pp = (a) => Array.isArray(a) ? a.slice(0, 300).filter((q) => Array.isArray(q) && q.length === 2).map((q) => [+q[0] || 0, +q[1] || 0]) : [];
       if (Array.isArray(s.wot)) WOT = s.wot.slice(-4).filter((w) => w && typeof w.cfg === "string").map((w) => ({ cfg: w.cfg.slice(0, 80), sc: clamp(+w.sc || 0, 0, 100), pts: pp(w.pts) }));
       if (s.tip && Array.isArray(s.tip.pts)) TIP = { k: s.tip.k === "lift" ? "lift" : "tip", cfg: String(s.tip.cfg || "").slice(0, 80), t90: Number.isFinite(+s.tip.t90) && s.tip.t90 !== null ? +s.tip.t90 : null, pts: s.tip.pts.slice(0, 3).map(pp) };
       setChart();
     },
     dispose() {},
   };
-  const g10 = gate(10), g2 = gate(2), _c = [0, 0, 0];
+  const g10 = gate(10), g2 = gate(2), _c = [0, 0, 0], DS = ["N", "mc", "p2", "pim", "p3", "xw", "vi", "vn", "th", "surge"];
   return I;
 };
 
