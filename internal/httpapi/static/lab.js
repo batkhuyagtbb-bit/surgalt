@@ -904,7 +904,7 @@ Distributed Energy Resources лаборатори|Тархмал эх үүсвэ
 Үгийн уул — 5 үетэй үг|Таван үетэй хамгийн урт үгсийг үеэр нь эвлүүлж оргилд гарна.|abw.word:5|art
 Өгүүлбэрийн цайз — энгийн өгүүлбэр|Үгсийг зөв дараалалд өрж энгийн өгүүлбэр бүтээнэ; зурагт үлгэрийг чиглүүлгээр уншиж, асуултад хариулж, үргэлжлэлийг таамаглана.|abw.sent,abs.story|nature
 Үсэг үгийн дэлгүүр|Дэлгүүр тоглоно: худалдан авагчийн үгтэй картыг уншиж, лангуунаас зөв барааг олж өгнө.|abs.shop|health
-Ботгоны шоон арал — үсэг, үг, өгүүлбэр|Шоогоор бүтсэн арал дээр үсгэн шоо олж цуглуулан, үеэр үг угсарч гэр, мод, амьтны шоон загвар барина; самбарын өгүүлбэрийг уншиж даалгаврыг гүйцэтгэн ертөнцөө амилуулна.|abv.letter,abv.word,abv.sent|sci
+Баатрын шоон арал — үсэг, үг, өгүүлбэр|Шоогоор бүтсэн арал дээр үсгэн шоо олж цуглуулан, үеэр үг угсарч гэр, мод, амьтны шоон загвар барина; самбарын өгүүлбэрийг уншиж даалгаврыг гүйцэтгэн ертөнцөө амилуулна.|abv.letter,abv.word,abv.sent|sci
 `],
 ["mnmath", "Тоо бодож сурах адал явдал (6 нас)", "🔢", "#10b981", `
 Тоо таних — 1-ээс 10|Биетийг нэг нэгээр нь тоолж тохирох цифрийг олно; цифрийг харж тэр тооны биеттэй бүлгийг сонгоно.|num.count,num.match|nature
@@ -923,10 +923,10 @@ Distributed Energy Resources лаборатори|Тархмал эх үүсвэ
 Санах ойн хос карт|Картуудыг эргүүлж ижил хосыг санаж олно — карт олшрох тусам хэцүүднэ.|iq.memory|space
 Сүүдрийг таах|Биетийн сүүдэр, дүрсийг харж аль биетийнх болохыг тааруулна.|iq.shadow|ocean
 Ангилах — өнгө, дүрс, төрөл|Биетүүдийг өнгө, дүрс, төрлөөр нь зөв сагсанд ангилна.|iq.sort|dino
-Лабиринт|Ботгыг сумаар удирдаж төөрдөг байшингаас гарцыг олно — замаа урьдчилан төлөвлөнө.|iq.maze|robot
+Лабиринт|Баатрыг сумаар удирдаж төөрдөг байшингаас гарцыг олно — замаа урьдчилан төлөвлөнө.|iq.maze|robot
 Дараалал — юу эхэлж, юу дараа нь|Зургуудыг үйл явдлын дарааллаар (үр → соёо → мод) өрж, учир шалтгааныг ойлгоно.|iq.seq|eng
 Эргүүлсэн дүрс — орон зайн сэтгэлгээ|Эргүүлсэн, тольдсон дүрсийн аль нь ижил болохыг олно.|iq.rotate|health
-Ботгын гэрлийн тоглоом — дараалал санах|Гэрэл, дууны дарааллыг санаж яг тэр дарааллаар нь давтана — урт нь нэмэгдэнэ.|iq.simon|sci
+Баатрын гэрлийн тоглоом — дараалал санах|Гэрэл, дууны дарааллыг санаж яг тэр дарааллаар нь давтана — урт нь нэмэгдэнэ.|iq.simon|sci
 `],
 ["metall", "Металлурги, металлын технологи", "⚒️", "#b91c1c", `
 Металл хайлуулах лаборатори|Цахилгаан нуман зууханд ган хайлуулна: скрап, шохой, ферросплавын шихт тооцоо, хайлуулах ба исэлдүүлэх үе, шаарын суурьшил B = CaO/SiO₂, хувийн эрчим хүч (кВт·ц/т), гаргалтын температур ба найрлагад онох.|metl.eaf
@@ -2237,7 +2237,15 @@ function initGL() {
   Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -8, near: 1, far: 50 }); sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   scene.add(sun);
   const fill = new T.DirectionalLight(col("#dbe6ff"), 0.35); fill.position.set(-9, 6, 6); scene.add(fill);
-  R = { ren, scene, cam3, cam2, room: buildRoom(scene, { ren, hemi, sun, fill, env: scene.environment }) };
+  const lit = { ren, hemi, sun, fill, env: scene.environment };
+  R = { ren, scene, cam3, cam2, lit, low, pr0: ren.getPixelRatio(), room: buildRoom(scene, lit) };
+  // Контекст алдагдвал кино горимын render target, орчны зураг, timer query хүчингүй: сүүдрийн тохиргоог сэргээж, энэ контекстод (сэргэсэн ч) энгийн
+  // замаар үргэлжилнэ — шинэ контекстод (closeNow → дахин нээх) кино горим дахин асна. closeNow-ийн forceContextLoss-ийн үйл явдал
+  // хойно (task-аар) ирдэг тул зөвхөн одоогийн канвасынхыг тооцно.
+  $cv.addEventListener("webglcontextlost", (e) => {
+    if (R?.ren.domElement !== e.target) return;
+    CINE.lost = true; if (CINE.on) { CINE.on = false; try { cineLit(false); } catch {} } CINE.comp = null; CINE.env = null; CINE.envK = ""; CINE.qs = [];
+  });
   new ResizeObserver(resize).observe($stage); resize();
   bindControls();
   return R;
@@ -2301,8 +2309,9 @@ const THEMES = {
   care: { wall: "#f3efe4", floor: ["#c7b299", "#bda88f"], top: "#e9dfd0", cab: "#f7f2e8", bg: "#efe9dc" },
   psylab: { wall: "#e6e9ee", floor: ["#9aa3b2", "#919aaa"], top: "#f1f3f6", cab: "#dfe4ea", bg: "#dde2e9" },
   // bare — өрөө (шал, тавцан, шүүгээ, хана) огт харагдахгүй: хөдөлгүүр өөрийн ертөнцөө барина. fog — [ойр, хол];
-  // sun/sunI — нарны өнгө, эрчим; sky/gnd/hemi — тэнгэр/газрын сарнисан гэрэл; expo — гэрэлтүүлгийн өртөлт
-  mnread: { out: 1, bare: 1, wall: "#eaf6ff", floor: ["#8fd16a", "#84c65f"], top: "#c89b6d", cab: "#e9c9a0", bg: "#cdeeff", fog: [40, 150], sun: "#ffe6c2", sunI: 1.15, sky: "#cfe6ff", gnd: "#9cc46a", hemi: 0.55, fillI: 0.16, expo: 0.74, noEnv: 1 },
+  // sun/sunI — нарны өнгө, эрчим; sky/gnd/hemi — тэнгэр/газрын сарнисан гэрэл; expo — гэрэлтүүлгийн өртөлт;
+  // cine — кино горим (дараах боловсруулалт, тэнгэрийн орчны гэрэл — доорх «кино горим» хэсэг); бусад сэдэв ч cine: 1-ээр нэгдэж болно
+  mnread: { out: 1, bare: 1, wall: "#eaf6ff", floor: ["#8fd16a", "#84c65f"], top: "#c89b6d", cab: "#e9c9a0", bg: "#cdeeff", fog: [40, 150], sun: "#ffe6c2", sunI: 1.15, sky: "#cfe6ff", gnd: "#9cc46a", hemi: 0.55, fillI: 0.16, expo: 0.74, noEnv: 1, cine: 1 },
 };
 THEMES.mnmath = THEMES.mniq = THEMES.mnread;
 // Ханын зурагт хуудас (720×420 канвас)
@@ -2471,7 +2480,7 @@ function buildRoom(scene, lit) {
   const shelf = MM(rboxGeo(9, 0.22, 1.3, 0.05), mat("#d7dde6")); shelf.position.set(3.5, 6.2, -6.3); shelf.castShadow = true; g.add(shelf);
   const pc = document.createElement("canvas"); pc.width = 720; pc.height = 420; const pt = canvasTex(pc);
   const poster = MM(new T.PlaneGeometry(7.2, 4.2), new T.MeshStandardMaterial({ map: pt, roughness: 0.8 })); poster.position.set(-4.6, 7.2, -6.95); g.add(poster);
-  let decor = null, curK = "";
+  let decor = null, curK = "", curTh = null;
   // Салбарын онцлог эд зүйлс: тавиур дээр (y≈6.42, x 0…7) ба тавцангийн хоёр талд шалан дээр (y=-9, |x|≈12)
   function props(k, add) {
     const cyl = (r, h, c, o) => MM(new T.CylinderGeometry(r, r, h, 18), mat(c, o || {})), box = (w, h, d, c, o) => MM(rboxGeo(w, h, d, 0.06), mat(c, o || {}));
@@ -2699,15 +2708,19 @@ function buildRoom(scene, lit) {
       add(box(2.6, 1.7, 0.16, "#111827"), -12.5, -4.3, -6); add(box(2.3, 1.4, 0.04, "#6d28d9", { e: "#8b5cf6", ei: 0.7 }), -12.5, -4.15, -5.9); add(box(1.2, 0.2, 0.7, "#334155"), -12.5, -4.95, -4.7); [-0.3, 0.3].forEach((dx, i) => add(cyl(0.16, 0.12, i ? "#22c55e" : "#ef4444", { e: i ? "#22c55e" : "#ef4444", ei: 0.8 }), -12.5 + dx, -4.7, -4.7));
       add(box(5.4, 3.2, 0.1, "#1f2937", { op: 0.55 }), 12.5, -3.4, -6.7); add(box(5.7, 0.14, 0.16, "#94a3b8", { m: 0.6 }), 12.5, -3.5, -6.66); const cl = cyl(0.9, 0.12, "#ffffff"); cl.rotation.x = Math.PI / 2; add(cl, 12.5, 2.6, -6.8); add(box(0.06, 0.6, 0.04, "#111827"), 12.5, 2.6, -6.7); }
   }
+  // light(th) — сэдвийн гэрэлтүүлэг
+  function light(th) {
+    if (lit) { lit.sun.color.copy(col(th.sun || "#ffffff")); lit.sun.intensity = th.sunI ?? 1.05; lit.hemi.color.copy(col(th.sky || "#ffffff")); lit.hemi.groundColor.copy(col(th.gnd || "#9aa6b8")); lit.hemi.intensity = th.hemi ?? 0.55; lit.ren.toneMappingExposure = th.expo ?? 1.02;
+      lit.fill.intensity = th.fillI ?? 0.35; scene.environment = th.noEnv ? null : lit.env || null; } // noEnv: лабораторийн цагаан орчны гэрэл өнгийг цайруулахгүй
+  }
   function setTheme(cat) {
-    const k = THEMES[cat.k] ? cat.k : THEME_OF[cat.k] || "chem"; if (cat.k === curK) return; curK = cat.k; const th = THEMES[k]; // нэг орчныг хуваалцсан ангилал бүр өөрийн өнгийн туузтай
+    const k = THEMES[cat.k] ? cat.k : THEME_OF[cat.k] || "chem"; if (cat.k === curK) return; curK = cat.k; const th = curTh = THEMES[k]; // нэг орчныг хуваалцсан ангилал бүр өөрийн өнгийн туузтай
     wallM.color.copy(col(th.wall)); cabM.color.copy(col(th.cab)); topM.color.copy(col(th.top)); stripeM.color.copy(col(cat.c));
     topM.metalness = k === "food" || k === "med" ? 0.6 : 0; topM.roughness = k === "geo" || k === "phys" || k === "env" || k === "geog" || k === "craft" || k === "stem" ? 0.6 : 0.32;
     scene.background = col(th.bg); scene.fog.color.copy(col(th.bg)); scene.fog.near = th.fog?.[0] ?? (th.out ? 70 : 42); scene.fog.far = th.fog?.[1] ?? (th.out ? 170 : 95);
     wall.visible = stripe.visible = poster.visible = shelf.visible = !th.out; ft.repeat.set(th.out ? 6 : 16, th.out ? 6 : 16);
     g.visible = !th.bare;
-    if (lit) { lit.sun.color.copy(col(th.sun || "#ffffff")); lit.sun.intensity = th.sunI ?? 1.05; lit.hemi.color.copy(col(th.sky || "#ffffff")); lit.hemi.groundColor.copy(col(th.gnd || "#9aa6b8")); lit.hemi.intensity = th.hemi ?? 0.55; lit.ren.toneMappingExposure = th.expo ?? 1.02;
-      lit.fill.intensity = th.fillI ?? 0.35; scene.environment = th.noEnv ? null : lit.env || null; } // noEnv: лабораторийн цагаан орчны гэрэл өнгийг цайруулахгүй
+    light(th);
     const c = fc.getContext("2d"); c.fillStyle = th.floor[0]; c.fillRect(0, 0, 256, 256); c.fillStyle = th.floor[1]; c.fillRect(0, 0, 128, 128); c.fillRect(128, 128, 128, 128);
     if (th.out) { c.fillStyle = th.floor[0]; c.fillRect(0, 0, 256, 256); let sd = 7; for (let i = 0; i < 900; i++) { sd = (sd * 16807) % 2147483647; const x = sd % 256; sd = (sd * 16807) % 2147483647; const y = sd % 256; c.fillStyle = i % 3 ? th.floor[1] : "rgba(0,0,0,.07)"; c.fillRect(x, y, 2 + (i % 4), 2 + (i % 3)); } }
     else { c.strokeStyle = k === "it" || k === "media" || k === "robo" ? "rgba(148,163,184,.22)" : "rgba(255,255,255,.5)"; c.lineWidth = 3; c.strokeRect(0, 0, 256, 256); c.beginPath(); c.moveTo(128, 0); c.lineTo(128, 256); c.moveTo(0, 128); c.lineTo(256, 128); c.stroke(); }
@@ -2717,12 +2730,333 @@ function buildRoom(scene, lit) {
     decor = new T.Group(); g.add(decor);
     props(k, (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = !m.material.transparent; decor.add(m); return m; });
   }
-  return { g, setTheme };
+  return { g, setTheme, get th() { return curTh; } };
 }
 function resize() {
   if (!R) return;
   const w = Math.max(1, $stage.clientWidth), h = Math.max(1, $stage.clientHeight);
   R.ren.setSize(w, h, false); R.cam3.aspect = w / h; R.cam3.updateProjectionMatrix(); R.w = w; R.h = h;
+  cineResize();
+}
+// draw(cam) — кадрыг зурах ЦОРЫН ГАНЦ зам (кадр бүр, PNG/самбарын зураг): кино горимд composer, эс бөгөөс ren.render.
+// Дуудсаны дараа (нэг task дотор) канвасын drawing buffer-т эцсийн зураг байна — drawImage(canvas)-аар уншиж болно.
+function draw(cam) {
+  if (CINE.on && CINE.comp) { try { cineDraw(cam); return; } catch (err) { cineKill(err); } }
+  R.ren.render(R.scene, cam);
+}
+
+/* ---------- кино горим (cine): тоглоомын ертөнцийг хүүхэлдэйн киноны дүр төрхтэй болгох дараах боловсруулалт ---------- */
+// Сэдэв cine: 1 (THEMES.mnread — mnmath, mniq хуваалцана) үед: тайз → MSAA render target → [bloom] → НЭГ эцсийн шейдер
+// (зөөлөн S муруй, vibrance, дулаан гэрэл/сэрүүн сүүдэр, зөөлөн vignette, шугаман → sRGB, dither + маш бага grain).
+// r128-д tone mapping render target руу зурахад ч материал бүрт хэрэглэгддэг (toneMapped ? renderer.toneMapping : 0), тиймээс
+// ACES (сэдвийн expo) материалд хэвээр үлдэж, toneMapped:false (тэнгэр, нар, үсгийн карт, конфетти) яг өнөөдрийнх шиг гарна;
+// эцсийн шейдер зөвхөн encode хийнэ — давхар tone map / sRGB байхгүй. DOF, бүдгэрүүлэлт огт үгүй (үсэг тод байх ёстой).
+// Түвшин: 0 — өнөөдрийнхтэй яг адил ren.render (сул төхөөрөмж, WebGL1 утас, программ рендерер, ачаалал/алдаа);
+//   1 — утас, таблет: RGBA8 (sRGB) MSAA → grade (шейдэр дахин хөрвүүлэхгүй, bloom-гүй);
+//   2 — компьютер: HalfFloat шугаман MSAA, CustomToneMapping = ACES + «илүүдэл» (зөвхөн дэлгэцийн цагаанаас тод гэрэлтдэг
+//       цэг: нарны гялбаа, гэрэлтдэг биет, оч) → bloom (¼ нягтрал) → grade. WebGL1 бол MSAA-гийн оронд FXAA.
+// Кино горимд PBR материалд тэнгэрээс үүсгэсэн жижиг PMREM орчны гэрэл (сэдвийн sky/gnd + scene.background-ын өнгө + дулаан нар),
+// дулаан гол гэрэл, сэрүүн нэмэлт гэрэл; scene.background (K.world-ийн уур амьсгал) өөрчлөгдөхөд орчин дагаж дахин үүснэ
+// (X.envSky-ээр хөдөлгүүр өөрөө ч өгч болно). Гэрлийн утгыг (сэдэв, W.mood, K.world-ийнх) огт дарж бичихгүй: зөвхөн composer-ээр
+// зурах хугацаанд үржвэрээр давхарлаад буцаана — сэдэв/ангилал солигдох, тоглоом уур амьсгал солих, кино горим асах/унтрахад
+// тоглоомын гэрэл хэвээр. Өөрийгөө тохируулах (cineMeter): кадрын дундаж > 24 мс ба зурах өртөг (GPU timer query эсвэл readPixels
+// хэмжилт) кадрын ихэнхийг эзэлбэл 2 цонх дараалан → (4 сек тутам ≤ 1 алхам) bloom → pixel ratio ×0.8 (≥ 1) → кино горим унтарна;
+// 30 Гц хязгаар (iOS Low Power, Energy Saver), урт тоглоомын логикт бууруулахгүй; энэ лабораторид дахин өсөхгүй.
+// Алдаа гарвал бүрмөсөн энгийн зам.
+// Debug: URL ?cine=0|1|2 эсвэл localStorage sg_cine=0|1|2 — түвшинг хүчээр (автомат бууралт унтарна), консолд нэг удаа төлөв;
+// SGLab._cine — state, set(n), auto(on), timer(on), grade(o), bloom(o), lit(o), sample(), perf(ms), cost(n).
+const POST_JS = "vendor/three-r128-post.js";
+const CINE = { tier: -1, cur: 0, lib: 0, libP: null, dead: false, lost: false, on: false, comp: null, env: null, envK: "", envT: 0, envO: null, envQ: 1, base: null,
+  tint: null, tintTh: null, forced: null, dbg: false, auto: true, still: false, slow: 0, stepT: 0, warm: 0, avg: 0, cost: 0, steps: [], checked: false, fc: 0,
+  // хэмжилтийн цонх (cineMeter): s, s2, n — rAF хоорондын зай; dc, dn — draw() доторх CPU хугацаа; gs, gn — GPU хугацаа (timer query); pm — readPixels-ээр хэмжсэн өртөг
+  m: { t0: 0, s: 0, s2: 0, n: 0, dc: 0, dn: 0, gs: 0, gn: 0, pm: null }, tq: null, qs: [], probe: false };
+const cineMReset = () => { CINE.m = { t0: 0, s: 0, s2: 0, n: 0, dc: 0, dn: 0, gs: 0, gn: 0, pm: null }; CINE.slow = 0; CINE.probe = false; };
+{ const q = (/[?&]cine=([012])\b/.exec(location.search) || [])[1] ?? lsGet("sg_cine"); if (q != null && /^[012]$/.test(q)) { CINE.forced = +q; CINE.dbg = true; CINE.auto = false; } }
+const cineLog = (...a) => { if (CINE.dbg) console.info("[cine]", ...a); };
+// Төхөөрөмжийн түвшин (нэг удаа, зөвхөн кино сэдэв нээгдэхэд): хуучин «low» (deviceMemory < 4) → 0; утас/таблет → 1; компьютер → 2
+function cineTier() {
+  if (CINE.forced != null) return CINE.forced;
+  if (CINE.tier >= 0) return CINE.tier;
+  let t = 2;
+  try {
+    const gl = R.ren.getContext(), mem = navigator.deviceMemory || 8, cores = navigator.hardwareConcurrency || 4;
+    const coarse = matchMedia("(pointer: coarse)").matches, small = Math.min(screen.width || 9999, screen.height || 9999) < 600;
+    // RENDERER нууцлагдсан (Chrome, Safari: «WebKit WebGL») үед л debug өргөтгөл (Firefox-д хуучирсан гэсэн анхааруулга гаргадаг)
+    let rs = ""; try { rs = String(gl.getParameter(gl.RENDERER) || ""); if (/webkit webgl/i.test(rs)) { const e = gl.getExtension("WEBGL_debug_renderer_info"); rs = e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ""; } } catch {}
+    if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(rs) || mem < 4 || cores < 4) t = 0;
+    else if (!R.ren.capabilities.isWebGL2 && (coarse || small)) t = 0;
+    else if (coarse || small || mem < 8) t = 1;
+  } catch { t = 0; }
+  return (CINE.tier = t);
+}
+// Сан (vendor/three-r128-post.js) — зөвхөн кино сэдэв нээгдэж, түвшин > 0 үед; ирэх хүртэл энгийн замаар зурна
+function cineLoad() {
+  if (CINE.lib === 2 || CINE.lib === -1) return;
+  if (T.EffectComposer && T.RenderPass && T.ShaderPass && T.UnrealBloomPass && T.FXAAShader) { CINE.lib = 2; return; }
+  if (CINE.libP) return;
+  CINE.lib = 1;
+  CINE.libP = new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = BASE + POST_JS + (VER ? "?v=" + VER : "");
+    s.onload = () => (T.EffectComposer && T.UnrealBloomPass ? res() : rej(new Error("post"))); s.onerror = () => { s.remove(); rej(new Error("post")); };
+    document.head.append(s);
+  }).then(() => { CINE.lib = 2; cineSync(); }, (err) => { CINE.lib = -1; cineLog("сан ачаалагдсангүй — энгийн зам", err); });
+}
+// Төлөв тохируулах (сэдэв солигдох, сан ирэх, бууралт, алдаа үед)
+// Лаборатори нээлттэй (visible) үед л: сан хаасны дараа ирсэн ч composer, орчин барихгүй, гэрэлд хүрэхгүй.
+function cineSync() {
+  if (!R) return;
+  const th = R.room.th; let want = !!th?.cine && visible && !!root && !root.hidden && !CINE.dead && !CINE.lost && CINE.cur > 0;
+  if (want && CINE.lib !== 2) { cineLoad(); want = CINE.lib === 2; }
+  if (want && !CINE.comp) { try { cineBuild(); } catch (err) { cineKill(err); return; } }
+  if (want && !CINE.on) { CINE.on = true; CINE.checked = false; try { cineLit(true); } catch (err) { cineKill(err); return; } CINE.warm = performance.now() + 1500; cineMReset(); }
+  else if (!want && (CINE.on || CINE.comp || CINE.env)) { const was = CINE.on; CINE.on = false; if (was) try { cineLit(false); } catch {} cineFree(); }
+}
+// Шинэ лаборатори: бууралтыг тэглэж төхөөрөмжийн түвшнээс эхэлнэ (түвшинг зөвхөн кино сэдэвт тодорхойлно; бусад нь -1)
+function cineReset() {
+  if (!R) return;
+  CINE.cur = R.room.th?.cine ? cineTier() : -1; CINE.steps = [];
+  if (R.ren.getPixelRatio() !== R.pr0) { R.ren.setPixelRatio(R.pr0); resize(); }
+  if (CINE.comp && CINE.comp.tier !== CINE.cur) { if (CINE.on) { CINE.on = false; cineLit(false); } cineFree(true); }
+  if (CINE.comp?.bloom) CINE.comp.bloom.enabled = true;
+}
+// Лабораториос гарах, хаах: сүүдрийн тохиргоог сэргээж render target, орчны зургийг чөлөөлнө (гэрлийн утгад кино горим хүрдэггүй)
+function cineOff() {
+  if (!R) return;
+  if (CINE.on) { CINE.on = false; try { cineLit(false); } catch {} }
+  cineFree();
+}
+function cineKill(err) {
+  console.warn("[cine] дараах боловсруулалт унтарлаа — энгийн зам", err);
+  CINE.dead = true;
+  try { cineSync(); } catch {}
+}
+// HDR «илүүдэл»: ACES-ийн дээр, өртөлтийн дараах тод байдал KNEE-ээс давсан хэсгийг 1-ээс дээш үлдээнэ (bloom зөвхөн түүнийг авна).
+// Дэлгэцийн цагаан (toneMapped:false карт, тэнгэр ≤ 1) хэзээ ч гэрэлтэхгүй. Зөвхөн CustomToneMapping-ийг орлоно — ACES зам хэвээр.
+const CINE_TM_STUB = "vec3 CustomToneMapping( vec3 color ) { return color; }";
+const CINE_TM = "vec3 CustomToneMapping( vec3 color ) {\n\tvec3 t = ACESFilmicToneMapping( color );\n\tfloat e = max( max( color.r, color.g ), color.b ) * toneMappingExposure;\n\treturn t * ( 1.0 + max( e - 2.2, 0.0 ) * 0.5 );\n}";
+// Эцсийн шейдер: grade + vignette + encode + dither/grain. amt — grade-ийн хэмжээ (0 — зөвхөн encode, тохируулахад)
+const CINE_GRADE = {
+  uniforms: { tDiffuse: { value: null }, res: { value: null }, seed: { value: 0 }, grain: { value: 0.016 }, vig: { value: 0.14 }, amt: { value: 1 },
+    con: { value: 0.32 }, sat: { value: 1.1 }, vib: { value: 0.35 }, tone: { value: 1 }, dbg: { value: 0 } },
+  vertexShader: "varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }",
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 res; uniform float seed, grain, vig, amt, con, sat, vib, tone, dbg; varying vec2 vUv;
+float h12( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+vec3 enc( vec3 c ) { return mix( c * 12.92, 1.055 * pow( max( c, vec3( 1e-6 ) ), vec3( 0.41667 ) ) - 0.055, step( vec3( 0.0031308 ), c ) ); }
+void main() {
+	vec3 c0 = texture2D( tDiffuse, vUv ).rgb, c = clamp( c0, 0.0, 1.0 );
+	if ( dbg > 0.5 ) { gl_FragColor = vec4( max( c0.r, max( c0.g, c0.b ) ) > 1.0 ? vec3( 1.0, 0.0, 0.0 ) : c * 0.6, 1.0 ); return; } // debug: HDR илүүдэл (bloom-ийн эх) улаанаар
+#ifdef SRGB_IN
+	vec3 g = c;
+#else
+	vec3 g = enc( c );
+#endif
+	vec3 g0 = g;
+	// 1) зөөлөн S муруй (дунд хэсэгт тодрол; хар, цагаан хэвээр)
+	g = mix( g, g * g * ( 3.0 - 2.0 * g ), con );
+	// 2) ханалт + vibrance: цайвар өнгийг илүү, тод өнгийг бага өргөнө
+	float l = dot( g, vec3( 0.2126, 0.7152, 0.0722 ) ), mx = max( g.r, max( g.g, g.b ) ), mn = min( g.r, min( g.g, g.b ) );
+	float s = ( mx - mn ) / max( mx, 1e-4 );
+	g = l + ( g - l ) * ( sat + vib * ( 1.0 - s ) );
+	// 3) сэрүүн сүүдэр, дулаан гэрэл (цэвэр цагаан — картын дэвсгэр — хэвээр)
+	float ws = 1.0 - smoothstep( 0.0, 0.5, l ), wh = smoothstep( 0.45, 0.95, l ) * ( 1.0 - smoothstep( 0.88, 0.98, mn ) ) * ( 0.35 + 0.65 * s ); // саарал үүл шарлахгүй
+	g += tone * ( ws * vec3( -0.012, 0.002, 0.026 ) + wh * vec3( 0.028, 0.01, -0.022 ) );
+	g = mix( g0, g, amt );
+	// 4) зөөлөн vignette (харьцаанаас үл хамааран буланд ≈ vig); бараантах хэрээр ханалтыг бага зэрэг хадгална (саарал болохгүй)
+	vec2 d = ( vUv - 0.5 ) * vec2( res.x / res.y, 1.0 );
+	float r = length( d ) / length( vec2( 0.5 * res.x / res.y, 0.5 ) ), v = vig * smoothstep( 0.45, 1.0, r );
+	l = dot( g, vec3( 0.2126, 0.7152, 0.0722 ) );
+	g = ( l + ( g - l ) * ( 1.0 + v * 0.4 ) ) * ( 1.0 - v );
+	// 5) dither (8 бит — тэнгэрийн градиентийн шат арилна) + маш бага grain (дунд өнгөнд)
+	vec2 p = gl_FragCoord.xy + seed * vec2( 37.0, 17.0 );
+	float n1 = h12( p ), n2 = h12( p + 19.19 );
+	g += ( n1 + n2 - 1.0 ) / 255.0 + ( n1 - 0.5 ) * grain * ( 1.0 - abs( l * 2.0 - 1.0 ) );
+	gl_FragColor = vec4( clamp( g, 0.0, 1.0 ), 1.0 );
+}` };
+// bloom-ийн тод хэсгийг ялгах шейдер (UnrealBloomPass-ийн LuminosityHighPass-ийн оронд): өнгийн хамгийн их суваг > босго, зөөлөн knee
+const CINE_HIGH = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; uniform float smoothWidth; varying vec2 vUv;
+void main() {
+	vec3 c = texture2D( tDiffuse, vUv ).rgb; float v = max( c.r, max( c.g, c.b ) );
+	float k = smoothstep( luminosityThreshold, luminosityThreshold + smoothWidth, v ) * max( v - luminosityThreshold, 0.0 ) / max( v, 1e-4 );
+	gl_FragColor = vec4( c * k, 1.0 );
+}`;
+function cineBuild() {
+  const ren = R.ren, gl = ren.getContext(), gl2 = ren.capabilities.isWebGL2, tier = CINE.cur;
+  let hdr = tier >= 2 && gl2 && ren.extensions.has("EXT_color_buffer_float");
+  if (hdr && !T.ShaderChunk.tonemapping_pars_fragment.includes("ACESFilmicToneMapping( color );\n\tfloat e")) {
+    if (T.ShaderChunk.tonemapping_pars_fragment.includes(CINE_TM_STUB)) T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(CINE_TM_STUB, CINE_TM);
+    else hdr = false;
+  }
+  const sz = ren.getDrawingBufferSize(new T.Vector2()), w = Math.max(2, sz.x), h = Math.max(2, sz.y);
+  const make = (hd) => {
+    const o = { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, type: hd ? T.HalfFloatType : T.UnsignedByteType, encoding: hd ? T.LinearEncoding : T.sRGBEncoding, depthBuffer: true, stencilBuffer: false };
+    const rt = gl2 && T.WebGLMultisampleRenderTarget ? new T.WebGLMultisampleRenderTarget(w, h, o) : new T.WebGLRenderTarget(w, h, o);
+    if (rt.isWebGLMultisampleRenderTarget) rt.samples = Math.min(w * h > 4e6 ? 2 : 4, ren.capabilities.maxSamples || 4);
+    rt.texture.name = "cine.scene"; return rt;
+  };
+  // render target бүрэн эсэхийг шалгана (HalfFloat MSAA-г дэмжихгүй бол RGBA8 руу)
+  const ok = (c) => { ren.setRenderTarget(c.readBuffer); const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); ren.setRenderTarget(null); return st === gl.FRAMEBUFFER_COMPLETE; };
+  let composer = new T.EffectComposer(ren, make(hdr));
+  if (!ok(composer)) {
+    composer.renderTarget1.dispose(); composer.renderTarget2.dispose();
+    if (!hdr) throw new Error("render target");
+    hdr = false; composer = new T.EffectComposer(ren, make(false));
+    if (!ok(composer)) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); throw new Error("render target"); }
+  }
+  const msaa = !!composer.readBuffer.isWebGLMultisampleRenderTarget;
+  const rp = new T.RenderPass(R.scene, R.cam3); composer.addPass(rp);
+  let bloom = null;
+  if (hdr) {
+    bloom = new T.UnrealBloomPass(new T.Vector2(w >> 2, h >> 2), 0.55, 0.55, 1.0);
+    bloom.setSize = function (x, y) { T.UnrealBloomPass.prototype.setSize.call(this, Math.max(4, x >> 1), Math.max(4, y >> 1)); }; // ¼ нягтрал
+    bloom.materialHighPassFilter.dispose();
+    bloom.materialHighPassFilter = new T.ShaderMaterial({ uniforms: bloom.highPassUniforms, vertexShader: T.LuminosityHighPassShader.vertexShader, fragmentShader: CINE_HIGH });
+    bloom.highPassUniforms.smoothWidth.value = 0.12;
+    composer.addPass(bloom);
+  }
+  const grade = new T.ShaderPass(CINE_GRADE); grade.uniforms.res.value = new T.Vector2(w, h);
+  if (!hdr) { grade.material.defines.SRGB_IN = ""; grade.material.needsUpdate = true; }
+  CINE.still = matchMedia("(prefers-reduced-motion: reduce)").matches; if (CINE.still) grade.uniforms.grain.value = 0;
+  composer.addPass(grade);
+  let fxaa = null;
+  if (!msaa) { fxaa = new T.ShaderPass(T.FXAAShader); fxaa.uniforms.resolution.value.set(1 / w, 1 / h); composer.addPass(fxaa); }
+  // grade сүүлчийн (дэлгэц рүү) бол read/write солихгүй — эс бөгөөс кадр бүр RT1/RT2 ээлжилж, MSAA зорилт хоёулаа (2× санах ой) үүснэ.
+  // FXAA-тай (WebGL1) үед grade-ийн гаралтыг FXAA уншина — солих хэрэгтэй.
+  grade.needsSwap = !!fxaa;
+  // GPU хугацаа (байвал): автомат бууралт зөвхөн бодит зурах өртгөөр шийднэ
+  CINE.tq = null; try { if (gl2) CINE.tq = gl.getExtension("EXT_disjoint_timer_query_webgl2"); } catch {}
+  CINE.comp = { composer, rp, bloom, grade, fxaa, hdr, msaa, tier, w, h };
+  cineLog(`түвшин ${tier}${CINE.forced != null ? " (хүчээр)" : ""} · ${gl2 ? "WebGL2" : "WebGL1"} · ${msaa ? "MSAA×" + composer.readBuffer.samples : "FXAA"} · ${hdr ? "HalfFloat HDR + bloom" : "RGBA8 sRGB"} · ${w}×${h} @${ren.getPixelRatio()}`);
+}
+function cineResize() {
+  const C = CINE.comp; if (!C || !R) return;
+  const sz = R.ren.getDrawingBufferSize(new T.Vector2()), w = Math.max(2, sz.x), h = Math.max(2, sz.y);
+  if (w === C.w && h === C.h) return;
+  C.w = w; C.h = h; C.composer.setSize(w, h); C.grade.uniforms.res.value.set(w, h); C.fxaa?.uniforms.resolution.value.set(1 / w, 1 / h);
+  if (C.msaa) { const s = Math.min(w * h > 4e6 ? 2 : 4, R.ren.capabilities.maxSamples || 4); C.composer.renderTarget1.samples = C.composer.renderTarget2.samples = s; }
+}
+// all — орчны зургийг ч (лабораториос гарах, контекст хаах үед)
+function cineFree(all = true) {
+  const C = CINE.comp; CINE.comp = null;
+  if (C) { try { C.composer.renderTarget1.dispose(); C.composer.renderTarget2.dispose(); C.bloom?.dispose(); C.bloom?.materialHighPassFilter.dispose(); C.bloom?.compositeMaterial.dispose(); C.bloom?.materialCopy.dispose(); C.bloom?.separableBlurMaterials.forEach((m) => m.dispose());
+    C.grade.material.dispose(); C.fxaa?.material.dispose(); C.composer.copyPass.material.dispose(); } catch {} }
+  if (CINE.qs.length) { try { const gl = R?.ren.getContext(); CINE.qs.forEach((q) => gl?.deleteQuery(q)); } catch {} CINE.qs = []; }
+  if (all && CINE.env) { try { CINE.env.dispose(); } catch {} CINE.env = null; CINE.envK = ""; }
+}
+// Кино горимын гэрлийн давхарга — тоглоом/сэдвийн тавьсан утгад (setTheme, W.mood, K.world) composer-ээр зурах үед л үржүүлж, дараа нь
+// буцаана: sun/fill — гол (дулаан) ба нэмэлт (сэрүүн) гэрлийн өнгө сэдвийн sun / нэмэлт гэрлийн анхны өнгөтэй харьцуулсан харьцаагаар;
+// sunK, fillK, hemiK — эрчмийн үржвэр (hemi нь орчны гэрлийн хувиар); env — тэнгэрийн орчны гэрлийн хүч; envSun — орчин дахь нарны
+// дискний гэрэлтэлт; map — сүүдрийн зургийн хэмжээ (кино горим асаалттай үед тогтмол, унтрахад буцна)
+const CINE_LIT = { sun: "#ffe4c0", sunK: 1.08, fill: "#b4c8ff", fillK: 1.375, hemiK: 0.3, env: 0.25, envSun: 9, map: 1024 };
+// on — зөөлөн сүүдэр + тэнгэрийн PMREM; off — сүүдрийн анхны утга. Гэрлийн өнгө, эрчимд хүрэхгүй (cineDraw давхарлана).
+function cineLit(on) {
+  const L = R.lit; if (!L) return;
+  const sh = L.sun.shadow, setMap = (n) => { if (sh.mapSize.x !== n) { sh.mapSize.set(n, n); sh.map?.dispose(); sh.map = null; } };
+  if (on) {
+    if (!CINE.base) CINE.base = { map: sh.mapSize.x, nb: sh.normalBias, b: sh.bias };
+    if (R.ren.shadowMap.enabled) { setMap(CINE_LIT.map); sh.normalBias = 0.035; sh.bias = -0.0008; } // зөөлөн ирмэг (PCFSoft, том texel)
+    CINE.tintTh = null; cineEnv();
+  } else if (CINE.base) { const B = CINE.base; setMap(B.map); sh.normalBias = B.nb; sh.bias = B.b; CINE.base = null; }
+}
+// Өнгөний харьцаа (шугаман): кино өнгө / сэдвийн өнгө — сэдэв солигдоход дахин
+function cineTint() {
+  const th = R.room.th || {}, P = CINE_LIT, d = (a, b) => new T.Color(...["r", "g", "b"].map((k) => clamp(a[k] / Math.max(1e-4, b[k]), 0, 4)));
+  CINE.tint = { sun: d(col(P.sun), col(th.sun || "#ffffff")), fill: d(col(P.fill), R.lit.fill.color) }; CINE.tintTh = R.room.th;
+}
+// Орчны түлхүүр: X.envSky эсвэл scene.background (K.world-ийн уур амьсгал) + сэдэв
+function cineEnvKey() {
+  const bg = R.scene.background, th = R.room.th || {};
+  return (CINE.envO ? JSON.stringify(CINE.envO) : bg?.isColor ? bg.getHexString() : "-") + "|" + (th.sky || "") + (th.gnd || "");
+}
+// Тэнгэрийн жижиг орчин (PMREM): дээд тэнгэр → тэнгэрийн хаяа → газар (vertex өнгө) + дулаан нарны диск. Сэдэв/уур амьсгал солигдоход л.
+function cineEnv() {
+  const k = cineEnvKey(); if (CINE.env && k === CINE.envK) return;
+  CINE.envK = k; CINE.envT = performance.now();
+  const th = R.room.th || {}, o = CINE.envO || {}, bg = R.scene.background, P = CINE_LIT;
+  const Y = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const hx = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? col(v) : null;
+  // Тэнгэрийн хаяа = уур амьсгалын өнгө (K.world: scene.background = тэнгэрийн хаяа/манан) жинхэнэ гэрэлтэлтээрээ: шөнө — харанхуй орчин
+  // (хавтгай газар тэнгэрийг налуу өнцгөөр тусгахад шөнийн тэнгэрээс цайрахгүй). Дээд тэнгэр — сэдвийн sky-ийн өнгө, хаяаны гэрэлтэлттэй.
+  const sky0 = col(th.sky || "#cfe6ff"), hor = hx(o.mid) || (bg?.isColor ? bg.clone() : sky0.clone()), yh = Y(hor), q = clamp(yh / Math.max(1e-3, Y(sky0)), 0, 1);
+  const top = hx(o.top) || hor.clone().lerp(sky0.clone().multiplyScalar(yh / Math.max(1e-3, Y(sky0))), 0.5);
+  const gnd = hx(o.gnd) || col(th.gnd || "#9aa6b8").multiplyScalar(clamp(yh / 0.6, 0.15, 1));
+  CINE.envQ = hx(o.top) || hx(o.mid) ? clamp(Y(top) / Math.max(1e-3, Y(sky0)), 0, 1) : q; // орчны гэрлийн хувь (hemi-г үүгээр тэнцвэржүүлнэ)
+  for (const x of [top, hor, gnd]) x.multiplyScalar(P.env);
+  const s = new T.Scene(), geo = new T.SphereGeometry(10, 32, 16), p = geo.attributes.position, cs = [], c = new T.Color();
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 10; if (y >= 0) c.copy(hor).lerp(top, Math.pow(y, 0.55)); else c.copy(hor).lerp(gnd, Math.min(1, -y * 4)); cs.push(c.r, c.g, c.b); }
+  geo.setAttribute("color", new T.Float32BufferAttribute(cs, 3));
+  const dome = MM(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })); s.add(dome);
+  const sun = MM(new T.SphereGeometry(0.9, 16, 8), new T.MeshBasicMaterial({ color: col("#ffd9a8").multiplyScalar(P.envSun * CINE.envQ) })); sun.position.copy(R.lit.sun.position).normalize().multiplyScalar(8); s.add(sun);
+  try { const pm = new T.PMREMGenerator(R.ren), rt = pm.fromScene(s, 0.03); pm.dispose(); CINE.env?.dispose(); CINE.env = rt; }
+  finally { geo.dispose(); dome.material.dispose(); sun.geometry.dispose(); sun.material.dispose(); }
+}
+// GPU хугацааны хэмжилт (EXT_disjoint_timer_query_webgl2): ≤ 4 хүлээгдэж буй query; хариу дараагийн кадруудад ирнэ
+function cineQPoll(gl) {
+  const X = CINE.tq; if (!X) return;
+  while (CINE.qs.length) {
+    const q = CINE.qs[0]; if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+    const bad = gl.getParameter(X.GPU_DISJOINT_EXT), ns = gl.getQueryParameter(q, gl.QUERY_RESULT); CINE.qs.shift(); gl.deleteQuery(q);
+    if (!bad) { CINE.m.gs += ns / 1e6; CINE.m.gn++; }
+  }
+}
+function cineQBegin(gl) {
+  if (!CINE.tq || !CINE.auto) return null;
+  cineQPoll(gl); if (CINE.qs.length >= 4) return null;
+  const q = gl.createQuery(); if (!q) return null; gl.beginQuery(CINE.tq.TIME_ELAPSED_EXT, q); return q;
+}
+const CINE_BG = T ? new T.Color() : null, CINE_CC = T ? new T.Color() : null, CINE_SC = T ? new T.Color() : null, CINE_FC = T ? new T.Color() : null, CINE_PX = new Uint8Array(4);
+function cineDraw(cam) {
+  const C = CINE.comp, ren = R.ren, gl = ren.getContext(), sc = R.scene, L = R.lit, P = CINE_LIT, t0 = performance.now();
+  if ((++CINE.fc & 15) === 0 && t0 - CINE.envT > 500 && cineEnvKey() !== CINE.envK) cineEnv(); // уур амьсгал солигдсон
+  if (!CINE.tint || CINE.tintTh !== R.room.th) cineTint();
+  C.rp.camera = cam;
+  if (!CINE.still) C.grade.uniforms.seed.value = (C.grade.uniforms.seed.value + 1) % 61;
+  // өртгийн хэмжилт (timer query-гүй үед, удаан цонхонд нэг кадр): өмнөх ажлыг дуусгаж (readPixels = синк), энэ кадрыг дуустал хэмжинэ
+  const probe = CINE.probe; let tp = t0; if (probe) { CINE.probe = false; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, CINE_PX); tp = performance.now(); }
+  // төлөвийг хадгалж, кино давхаргыг тавина (finally-д бүгд буцна — алдаа гарсан ч renderer, гэрэл, тайз өмнөх хэвээр)
+  const bg = sc.background, env0 = sc.environment, tm = ren.toneMapping, oe = ren.outputEncoding, ac = ren.autoClear, ca = ren.getClearAlpha();
+  const si = L.sun.intensity, fi = L.fill.intensity, hi = L.hemi.intensity; ren.getClearColor(CINE_CC); CINE_SC.copy(L.sun.color); CINE_FC.copy(L.fill.color);
+  L.sun.color.multiply(CINE.tint.sun); L.sun.intensity = si * P.sunK; L.fill.color.multiply(CINE.tint.fill); L.fill.intensity = fi * P.fillK; L.hemi.intensity = hi * lerp(1, P.hemiK, CINE.envQ);
+  sc.environment = CINE.env?.texture || null;
+  // HDR (шугаман) зорилтод scene.background-ын цэвэрлэх өнгө encode хийгдэхгүй тул өнөөдрийн дэлгэцийнхтэй ижил болгоно
+  if (C.hdr && bg?.isColor) sc.background = CINE_BG.copy(bg).convertSRGBToLinear();
+  if (C.hdr) ren.toneMapping = T.CustomToneMapping;
+  const q = cineQBegin(gl);
+  try { C.composer.render(0); }
+  finally {
+    // flush: query-ийн хүрээний командууд даруй GPU руу — эс бөгөөс дараагийн JS ажил (тоглоомын логик) хүлээлт болж тоологдоно
+    if (q) { gl.endQuery(CINE.tq.TIME_ELAPSED_EXT); CINE.qs.push(q); gl.flush(); }
+    sc.background = bg; sc.environment = env0; L.sun.color.copy(CINE_SC); L.sun.intensity = si; L.fill.color.copy(CINE_FC); L.fill.intensity = fi; L.hemi.intensity = hi;
+    ren.toneMapping = tm; ren.outputEncoding = oe; ren.autoClear = ac; ren.setClearColor(CINE_CC, ca); ren.setRenderTarget(null);
+  }
+  const t1 = performance.now();
+  if (probe) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, CINE_PX); CINE.m.pm = performance.now() - tp; } else { CINE.m.dc += t1 - t0; CINE.m.dn++; }
+  if (!CINE.checked) { CINE.checked = true; const e = gl.getError(); if (e) throw new Error("WebGL алдаа " + e); cineLog("composer ажиллаж байна"); }
+}
+// Автомат бууралт — 1 сек цонх: rAF хоорондын зайн дундаж/хазайлт ба кино горимын зурах өртөг (GPU timer, эс бөгөөс readPixels-ээр
+// нэг кадр хэмжинэ; draw() доторх CPU хугацаа). Удаан (> 24 мс) БӨГӨӨД өртөг > дунджийн 45% (тогтвортой ~33.3 мс хэмнэлд — 30 Гц хязгаар
+// гэх мэт — 80%) бол «удаан» цонх; 2 дараалбал нэг алхам. Тоглоомын логик, дэлгэцийн хязгаар удаашруулсан бол өртөг бага → бууруулахгүй.
+function cineMeter(iv, now) {
+  if (!CINE.auto || iv > 250 || now < CINE.warm) return;
+  const M = CINE.m; if (!M.t0) M.t0 = now;
+  M.s += iv; M.s2 += iv * iv; M.n++;
+  if (now - M.t0 < 1000 || M.n < 8) return;
+  cineQPoll(R.ren.getContext());
+  const avg = M.s / M.n, sd = Math.sqrt(Math.max(0, M.s2 / M.n - avg * avg)), cpu = M.dn ? M.dc / M.dn : 0, gpu = M.gn >= 3 ? M.gs / M.gn : null, pm = M.pm;
+  const slow = CINE.slow; cineMReset(); CINE.slow = slow; CINE.avg = avg;
+  if (avg <= 24) { CINE.slow = 0; return; }
+  if (gpu == null && pm == null) { CINE.probe = true; return; } // өртөг тодорхойгүй — дараагийн кадрт хэмжинэ
+  // тогтвортой ~33.3 мс (30 Гц хязгаар) — зөвхөн зурах өртөг өөрөө кадрын бараг бүхнийг эзэлбэл; бусад үед > 45%
+  const cap = sd < 2.5 && Math.abs(avg - 1000 / 30) < 3, cost = CINE.cost = Math.max(cpu, gpu ?? pm), need = cap ? 0.8 * avg : Math.max(10, 0.45 * avg);
+  CINE.slow = cost > need ? CINE.slow + 1 : 0;
+  if (gpu == null) CINE.probe = true;
+  if (CINE.slow >= 2 && now - CINE.stepT > 4000) { CINE.slow = 0; CINE.stepT = now; CINE.warm = now + 1200; cineStep(); }
+}
+function cineStep() {
+  const C = CINE.comp, pr = R.ren.getPixelRatio();
+  if (C?.bloom?.enabled) { C.bloom.enabled = false; CINE.steps.push("bloom"); }
+  else if (pr > 1.01) { R.ren.setPixelRatio(Math.max(1, Math.round(pr * 0.8 * 100) / 100)); resize(); CINE.steps.push("pr " + R.ren.getPixelRatio()); }
+  else { CINE.cur = 0; CINE.steps.push("off"); cineSync(); if (R.ren.getPixelRatio() !== R.pr0) { R.ren.setPixelRatio(R.pr0); resize(); } }
+  cineLog("удаан (кадр " + CINE.avg.toFixed(1) + " мс, зурах өртөг " + CINE.cost.toFixed(1) + " мс) → " + CINE.steps[CINE.steps.length - 1]);
 }
 
 /* ---------- камерын удирдлага (эргүүлэх, томруулах, зөөх; 2D — зөвхөн зөөх, томруулах) ---------- */
@@ -2903,9 +3237,10 @@ function closeZoom(now) {
 let simT = 0;
 function loop(now) {
   raf = requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+  const iv = now - last, dt = Math.min(0.05, iv / 1000 || 0.016); last = now;
   if (!visible || document.hidden || !exp) return;
   frame(dt, now);
+  if (CINE.on) cineMeter(iv, now);
 }
 function frame(dt, now, noDraw) {
   simT += dt;
@@ -2922,7 +3257,7 @@ function frame(dt, now, noDraw) {
       if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) { l.el.style.display = "none"; continue; }
       l.el.style.display = ""; l.el.style.transform = `translate(${((_v.x + 1) / 2) * R.w}px,${((1 - _v.y) / 2) * R.h}px) translate(-50%,-100%)`;
     }
-    R.ren.render(R.scene, cam);
+    draw(cam);
   }
   if (now - (loop.rt || 0) > 160) { loop.rt = now; refreshReads(); const follow = following();
     if (exp.inst.busy?.() && !follow && now - lastBeat > 1200) scheduleSync(true);
@@ -3191,6 +3526,10 @@ function makeX(ex, g) {
       if (!exp || exp.X !== X) return false;
       const s = snapshot(); startExp(cur.e, s, true).then(() => scheduleSync(true)); return true;
     },
+    // envSky({top, mid, gnd}) — кино горимд (THEMES.*.cine) PBR материалын орчны гэрлийн тэнгэр: дээд, тэнгэрийн хаяа, газар ("#rrggbb").
+    //   Өгөөгүй бол хөдөлгүүр scene.background (уур амьсгал) + сэдвийн sky/gnd-аас өөрөө тооцно; null — автомат руу буцна.
+    //   Кино горимгүй үед нөлөөгүй; туршилт солигдоход цэвэрлэгдэнэ.
+    envSky(o) { if (exp?.X !== X) return; CINE.envO = o && typeof o === "object" ? { top: o.top, mid: o.mid, gnd: o.gnd } : null; },
     _anims: anims, _vessels: vessels, _bubbles: bubbles, _labels: labels, _huds: huds,
   };
   return X;
@@ -3206,8 +3545,9 @@ async function openLab(id, e = 0, snap) {
   syncShareBtn(); syncFbBtn(); renderPeers();
   if (opts.standalone) try { history.replaceState(null, "", labURL(lab, cur.e, true)); } catch {}
   initGL();
-  if (R) R.room.setTheme(lab.cat);
-  visible = true; if (!raf) raf = requestAnimationFrame(loop);
+  visible = true;
+  if (R) { R.room.setTheme(lab.cat); cineReset(); cineSync(); } // кино горим: шинэ лабораторид бууралт тэглэгдэнэ (visible-ийн дараа)
+  if (!raf) raf = requestAnimationFrame(loop);
   await startExp(cur.e, snap);
 }
 // re — X.restart()-аас (дэлгэц эргэх г.м.): туршилт өөрийн төлвөөр дахин баригдана; X.restarted = true, нээлттэй самбар хаагдахгүй
@@ -3246,7 +3586,7 @@ function disposeExp() {
   closeZoom(true);
   if (!exp) return;
   try { exp.inst.dispose?.(); } catch {}
-  exp.labels.forEach((l) => l.el.remove()); exp.huds.forEach((h) => h.remove()); $views.innerHTML = ""; $tip.hidden = true;
+  exp.labels.forEach((l) => l.el.remove()); exp.huds.forEach((h) => h.remove()); $views.innerHTML = ""; $tip.hidden = true; CINE.envO = null;
   root.classList.remove("lab-kid", "lab-kid-open", "lab-kid-t"); root.querySelector('[data-l="kidside"]').hidden = true; $cv.style.cursor = "";
   if (R) R.scene.remove(exp.g);
   exp.g.traverse((m) => {
@@ -3256,7 +3596,7 @@ function disposeExp() {
   exp = null;
 }
 function backHome() {
-  disposeExp(); visible = false;
+  disposeExp(); visible = false; cineOff();
   $room.hidden = true; $home.hidden = false; root.querySelector('[data-l="back"]').hidden = true;
   root.querySelector(".lab-ttl b").textContent = homeTitle(); root.querySelector(".lab-ttl small").textContent = homeSub();
   if (cur.lab && shareOn && canSend()) send("x");
@@ -3494,7 +3834,7 @@ async function exportImg(toBoard) {
   c.fillStyle = lab.cat.c; c.fillRect(0, 0, W, 84); c.fillStyle = "#fff"; c.font = "800 34px Manrope, system-ui, sans-serif"; c.textBaseline = "middle";
   c.fillText(`${lab.cat.e}  ${lab.n} — ${exp.inst.title || exName(exp.ex)}`.slice(0, 80), 32, 44);
   c.font = "600 20px Manrope, system-ui, sans-serif"; c.textAlign = "right"; c.fillText("Хамтын ажиллагааны лаборатори", W - 32, 44); c.textAlign = "left";
-  if (R && exp) { R.ren.render(R.scene, activeCam()); const s = R.ren.domElement, bw = 960, bh = 560, k = Math.max(bw / s.width, bh / s.height), sw = bw / k, sh = bh / k;
+  if (R && exp) { draw(activeCam()); const s = R.ren.domElement, bw = 960, bh = 560, k = Math.max(bw / s.width, bh / s.height), sw = bw / k, sh = bh / k;
     c.save(); c.beginPath(); c.roundRect ? c.roundRect(24, 104, bw, bh, 18) : c.rect(24, 104, bw, bh); c.clip(); c.drawImage(s, (s.width - sw) / 2, (s.height - sh) / 2, sw, sh, 24, 104, bw, bh); c.restore(); }
   let y = 120; const rx = 1010;
   let reads = []; try { reads = exp.inst.read?.() || []; } catch {}
@@ -3614,7 +3954,7 @@ function open(o = {}) {
 function close() {
   if (!root) return;
   if (cur.lab && shareOn && canSend()) send("x");
-  disposeExp(); visible = false; cur = { lab: null, e: 0 };
+  disposeExp(); visible = false; cur = { lab: null, e: 0 }; cineOff();
   root.hidden = true; document.documentElement.classList.remove("lab-on");
   $room.hidden = true; $home.hidden = false; root.querySelector('[data-l="back"]').hidden = true;
   root.querySelector(".lab-ttl b").textContent = homeTitle();
@@ -3624,14 +3964,35 @@ function close() {
 function closeNow() {
   try { close(); } catch {}
   cancelAnimationFrame(raf); raf = 0;
-  if (R) { try { R.ren.dispose(); R.ren.forceContextLoss?.(); } catch {} }
-  R = null; CAM.g = null; root?.remove(); root = null; $invite?.remove(); $invite = null; peers.clear(); opts = {};
+  if (R) { try { cineOff(); R.ren.dispose(); R.ren.forceContextLoss?.(); } catch {} }
+  R = null; CAM.g = null; CINE.base = null; CINE.tier = -1; CINE.lost = false; root?.remove(); root = null; $invite?.remove(); $invite = null; peers.clear(); opts = {};
 }
 
 window.SGLab = {
   open, close, closeNow, remote, catalog: CATS, labs: LABS, names: SN, files: SF,
   sim(key, factory) { SIMS[key] = factory; },
   _advance: advance, _snap: snapshot, _apply: applySnap,
+  // Кино горимын debug (тест, тохируулга): state; set(0|1|2|null) — түвшинг хүчээр (null — автомат); auto(on) — автомат бууралт; timer(on) — GPU timer query;
+  // grade({con, sat, vib, tone, vig, grain, amt, dbg}), bloom({strength, radius, threshold}), lit({...CINE_LIT}) — тохируулга;
+  // sample([x0,y0,x1,y1]) → хэсгийн дундаж [R,G,B]; perf(ms) → rAF хоорондын зай; cost(n) → нэг кадрыг зурах хугацаа (GPU хүлээлттэй)
+  _cine: {
+    get state() { const C = CINE.comp; return { tier: CINE.tier, cur: CINE.cur, forced: CINE.forced, on: CINE.on, lib: CINE.lib, dead: CINE.dead, hdr: !!C?.hdr, msaa: !!C?.msaa, bloom: !!C?.bloom?.enabled, fxaa: !!C?.fxaa, size: C ? [C.w, C.h] : null, pr: R ? R.ren.getPixelRatio() : 0, avg: +CINE.avg.toFixed(2), cost: +CINE.cost.toFixed(2), timer: !!CINE.tq, steps: CINE.steps.slice(), env: !!CINE.env,
+      // render target бодитоор үүссэн эсэх (MSAA: зөвхөн нэг байх ёстой)
+      rts: C && R ? [C.composer.renderTarget1, C.composer.renderTarget2].map((t) => R.ren.properties.get(t).__webglFramebuffer !== undefined) : null,
+      lights: R ? { sun: [R.lit.sun.color.getHexString(), +R.lit.sun.intensity.toFixed(3)], hemi: [R.lit.hemi.color.getHexString(), R.lit.hemi.groundColor.getHexString(), +R.lit.hemi.intensity.toFixed(3)], fill: [R.lit.fill.color.getHexString(), +R.lit.fill.intensity.toFixed(3)], env: !!R.scene.environment, map: R.lit.sun.shadow.mapSize.x } : null }; },
+    set(n) { CINE.forced = n == null ? null : clamp(Math.round(+n) || 0, 0, 2); CINE.dbg = true; CINE.auto = CINE.forced == null; CINE.tier = -1; cineOff(); cineReset(); cineSync(); return this.state; },
+    auto(on = true) { CINE.auto = !!on; cineMReset(); return CINE.auto; },
+    timer(on = true) { CINE.tq = on && R?.ren.capabilities.isWebGL2 ? R.ren.getContext().getExtension("EXT_disjoint_timer_query_webgl2") : null; cineMReset(); return !!CINE.tq; },
+    grade(o = {}) { const u = CINE.comp?.grade.uniforms; if (!u) return false; for (const k in o) if (u[k] && typeof o[k] === "number") u[k].value = o[k]; return true; },
+    bloom(o = {}) { const b = CINE.comp?.bloom; if (!b) return false; for (const k of ["strength", "radius", "threshold"]) if (typeof o[k] === "number") b[k] = o[k]; return true; },
+    lit(o = {}) { Object.assign(CINE_LIT, o); CINE.tintTh = null; if (CINE.on) { CINE.envK = ""; cineEnv(); } return { ...CINE_LIT }; },
+    sample(r = [0, 0, 1, 1]) { if (!R || !exp) return null; draw(activeCam()); const s = R.ren.domElement, c = document.createElement("canvas"); c.width = 64; c.height = 36; const x = c.getContext("2d");
+      x.drawImage(s, r[0] * s.width, r[1] * s.height, Math.max(1, (r[2] - r[0]) * s.width), Math.max(1, (r[3] - r[1]) * s.height), 0, 0, 64, 36);
+      const d = x.getImageData(0, 0, 64, 36).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; } return m.map((v) => +(v / (d.length / 4)).toFixed(1)); },
+    perf(ms = 3000) { return new Promise((res) => { const t = []; let p = performance.now(); const end = p + ms, f = (now) => { t.push(now - p); p = now; if (now < end) requestAnimationFrame(f); else { t.sort((a, b) => a - b); res({ avg: +(t.reduce((a, b) => a + b, 0) / t.length).toFixed(2), p95: +t[Math.floor(t.length * 0.95)].toFixed(2), n: t.length }); } }; requestAnimationFrame(f); }); },
+    cost(n = 60) { if (!R || !exp) return null; const gl = R.ren.getContext(), px = new Uint8Array(4), cam = activeCam(); draw(cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const t0 = performance.now();
+      for (let i = 0; i < n; i++) { draw(cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t0) / n).toFixed(2); },
+  },
   get isOpen() { return !!root && !root.hidden; },
   get current() { return cur.lab ? { id: cur.lab.id, e: cur.e } : null; },
 };
