@@ -1,4 +1,4 @@
-/* surgalt.mn — лабораторийн хөдөлгүүр: abs — «Ботгоны адал явдал»-ын үлгэр, дэлгүүр (6 настай хүүхдэд).
+/* surgalt.mn — лабораторийн хөдөлгүүр: abs — «Баатрын адал явдал»-ын үлгэр, дэлгүүр (6 настай хүүхдэд).
    Горимууд: story (Үлгэрийн ном — interactive reading: ойлголт, таамаглалын асуулт, үлгэрээ дахин ярих),
    shop (Үсэг үгийн дэлгүүр — play-based learning: захиалгын үгийг уншиж бараа өгөх).
    lab-sim-abc.js-ийн нийтлэг хэсгийг (SGLab.abcKit) ашиглана — lab.js SD хамаарлаар түүнийг эхэлж ачаална. */
@@ -30,7 +30,7 @@ const STORIES = [
 ];
 P.story = (X, sub, K) => {
   const T = X.T, P0 = K.P;
-  // босоо дэлгэцэнд дэнж өндөр — Ботго номын цаана, дээгүүр алхана
+  // босоо дэлгэцэнд дэнж өндөр — Баатар номын цаана, дээгүүр алхана
   const TH = P0 ? 4.7 : 1.8, path = K.world({ mood: "dawn", terrace: { h: TH, z: -3.7 }, stone: "#fff1c4", flag: "#ff7aa8", path: P0 ? pathP(TH, -3.7, 5.0) : null });
   K.frame([0, 2.1, 0.9], 7.6, 3.9, { p: [[0, 2.9, 1.3], 3.5, 4.0] });
   (P0 ? [[-4.6, -1.2, 0.9, "round"], [4.7, -1.0, 0.8, "round"]] : [[-8.0, -0.6, 1.1, "round"], [8.0, -0.4, 1.0, "round"]]).forEach(([x, z, s, k]) => K.tree(x, z, s, k));
@@ -67,7 +67,7 @@ P.story = (X, sub, K) => {
     K.txt(c, String(pg + 1) + " / " + st.pages.length, W * 0.9, H * 0.94, H * 0.055, "#a08fb0");
   });
   const M = {
-    key: "story", levels: STORIES.length, path,
+    key: "story", levels: STORIES.length, path, heroS: P0 ? 1.35 : 1.8,
     lvName: (n) => n + ". «" + STORIES[n - 1].t + "»",
     title: "Үлгэрийн ном — зурагт уншлага",
     goal: "Зурагт номын хуудсыг хамтдаа уншаад (🔊 дарвал үг үгээр тодорно) асуултад <b>зургаар хариулна</b>. «🤔» асуулт — таамаглал: бүх хариулт зөв!",
@@ -145,7 +145,7 @@ P.shop = (X, sub, K) => {
   const toBasket = (from, inst) => { const cp = K.block("", { e: t.e, w: 1.0, h: 1.0, d: 0.8, c: K.toyCol(t.shelf.indexOf(t.e)) }), to = [BX + (got % 3 - 1) * 0.3, 0.2 + got * 0.2, BZ]; K.tg.add(cp);
     if (inst) { cp.position.set(...to); cp.scale.setScalar(0.55); } else { cp.position.copy(from.position); K.fly(cp, to, 0.6, 1.6); K.tween(0.6, (q) => cp.scale.setScalar(1 - q * 0.45)); } got++; };
   const M = {
-    key: "shop", levels: 3, path,
+    key: "shop", levels: 3, path, heroS: P0 ? 1.2 : 1.35,
     lvName: (n) => n + "-р үе · " + ["1–2 үетэй үг", "2–3 үетэй үг", "тоо, өнгөтэй захиалга"][n - 1],
     title: "Үсэг үгийн дэлгүүр",
     repeat: { key: "p-read", text: "Одоо чи уншаарай!", what: () => (t ? t.hy || t.w : ""), target: () => (t ? [t.w] : []) },

@@ -1103,6 +1103,53 @@ VIEWS.system = {
 };
 
 /* ---------- дэлгэрэнгүй цонх ---------- */
+/* ---------- Лабораторийн хандалт: аль лаб хэдэн удаа нээгдсэн (lab_stats.go) ---------- */
+// lab.js лаб нээгдэх бүрт (хуудас, самбар, хичээл дотроос) тоолно; каталог, салбарын хуудас үзсэнийг тусад нь.
+VIEWS.labs = {
+  title: "Лабораторийн хандалт", sub: "Аль лаборатори, тоглоом хэдэн удаа нээгдсэн, хэдэн хүн орсон — салбар, лаб тус бүрээр",
+  async render(tools, el, live) {
+    tools.innerHTML = seg("days", [[1, "Өнөөдөр"], [7, "7 хоног"], [30, "30 хоног"], [90, "90 хоног"], [365, "1 жил"]], state.labDays || 30) + `<button type="button" class="btn btn-ghost btn-sm icon-btn2" data-refresh aria-label="Сэргээх">${ic("refresh", 16)}</button>`;
+    tools.onclick = (e) => { const b = e.target.closest("[data-seg=days] button"); if (b) { state.labDays = +b.dataset.val; route(); } if (e.target.closest("[data-refresh]")) route(); };
+    const d = await api("/api/admin/labs?days=" + (state.labDays || 30)); if (!live()) return;
+    const per = d.days === 1 ? "Өнөөдөр" : d.days === 365 ? "1 жилд" : d.days + " хоногт";
+    const dayLbl = (x) => x.day.slice(5).replace("-", ".");
+    const DEV = { mobile: "Утас", desktop: "Компьютер", tablet: "Таблет" };
+    const cats = d.cats.filter((c) => c.views || c.page);
+    el.innerHTML = `
+    <section class="kp-grid">
+      ${kpi("Лаб нээсэн", num(d.opens), per + " · лаб, тоглоом нээгдсэн нийт тоо", "live")}
+      ${kpi("Давтагдаагүй хүн", num(d.total.unique), "хөтөч бүрээр (каталог үзсэнийг оролцуулан)")}
+      ${kpi("Нээгдсэн лаб", `${num(d.labs_opened)} <small>/ ${num(d.labs_total)}</small>`, pct(d.labs_opened, d.labs_total) + "% нь дор хаяж нэг удаа нээгдсэн")}
+      ${kpi("Каталог үзсэн", num(d.catalog_views), "/lab, /gamelab нүүр хуудас")}
+    </section>
+    <section class="adm-card">
+      <header><h3>Өдөр бүрийн хандалт</h3><span class="lg"><i class="brand"></i>Давтагдаагүй хүн <i class="soft"></i>Нээлт, үзэлт</span></header>
+      ${d.days > 1 ? chart(d.daily, { key: "unique", second: "views", label: dayLbl, tip: (x) => `${x.day} · ${num(x.unique)} хүн · ${num(x.views)} нээлт/үзэлт · ${num(x.members)} нэвтэрсэн` }) : `<p class="muted small">Өнөөдөр: ${num(d.total.unique)} хүн, ${num(d.total.views)} нээлт/үзэлт</p>`}
+    </section>
+    <div class="adm-grid3">
+      <section class="adm-card"><header><h3>Их нээгдсэн салбар</h3></header>${bars(cats.slice(0, 12).map((c) => ({ name: c.name, count: c.views })))}</section>
+      <section class="adm-card"><header><h3>Хаанаас ирсэн</h3></header>${bars(d.source)}</section>
+      <section class="adm-card"><header><h3>Төхөөрөмж</h3></header>${bars((d.device || []).map((x) => ({ ...x, name: DEV[x.name] || x.name })))}</section>
+    </div>
+    <h2 class="adm-h">Лаборатори тус бүрээр <span class="chip">${num(d.labs.length)}</span></h2>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px"><input type="search" class="input" id="labFind" placeholder="Лаб, салбарын нэрээр хайх…" aria-label="Лаб хайх" style="max-width:340px">
+      ${seg("kind", [["", "Бүгд"], ["lab", "Лаборатори"], ["game", "Тоглоом"]], state.labKind || "")}</div>
+    <div class="adm-table-wrap"><table class="adm-table" id="labTable"><thead><tr>
+      <th data-sort="name" data-type="text">Лаборатори</th><th data-sort="cat_name" data-type="text">Салбар</th><th data-sort="views">Нээсэн</th><th data-sort="unique">Хүн</th><th></th></tr></thead><tbody></tbody></table></div>
+    <h2 class="adm-h">Салбар тус бүрээр <span class="chip">${num(cats.length)}</span></h2>
+    <div class="adm-table-wrap"><table class="adm-table" id="labCatTable"><thead><tr>
+      <th data-sort="name" data-type="text">Салбар</th><th data-sort="views">Лаб нээсэн</th><th data-sort="page">Жагсаалт үзсэн</th><th data-sort="opened">Нээгдсэн лаб</th><th data-sort="labs">Нийт лаб</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small">Тоолуур 2026-12-22-ноос ажиллаж эхэлсэн — түүнээс өмнөх нээлт бүртгэгдээгүй. Хайлтын бот, автомат хөтөч тоологдохгүй.</p>`;
+    const href = (r) => (r.game ? `/gamelab#${r.id}` : `/lab/${r.cat}/${r.id}`);
+    const filt = () => { const q = ($("#labFind").value || "").trim().toLowerCase(), k = state.labKind || "";
+      return d.labs.filter((r) => (!k || (k === "game") === r.game) && (!q || (r.name + " " + r.cat_name + " " + r.id).toLowerCase().includes(q))); };
+    const t = sortable($("#labTable"), filt(), (r) => `<tr><td><b>${esc(r.name)}</b><small class="muted" style="display:block">${esc(r.id)}${r.game ? " · тоглоом" : ""}</small></td><td>${esc(r.cat_name)}</td><td><b>${num(r.views)}</b></td><td>${num(r.unique)}</td><td><a class="btn btn-ghost btn-sm" href="${esc(href(r))}" target="_blank" rel="noopener" aria-label="Лабыг нээх">${ic("ext", 15)}</a></td></tr>`, ["views", -1]);
+    $("#labFind").addEventListener("input", () => t.set(filt()));
+    el.onclick = (e) => { const b = e.target.closest("[data-seg=kind] button"); if (!b) return; state.labKind = b.dataset.val; $("[data-seg=kind] button", el).forEach((x) => x.classList.toggle("on", x === b)); t.set(filt()); };
+    sortable($("#labCatTable"), cats, (c) => `<tr><td><b>${esc(c.name)}</b>${c.game ? `<small class="muted" style="display:block">тоглоом</small>` : ""}</td><td><b>${num(c.views)}</b></td><td>${num(c.page)}</td><td>${num(c.opened)}</td><td>${num(c.labs)}</td></tr>`, ["views", -1]);
+  },
+};
+
 /* ---------- Үсгийн дуу: «Уншиж сурах» тоглоомын хүний бичлэг (abc_audio.go) ---------- */
 // Үсгийг НЭРЭЭР нь биш АВИАГААР нь («м-м-м», «эм» биш) бичнэ. Бичлэгийг хөтөч дээр тайрч (чимээгүй хэсэг), түвшинг тэгшилж,
 // 24 кГц моно WAV болгож хадгална. Хадгалмагц тоглоомд шууд сонсогдоно.

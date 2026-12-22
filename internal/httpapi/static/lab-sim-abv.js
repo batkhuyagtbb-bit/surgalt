@@ -1,5 +1,5 @@
-/* surgalt.mn — лабораторийн хөдөлгүүр: abv — «Ботгоны шоон арал» (6 настай хүүхэд тэнгэрт хөвөх шоон арал дээр үсэг, үг, өгүүлбэр уншиж сурна).
-   «Уншиж сурах адал явдал» (mnread) ангиллын 9-р лаборатори. Баатар — шоон биетэй бяцхан ботго «Ботго».
+/* surgalt.mn — лабораторийн хөдөлгүүр: abv — «Баатрын шоон арал» (6 настай хүүхэд тэнгэрт хөвөх шоон арал дээр үсэг, үг, өгүүлбэр уншиж сурна).
+   «Уншиж сурах адал явдал» (mnread) ангиллын 9-р лаборатори. Баатар — шоон биетэй монгол хүү (хөх дээл, малгай, гутал).
    Горимууд:
      letter — Үсгэн шоо цуглуулах: зорилтот үсэгтэй шоог олж товшино — эхний товшилтоор шоо «сэрж» дэвхцэн гэрэлтэнэ, дахин товшиход
               бэлэг шиг задарч, оч болон 🧺 сагс руу нисэнэ (авиа таних → ижил төстэй үсэг → үгэн доторх үсэг → том/жижиг → зургийн эхний авиа)
@@ -12,7 +12,7 @@
 (() => {
 "use strict";
 const L = window.SGLab, AK = L && L.abcKit; if (!L) return;
-if (!AK) { L.sim("abv", () => ({ title: "Ботгоны шоон арал", chart: null, goal: "Тоглоомын үндсэн файл ачаалагдсангүй — хуудсаа дахин ачаална уу." })); return; }
+if (!AK) { L.sim("abv", () => ({ title: "Баатрын шоон арал", chart: null, goal: "Тоглоомын үндсэн файл ачаалагдсангүй — хуудсаа дахин ачаална уу." })); return; }
 const { kit, game, parseW, shuffle, pickN, one, clamp, lerp, tone, sfx, typeOf, sndOf, PAL, FONT, EMO, KW, GROUPS, SOFT } = AK;
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -62,10 +62,10 @@ const WMOD = { гэр: "ger", мод: "tree", нар: "sun", сар: "moon", у�
 const SENTS = [
   ["Мод тарь.|plant tree 1", "Цэцэг тарь.|plant flower 1", "Хаалгыг нээ.|door", "Гал асаа.|fire", "Загасыг тэжээ.|fish", "Шувууг тэжээ.|feed", "Нарыг сэрээ.|sun"],
   ["Улаан шоог ав.|take red 1", "Цэнхэр шоог ав.|take blue 1", "Шар шоог ав.|take yellow 1", "Гурван цэцэг тарь.|plant flower 3", "Хоёр мод тарь.|plant tree 2", "Гэрийн хаалгыг нээ.|door", "Загасанд хоол өг.|fish"],
-  ["Ботго мод руу явлаа.|go tree", "Ботго гэр лүү гүйлээ.|go ger", "Ботго нуур луу явлаа.|go pond", "Хоёр ногоон шоог ав.|take green 2", "Шувуу модон дээр суув.|bird tree",
+  ["Баатар мод руу явлаа.|go tree", "Баатар гэр лүү гүйлээ.|go ger", "Баатар нуур луу явлаа.|go pond", "Хоёр ногоон шоог ав.|take green 2", "Шувуу модон дээр суув.|bird tree",
     "Гэрийн дэргэд цэцэг тарь.|plant flower 1 ger", "Унтаж буй нарыг сэрээ.|sun", "Нуурын загасанд хоол өг.|fish"],
-  ["Ботго улаан шоог авч ирлээ.|take red 1 home", "Нуурын эрэг дээр цэцэг тарь.|plant flower 1 pond", "Гэрийн дэргэд хоёр мод тарь.|plant tree 2 ger",
-    "Ботго гал руу аажуухан алхлаа.|go fire slow|Ботго аажуухан гал руу алхлаа.", "Шувуу гэрийн дээвэр дээр буулаа.|bird roof"],
+  ["Баатар улаан шоог авч ирлээ.|take red 1 home", "Нуурын эрэг дээр цэцэг тарь.|plant flower 1 pond", "Гэрийн дэргэд хоёр мод тарь.|plant tree 2 ger",
+    "Баатар гал руу аажуухан алхлаа.|go fire slow|Баатар аажуухан гал руу алхлаа.", "Шувуу гэрийн дээвэр дээр буулаа.|bird roof"],
 ].map((lv) => lv.map((s) => { const [t, a, ...alt] = s.split("|"); const p = a.split(" "); return { s: t, v: p[0], a: p[1] || "", n: +p[2] || 1, x: p[3] || "", alt }; }));
 const SALL = SENTS.flat();
 const CUBEC = { red: "#ff5a63", blue: "#3f86f2", yellow: "#ffc93c", green: "#4fc26b" };
@@ -163,7 +163,7 @@ function voxels(key) {
 
 /* ======================= газрын зураг (хэвтээ L, босоо P) ======================= */
 // t: өндөр (1–5 шоо), w — ус, s — элс, . — хоосон. f: t мод, y гэр (2×2), d гэрийн дэргэдэх хөрс, e нуурын эргийн хөрс, x хөрс, k өнгөт шооны байр,
-// p барих тавцан, c гал, b шувууны шон, L дүрсийн талбай, o Ботгын гэр, g самбар.
+// p барих тавцан, c гал, b шувууны шон, L дүрсийн талбай, o Баатрын гэр, g самбар.
 // Дүрэм: k-д шоо, L-д дүрс байхад ч бүх зорилт (мод, гал, шувуу, нуур, гэрийн үүд, шоо, талбай, тавцан) гэрээс хүрэх замтай,
 // хөрс бүр бусад 2 хөрсөнд тарьсан ч хүрэгдэнэ — mapCheck() (?labdev үед консолд) шалгана. Уул (2–4) — авирч болох шат.
 const MAPS = {
@@ -341,7 +341,7 @@ function world(X, K, mode) {
   W.home = feat("o")[0];
   W.top = (c) => (c.w ? 0.78 : c.h);
   W.walk = (c) => !!c && !c.e && !c.w && !(c.f && BLK.includes(c.f)) && !c.occ;
-  // reach(from) — Ботгын одоо хүрч болох нүднүүд (Set k); touch(c, set) — c-ийн хажууд очиж болох уу (ус бол аль ч усны нүдний хажууд)
+  // reach(from) — Баатрын одоо хүрч болох нүднүүд (Set k); touch(c, set) — c-ийн хажууд очиж болох уу (ус бол аль ч усны нүдний хажууд)
   W.reach = (from) => { const seen = new Set([from.k]), q = [from];
     while (q.length) { const c = q.shift(); for (const n of nb4(c)) if (!seen.has(n.k) && W.walk(n) && Math.abs(n.h - c.h) <= 1) { seen.add(n.k); q.push(n); } }
     return seen; };
@@ -534,29 +534,56 @@ function world(X, K, mode) {
   W.dispose = () => { W.restoreScene(); for (const r of W.res) { try { r.dispose?.(); } catch {} } W.res.length = 0; };
   return W;
 }
-/* ======================= Ботго — шоон биетэй бяцхан ботго (тор дээгүүр дэвхцэж алхана) ======================= */
+/* ======================= Баатар — шоон биетэй монгол хүү (хөх дээл, шар бүс, улаан зангиатай малгай, гутал; тор дээгүүр дэвхцэж алхана) ======================= */
 function hero(W) {
-  const { T, K } = W, g = new T.Group(), body = new T.Group(), rig = new T.Group(); g.add(body); body.add(rig); rig.scale.setScalar(1.12);
+  const { T, K } = W, g = new T.Group(), body = new T.Group(), rig = new T.Group(); g.add(body); body.add(rig); rig.scale.setScalar(1.0);
   const part = (par, w, h, d, hex, x, y, z) => { const m = new T.Mesh(K.toyGeo(w, h, d, Math.min(w, h, d) * 0.35), K.m(hex, { r: 0.7, vc: true })); m.position.set(x, y, z); m.castShadow = true; par.add(m); return m; };
-  const legs = [[-0.12, 0.16], [0.12, 0.16], [-0.12, -0.17], [0.12, -0.17]].map(([x, z]) => { const p = new T.Group(); p.position.set(x, 0.3, z); rig.add(p);
-    part(p, 0.12, 0.3, 0.12, PAL.camel, 0, -0.3, 0); part(p, 0.135, 0.06, 0.135, PAL.hoof, 0, -0.3, 0); return p; });
-  part(rig, 0.44, 0.3, 0.58, PAL.camel, 0, 0.26, -0.01); part(rig, 0.36, 0.05, 0.46, PAL.camelL, 0, 0.235, 0);
-  part(rig, 0.3, 0.16, 0.2, PAL.camel2, 0, 0.53, -0.15); part(rig, 0.19, 0.08, 0.13, PAL.camel2, 0, 0.67, -0.15);
-  part(rig, 0.27, 0.13, 0.18, PAL.camel2, 0, 0.53, 0.09); part(rig, 0.16, 0.07, 0.11, PAL.camel2, 0, 0.64, 0.09);
-  const np = new T.Group(); np.position.set(0, 0.46, 0.22); np.rotation.x = 0.28; rig.add(np);
-  part(np, 0.17, 0.36, 0.17, PAL.camel, 0, 0, 0); part(np, 0.24, 0.08, 0.24, PAL.scarf, 0, 0.03, 0); part(np, 0.07, 0.15, 0.035, PAL.scarf, 0.08, -0.08, 0.12);
-  const hp = new T.Group(); hp.position.set(0, 0.8, 0.33); rig.add(hp);
-  part(hp, 0.32, 0.27, 0.3, PAL.camel, 0, 0, 0); part(hp, 0.25, 0.14, 0.15, PAL.camelL, 0, 0.01, 0.16);
-  [-1, 1].forEach((s) => part(hp, 0.035, 0.03, 0.02, "#9b6a52", s * 0.05, 0.1, 0.236)); part(hp, 0.09, 0.018, 0.012, "#7a3f3a", 0, 0.045, 0.236);
-  const eyes = [-1, 1].map((s) => { const eg = new T.Group(); eg.position.set(s * 0.075, 0.155, 0.152); hp.add(eg);
-    part(eg, 0.09, 0.11, 0.025, "#ffffff", 0, -0.055, 0); part(eg, 0.056, 0.075, 0.016, PAL.eye, 0, -0.04, 0.012); part(eg, 0.022, 0.022, 0.01, "#ffffff", s * 0.012, 0.005, 0.022); return eg; });
-  [-1, 1].forEach((s) => part(hp, 0.055, 0.03, 0.012, PAL.cheek, s * 0.125, 0.07, 0.152));
-  const ears = [-1, 1].map((s) => { const ep = new T.Group(); ep.position.set(s * 0.13, 0.24, -0.06); ep.userData.s = s; hp.add(ep);
-    part(ep, 0.06, 0.11, 0.06, PAL.camel2, 0, 0, 0); part(ep, 0.034, 0.07, 0.01, "#f6b5a6", 0, 0.015, 0.031); return ep; });
-  part(hp, 0.1, 0.06, 0.12, PAL.camel2, 0, 0.26, 0);
-  const tp = new T.Group(); tp.position.set(0, 0.44, -0.3); rig.add(tp); part(tp, 0.045, 0.16, 0.045, PAL.camel, 0, -0.16, 0); part(tp, 0.07, 0.07, 0.07, PAL.camel2, 0, -0.22, 0);
-  const blob = K.blob(0.42, 0.3); g.add(blob);
-  const st = { yaw: 0, yawT: 0, hopY: 0, sq: 1, blink: 0, nb: 1.5, happy: 0, nod: 0, shake: 0, ear: 0, spin: 0, lean: 0, lunge: 0, ph: 0, hold: 0 };
+  const grp = (par, x, y, z) => { const o = new T.Group(); o.position.set(x, y, z); par.add(o); return o; };
+  const SKIN = "#f5bf9b", HAIR = PAL.hair || "#2a1d26";
+  // Сахиус дүрийн харьцаа: том толгой, бөөрөнхий бие (дээл), богино зузаан гар хөл, том алга, том гутал; толгой+малгай ≈ 50%, өндөр ≈ 1.4
+  // хөл: монгол гутал (дээшээ эргэсэн хошуу, бараан ул, алтан тууз)
+  const legs = [-1, 1].map((s) => { const p = grp(rig, s * 0.1, 0.2, 0);
+    part(p, 0.12, 0.1, 0.12, PAL.pants, 0, -0.02, 0); part(p, 0.14, 0.17, 0.15, PAL.boot, 0, -0.18, 0); part(p, 0.146, 0.026, 0.156, PAL.trim, 0, -0.045, 0);
+    part(p, 0.15, 0.045, 0.21, "#3a2420", 0, -0.2, 0.025); const toe = grp(p, 0, -0.165, 0.1); toe.rotation.x = -0.8; part(toe, 0.11, 0.08, 0.1, PAL.boot, 0, 0, 0.012); return p; });
+  // дээл: хормой (хар хөх тууз, алтан зураас), цээж, бүс, энгэр, товч, зах
+  part(rig, 0.46, 0.26, 0.4, PAL.deel, 0, 0.14, 0); part(rig, 0.47, 0.06, 0.41, PAL.deelD, 0, 0.13, 0); part(rig, 0.474, 0.014, 0.414, PAL.trim, 0, 0.182, 0);
+  part(rig, 0.42, 0.3, 0.34, PAL.deel, 0, 0.38, 0); part(rig, 0.44, 0.085, 0.36, PAL.sash, 0, 0.37, 0);
+  part(rig, 0.065, 0.065, 0.04, PAL.sash, 0.15, 0.38, 0.19); part(rig, 0.05, 0.14, 0.02, PAL.sash, 0.165, 0.25, 0.212);
+  { const lp = grp(rig, -0.09, 0.56, 0.176); lp.rotation.z = -0.71; part(lp, 0.042, 0.28, 0.012, PAL.trim, 0, -0.14, 0); }
+  part(rig, 0.038, 0.24, 0.012, PAL.trim, -0.17, 0.15, 0.206);
+  [[0, 0.655], [-0.09, 0.56], [-0.17, 0.47]].forEach(([x, y]) => part(rig, 0.036, 0.036, 0.014, PAL.trim, x, y, 0.178));
+  part(rig, 0.22, 0.05, 0.2, PAL.trim, 0, 0.655, 0);
+  // гар: богино зузаан ханцуй (бугуйдаа хар хөх тууз), том алга
+  const arms = [-1, 1].map((s) => { const a = grp(rig, s * 0.265, 0.645, 0); a.userData.s = s;
+    part(a, 0.13, 0.22, 0.15, PAL.deel, 0, -0.2, 0); part(a, 0.15, 0.06, 0.165, PAL.deelD, 0, -0.245, 0); part(a, 0.12, 0.11, 0.12, SKIN, 0, -0.345, 0); return a; });
+  // толгой: нүүр, том нүд (цагаан, хүрэн солонгон бүрхүүл, хүүхэн хараа, хоёр гялбаа), зузаан хөмсөг, хамар, инээсэн ам, хацар, чих, үс
+  const hp = grp(rig, 0, 0.68, 0), mB = K.geo("hmB", () => new T.BoxGeometry(1, 1, 1)); part(hp, 0.4, 0.36, 0.36, SKIN, 0, 0, 0);
+  const eyes = [-1, 1].map((s) => { const eg = grp(hp, s * 0.092, 0.15, 0.178);
+    part(eg, 0.104, 0.124, 0.02, "#ffffff", 0, -0.062, 0); part(eg, 0.078, 0.096, 0.014, "#8a4a22", 0, -0.05, 0.009); part(eg, 0.042, 0.052, 0.01, "#1a0f12", 0, -0.03, 0.016);
+    part(eg, 0.028, 0.028, 0.008, "#ffffff", 0.014, 0.002, 0.022); const sp = new T.Mesh(mB, K.m("#ffffff", { r: 0.5 })); sp.scale.set(0.014, 0.014, 0.008); sp.position.set(-0.016, -0.034, 0.026); eg.add(sp); return eg; });
+  const brows = [-1, 1].map((s) => part(hp, 0.09, 0.026, 0.014, HAIR, s * 0.092, 0.232, 0.18));
+  part(hp, 0.046, 0.034, 0.024, "#efae88", 0, 0.09, 0.182);
+  // ам: «◡» инээсэн ам — дээд мөр өргөн (шүдтэй), доод мөр нарийн (хэлтэй), хоёр үзүүр нь дээшээ (алдахад урвуу эргэж «◠» болно)
+  const mouth = grp(hp, 0, 0.056, 0.181), mM = K.m("#962c3e", { r: 0.6 });
+  const mPart = (w, h, x, y, z, mt) => { const m = new T.Mesh(mB, mt); m.scale.set(w, h, 0.012); m.position.set(x, y, z); mouth.add(m); return m; };
+  mPart(0.1, 0.022, 0, 0.003, 0, mM); mPart(0.066, 0.02, 0, -0.014, 0, mM); mPart(0.018, 0.022, -0.055, 0.014, 0, mM); mPart(0.018, 0.022, 0.055, 0.014, 0, mM);
+  const teeth = mPart(0.082, 0.011, 0, 0.0075, 0.003, K.m("#ffffff", { r: 0.5 })); mPart(0.044, 0.012, 0, -0.014, 0.003, K.m("#e0607a", { r: 0.6 }));
+  [-1, 1].forEach((s) => { part(hp, 0.064, 0.036, 0.01, "#ff9f9f", s * 0.145, 0.062, 0.18); part(hp, 0.036, 0.075, 0.055, SKIN, s * 0.21, 0.1, 0); });
+  part(hp, 0.42, 0.09, 0.38, HAIR, 0, 0.3, -0.005); part(hp, 0.42, 0.24, 0.09, HAIR, 0, 0.11, -0.155); [-1, 1].forEach((s) => part(hp, 0.038, 0.13, 0.24, HAIR, s * 0.201, 0.2, -0.05));
+  [[-0.12, 0.285, 0.12], [0, 0.275, 0.14], [0.12, 0.285, 0.12]].forEach(([x, y, w]) => part(hp, w, 0.07, 0.04, HAIR, x, y, 0.175));
+  // малгай: өргөн хар хормой (алтан зураас), шовгор шар орой (тоглоомон шооны дээд талыг нарийсгасан), улаан залаа, ард нь хоёр тууз
+  const taper = (w, h, d, k) => K.geo(`htaper|${w}|${h}|${d}|${k}`, () => { const geo = K.toyGeo(w, h, d, Math.min(w, h, d) * 0.35).clone(), p = geo.attributes.position, n = geo.attributes.normal, c = geo.attributes.color, sl = (1 - k) * (w + d) / 4 / h;
+    for (let i = 0; i < p.count; i++) { const f = 1 - (1 - k) * p.getY(i) / h; p.setX(i, p.getX(i) * f); p.setZ(i, p.getZ(i) * f);
+      const nx = n.getX(i), nz = n.getZ(i), ny = n.getY(i) + Math.hypot(nx, nz) * sl, l = Math.hypot(nx, ny, nz) || 1, v = 1 + Math.max(0, ny / l) * 0.26 - Math.max(0, -ny / l) * 0.16 + (p.getY(i) / h - 0.5) * 0.08;
+      n.setXYZ(i, nx / l, ny / l, nz / l); c.setXYZ(i, v, v, v); }
+    return geo; });
+  const hat = grp(hp, 0, 0.35, -0.01); hat.rotation.x = -0.1;
+  part(hat, 0.5, 0.085, 0.46, PAL.hatB, 0, 0, 0); part(hat, 0.506, 0.016, 0.466, PAL.trim, 0, 0.074, 0);
+  { const cr = new T.Mesh(taper(0.33, 0.2, 0.3, 0.48), K.m(PAL.hatC, { r: 0.7, vc: true })); cr.position.set(0, 0.065, 0); cr.castShadow = true; hat.add(cr); }
+  part(hat, 0.1, 0.075, 0.1, PAL.knot, 0, 0.25, 0); part(hat, 0.06, 0.06, 0.06, PAL.knot, 0, 0.31, 0);
+  const ribs = [-1, 1].map((s) => { const r = grp(hat, s * 0.06, 0.02, -0.23); part(r, 0.05, 0.19, 0.016, PAL.knot, 0, -0.19, 0); return r; });
+  const blob = K.blob(0.5, 0.3); g.add(blob);
+  const st = { yaw: 0, yawT: 0, hopY: 0, sq: 1, blink: 0, nb: 1.5, happy: 0, nod: 0, shake: 0, ear: 0, spin: 0, lean: 0, lunge: 0, ph: 0, hold: 0, push: 0, cheer: 0, wow: 0, oops: 0 };
   const H = { g, st, rig, head: hp, cell: W.home, carry: [] };
   const wrap = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
   const hA = new T.Vector3(), hB = new T.Vector3();
@@ -590,20 +617,24 @@ function hero(W) {
   H.place = (c) => { hop = null; pend = null; route = []; onArrive = null; H.cell = c; cpos(c, g.position); st.yaw = st.yawT = W.faceYaw(); st.hold = 0; };
   // китийн баатрын гэрээ: set, goTo, happy, dance, oops, nod, wow, look
   H.set = (p) => H.place(p && p.cell ? p.cell : W.home);
-  H.goTo = (p, done) => K.tween(0.05, () => {}, done); // Ботго өөрийн байрандаа баярлана (замын чулуугүй ертөнц)
+  H.goTo = (p, done) => K.tween(0.05, () => {}, done); // Баатар өөрийн байрандаа баярлана (замын чулуугүй ертөнц)
   H.look = () => {};
   const pt = (d, fn) => K.pt(d, fn);
   H.bounce = async (h = 0.4) => { await pt(0.08, (k) => { st.sq = lerp(1, 0.82, k); }); await pt(0.3, (k) => { st.hopY = h * Math.sin(Math.PI * k); st.sq = k < 0.3 ? lerp(0.82, 1.14, k / 0.3) : lerp(1.14, 1, (k - 0.3) / 0.7); }); st.hopY = 0; await pt(0.18, (k) => { st.sq = 1 - Math.sin(Math.PI * k) * 0.12; }); st.sq = 1; };
-  H.happy = () => { pt(1.0, (k) => { st.happy = Math.sin(k * Math.PI); }); H.bounce(0.42).then(() => H.bounce(0.28)); };
-  H.dance = async () => { st.happy = 1; const sp = pt(0.9, (k) => { st.spin = ease(k) * TAU; }); await H.bounce(0.6); await sp; st.spin = 0; await H.bounce(0.35); st.happy = 0; };
-  H.oops = () => pt(0.8, (k) => { st.shake = k; st.ear = Math.sin(k * Math.PI) * 0.9; }).then(() => { st.shake = 0; st.ear = 0; });
+  H.happy = () => { pt(1.0, (k) => { st.happy = Math.sin(k * Math.PI); st.cheer = Math.min(1, Math.sin(k * Math.PI) * 1.6); }); H.bounce(0.42).then(() => H.bounce(0.28)); };
+  H.dance = async () => { st.happy = 1; st.cheer = 1; const sp = pt(0.9, (k) => { st.spin = ease(k) * TAU; }); await H.bounce(0.6); await sp; st.spin = 0; await H.bounce(0.35); st.happy = 0; st.cheer = 0; };
+  H.oops = () => pt(0.9, (k) => { st.shake = k; st.oops = Math.min(1, k / 0.18, (1 - k) / 0.25); }).then(() => { st.shake = 0; st.oops = 0; });
   H.nod = () => pt(0.6, (k) => { st.nod = Math.sin(k * TAU * 2) * 0.25 * (1 - k); }).then(() => { st.nod = 0; });
-  H.wow = () => { pt(0.8, (k) => { st.ear = -Math.sin(k * Math.PI) * 0.7; }); H.bounce(0.25); };
-  H.strike = (c, onHit) => { H.face(c); let hit = false; pt(0.36, (k) => { st.lean = k < 0.45 ? -0.28 * Math.sin((k / 0.45) * HP) : 0; st.lunge = k < 0.45 ? -0.05 * k / 0.45 : 0.16 * Math.sin(((k - 0.45) / 0.55) * Math.PI);
-    if (!hit && k >= 0.6) { hit = true; onHit?.(); } }).then(() => { st.lean = 0; st.lunge = 0; if (!hit) onHit?.(); }); };
-  H.carryAdd = (o) => { const n = H.carry.length; rig.add(o); o.userData.cargo = true; o.position.set(0, 0.7 + n * 0.3, -0.04); o.rotation.set(0, 0, 0); H.carry.push(o); };
-  // heroBox — камерын «идэвхтэй хэсэг»-т Ботгыг багтаах хайрцаг (арлын координат)
-  H.box = () => { const c = H.cell, y = W.top(c); return { x: c.x, z: c.z, y0: y, y1: y + 1.3, rx: 0.4, rz: 0.4 }; };
+  H.wow = () => { pt(0.8, (k) => { st.wow = Math.min(1, Math.sin(k * Math.PI) * 1.5); }); H.bounce(0.25); };
+  // strike — хоёр гараараа түлхэх (эхлээд хойш бэлдэж, дараа нь урагш)
+  H.strike = (c, onHit) => { H.face(c); let hit = false; pt(0.36, (k) => { st.lean = k < 0.45 ? -0.22 * Math.sin((k / 0.45) * HP) : 0; st.lunge = k < 0.45 ? -0.05 * k / 0.45 : 0.16 * Math.sin(((k - 0.45) / 0.55) * Math.PI);
+    st.push = k < 0.45 ? -0.35 * Math.sin((k / 0.45) * HP) : Math.sin(((k - 0.45) / 0.55) * Math.PI);
+    if (!hit && k >= 0.6) { hit = true; onHit?.(); } }).then(() => { st.lean = 0; st.lunge = 0; st.push = 0; if (!hit) onHit?.(); }); };
+  // carryAt(n, out) — үүрсэн n дэх шооны байр (rig-ийн координат): малгайн орой дээр тэнцвэрлэн тавина (хүүхэд камераас харна)
+  H.carryAt = (n, out = new T.Vector3()) => out.set(0, 1.35 + n * 0.55, 0);
+  H.carryAdd = (o) => { const n = H.carry.length; rig.add(o); o.userData.cargo = true; H.carryAt(n, o.position); o.rotation.set(0, 0, 0); H.carry.push(o); };
+  // heroBox — камерын «идэвхтэй хэсэг»-т Баатрыг багтаах хайрцаг (арлын координат)
+  H.box = () => { const c = H.cell, y = W.top(c); return { x: c.x, z: c.z, y0: y, y1: y + 1.5 + Math.min(2, H.carry.length) * 0.5, rx: 0.42, rz: 0.42 }; };
   K.live(g, (dt, t) => {
     if (hop) { hop.t += dt / hop.dur; const k = Math.min(1, hop.t); cpos(hop.c, hB); g.position.lerpVectors(hA, hB, ease(k)); g.position.y += Math.sin(Math.PI * k) * hop.h;
       st.sq = k < 0.15 ? lerp(1, 0.86, k / 0.15) : k < 0.5 ? lerp(0.86, 1.1, (k - 0.15) / 0.35) : k < 0.9 ? lerp(1.1, 1, (k - 0.5) / 0.4) : lerp(1, 0.9, (k - 0.9) / 0.1); st.ph += dt * (slow ? 9 : 16);
@@ -612,22 +643,27 @@ function hero(W) {
     st.yaw += wrap(st.yawT - st.yaw) * (1 - Math.exp(-dt * 9)); g.rotation.y = st.yaw;
     st.nb -= dt; if (st.nb <= 0) { st.blink = 0.15; st.nb = 1.6 + Math.random() * 3; }
     let open = 1; if (st.blink > 0) { st.blink -= dt; open = 0.1; }
-    const ey = open * (1 - st.happy * 0.65); for (const e of eyes) e.scale.set(1, Math.max(0.08, ey), 1);
+    const ey = open * (1 - st.happy * 0.65) * (1 + st.wow * 0.18); for (const e of eyes) e.scale.set(1 + st.wow * 0.12, Math.max(0.08, ey), 1);
+    for (const b of brows) { b.position.y = 0.232 + st.wow * 0.022 + st.happy * 0.01; b.rotation.z = -Math.sign(b.position.x) * 0.32 * st.oops; }
+    mouth.scale.set(lerp(lerp(lerp(1, 1.22, st.happy), 0.78, st.wow), 0.62, st.oops), lerp(lerp(1 + st.happy * 0.6, 1.9, st.wow), -0.8, st.oops), 1); teeth.visible = st.wow < 0.3 && st.oops < 0.3;
     const br = Math.sin(t * 2.4);
     body.position.set(0, st.hopY + (hop ? 0 : br * 0.006), st.lunge); body.scale.set(1 / Math.sqrt(st.sq), st.sq, 1 / Math.sqrt(st.sq)); body.rotation.set(st.lean, st.spin, 0);
     hp.rotation.set(st.nod + Math.sin(t * 1.1) * 0.03, (st.shake > 0 ? Math.sin(st.shake * TAU * 2.5) * 0.45 * (1 - st.shake) : 0) + Math.sin(t * 0.7) * 0.08, Math.sin(t * 0.9) * 0.04);
-    for (const e of ears) e.rotation.z = e.userData.s * (0.35 + st.ear * 0.7 + Math.sin(t * 3 + e.userData.s) * 0.06);
-    tp.rotation.x = 0.3 + Math.sin(t * 2.6) * 0.35;
-    legs.forEach((p, i) => { p.rotation.x = hop ? Math.sin(st.ph + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55 : p.rotation.x * 0.8; });
-    const hk = Math.min(0.6, (g.position.y - (hop ? lerp(hA.y, hB.y, Math.min(1, hop.t)) : g.position.y)) * 0.6 + st.hopY * 0.5); blob.scale.set(0.42 * (1 - hk * 0.5), 0.42 * (1 - hk * 0.5), 1); blob.position.y = 0.02 - (hop ? g.position.y - lerp(hA.y, hB.y, Math.min(1, hop.t)) : 0);
+    // гар: дэвхцэж алхахад хөлийн эсрэг савлана; шоо үүрсэн бол тэнцвэрлэн дэлгэнэ; баярлах — дээш, гайхах — дэлгэх, түлхэх — урагш, алдах — баруун гар толгой руу
+    const load = H.carry.length > 0 || rig.children.some((o) => o.userData.cargo) ? 1 : 0;
+    for (const a of arms) { const s = a.userData.s; let rx = hop ? -Math.sin(st.ph + (s < 0 ? 0 : Math.PI)) * 0.5 : 0, rz = s * (0.12 + load * 0.75 + st.wow * 0.9 + st.cheer * 2.3);
+      rx -= st.push * 1.45; if (s < 0) { rx = lerp(rx, -2.6, st.oops); rz = lerp(rz, -0.5, st.oops); } a.rotation.x += (rx - a.rotation.x) * (1 - Math.exp(-dt * 18)); a.rotation.z += (rz - a.rotation.z) * (1 - Math.exp(-dt * 18)); }
+    legs.forEach((p) => { p.rotation.x = hop ? Math.sin(st.ph + (p.position.x < 0 ? 0 : Math.PI)) * 0.55 : p.rotation.x * 0.8; });
+    for (const r of ribs) r.rotation.x = 0.18 + (hop ? 0.35 : 0) + Math.sin(t * 2.4 + r.position.x * 20) * 0.08;
+    const hk = Math.min(0.6, (g.position.y - (hop ? lerp(hA.y, hB.y, Math.min(1, hop.t)) : g.position.y)) * 0.6 + st.hopY * 0.5); blob.scale.set(0.5 * (1 - hk * 0.5), 0.5 * (1 - hk * 0.5), 1); blob.position.y = 0.02 - (hop ? g.position.y - lerp(hA.y, hB.y, Math.min(1, hop.t)) : 0);
   });
-  W.K.X.tag(g, "Ботго");
+  W.K.X.tag(g, "Баатар");
   g.userData.ent = { kind: "hero" }; g.userData.pick = () => {};
   return H;
 }
 /* ======================= камер: HUD-ийн чөлөөт хэсэгт арлыг багтаана; арлыг 90°-аар эргүүлнэ ======================= */
 // Утас (богино тал ≤ 560px): идэвхтэй объект бүрийн нэг нүд ≥ MINPX CSS px (намхан хэвтээ дэлгэцэнд ≥ MINPXS). Бүтэн арал ингэж томрохгүй бол
-// камер «идэвхтэй хэсэг»-ийг (M.focus: даалгаврын шоо/объект, тавцан, Ботго) томруулж, HUD-ийн элемент бүрийн тэгш өнцөгтөөс зайлуулна.
+// камер «идэвхтэй хэсэг»-ийг (M.focus: даалгаврын шоо/объект, тавцан, Баатар) томруулж, HUD-ийн элемент бүрийн тэгш өнцөгтөөс зайлуулна.
 const MINPX = 64, MINPXS = 58;
 const HUDSEL = ".abk-top>.abk-b,.abk-prog,.abk-tools>.abk-b,.abk-hint,.abk-mute,.abv-card,.abv-chips>.abk-b,.abv-rot";
 const B8 = [[-1, 0, -1], [1, 0, -1], [-1, 0, 1], [1, 0, 1], [-1, 1, -1], [1, 1, -1], [-1, 1, 1], [1, 1, 1]];
@@ -717,7 +753,7 @@ function camRig(W) {
     return { pos: [tg.x + dir.x * d, tg.y + dir.y * d, tg.z + dir.z * d], target: [tg.x, tg.y, tg.z] };
   };
   let fitT = 1, fitK = "";
-  // дахин тааруулах түлхүүр: дэлгэц, HUD-ийн элементүүд, эргэлт; утсанд мөн идэвхтэй хэсэг (Ботго алхахад камер зөөлөн дагана)
+  // дахин тааруулах түлхүүр: дэлгэц, HUD-ийн элементүүд, эргэлт; утсанд мөн идэвхтэй хэсэг (Баатар алхахад камер зөөлөн дагана)
   W.refit = (force) => { const F = measure(), fb = F.small && W.focus ? W.focus() : null;
     const key = [F.w, F.h, F.L, F.T, F.R, F.B].map((n) => Math.round(n / 4)).join(",") + "|" + W.rot + "|" + F.rects.map((r) => r.map((n) => Math.round(n / 8)).join(",")).join(";")
       + "|" + (fb ? fb.map((b) => [b.x, b.z, b.y1].map((n) => Math.round(n * 2)).join(",")).join(";") : "");
@@ -775,7 +811,7 @@ function toys(W) {
       [[0, 0.42, 0, 0.13, 0.34, 0.13], [0, 0.2, 0, 0.42, 0.1, 0.13], [0, 0.12, 0, 0.26, 0.08, 0.13], [0, 0.05, 0, 0.1, 0.07, 0.13]].forEach(([x, y, z, sx, sy, sz]) => { const m = new T.Mesh(W.geo, M); m.position.set(x, y, z); m.scale.set(sx, sy, sz); g.add(m); });
       g.position.set(p[0], p[1] + 0.4, p[2]); g.traverse((q) => { q.raycast = () => {}; }); g.userData.mark = true; K.tg.add(g); marks.push(g); const y0 = g.position.y;
       K.live(g, (dt, t) => { g.position.y = y0 + Math.abs(Math.sin(t * 4 + i)) * 0.3; g.rotation.y = W.faceYaw(); }); }); };
-  // local(obj, dy) — объектын байрлал арлын координатаар (Ботго үүрсэн бол ч зөв)
+  // local(obj, dy) — объектын байрлал арлын координатаар (Баатар үүрсэн бол ч зөв)
   W.local = (o, dy = 0) => { const p = new T.Vector3(); o.getWorldPosition(p); W.isl.worldToLocal(p); p.y += dy; return [p.x, p.y, p.z]; };
 }
 
@@ -851,7 +887,7 @@ function setup(X, K, mode) {
   if (sc) { const s = K.sign("", { w: W.P0 ? 1.2 : 1.45, h: 0.62, post: 0 }); s.g.position.set(sc.x - 0.1, sc.h + 0.6, sc.z + 0.07); W.isl.add(s.g);
     s.g.userData.ent = { kind: "sign" }; s.g.userData.pick = () => {}; W.sign = s; }
   const rc = new T.Raycaster(), shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-  // Ботго эсвэл барьсан дүрс шоо/объектын өмнө байвал товшилт ард нь (≤2.4) буй объект руу очно — хүүхэд «Ботгыг биш, шоог» дарсан
+  // Баатар эсвэл барьсан дүрс шоо/объектын өмнө байвал товшилт ард нь (≤2.4) буй объект руу очно — хүүхэд «Баатрыг биш, шоог» дарсан
   W.hit = (ray) => { rc.ray.copy(ray); let soft = null, sd = 0;
     for (const h of rc.intersectObject(W.isl, true)) { if (!shown(h.object)) continue;
       for (let o = h.object; o && o !== X.g; o = o.parent) { const en = o.userData.ent; if (!en) continue; const r = typeof en === "function" ? en(h) : en; if (!r) continue;
@@ -919,7 +955,7 @@ const LMOOD = { letter: ["morning", "morning", "noon", "noon", "gold", "gold", "
 // cheb(a, b) — 8 чиглэлийн нүдний зай; nearAny(c, cells, d) — аль нэгээс нь ≤ d
 const cheb = (a, b) => Math.max(Math.abs(a.i - b.i), Math.abs(a.j - b.j));
 const nearAny = (c, cells, d) => !!c && cells.some((q) => cheb(c, q) <= d);
-// spots(n, ok, {need, near}) — тоглоомын объект байрлуулах сул нүднүүд: хоорондоо зэргэлдээгүй, бүгд Ботгод хүрэгдэх, need-ийн зорилтууд ч хүрэгдэх хэвээр.
+// spots(n, ok, {need, near}) — тоглоомын объект байрлуулах сул нүднүүд: хоорондоо зэргэлдээгүй, бүгд Баатарт хүрэгдэх, need-ийн зорилтууд ч хүрэгдэх хэвээр.
 // Утсанд бүтэн арал жижиг бол (W.tight) олон төвөөс туршиж хамгийн нягт бүлгийг (near — үргэлж харагдах нүднүүдийн хамт) сонгоно — камер тэднийг томруулж харуулна.
 function spots(W, n, ok, o = {}) {
   const need = o.need || [], near = o.near || [], H = W.H;
@@ -991,15 +1027,15 @@ P.letter = (X, sub, K) => {
     if (b.userData.ch !== t.ch) { G.bad(W.shk(b), badMsg(b)); return; }
     if (!b.userData.hits) wake(b); else gift(b);
   };
-  // товшилт: Ботго шоо руу очоод хамраараа түлхэнэ (даалгавар солигдвол юу ч хийхгүй)
+  // товшилт: Баатар шоо руу очоод гараараа түлхэнэ (даалгавар солигдвол юу ч хийхгүй)
   const mine = (b) => { if (!t || !b.parent || b.userData.dead || !G.play()) return; want = b; const c = b.userData.cell, my = K.gen;
     H.goNear(c, () => { if (K.gen !== my || want !== b || !b.parent || b.userData.dead) return; want = null; H.strike(c, () => hitBlock(b, my)); }, { force: true }); };
   const live = () => blocks.filter((b) => b.parent && !b.userData.dead);
   const M = {
     key: "abv.letter", levels: LLV.length, path,
-    title: "Ботгоны шоон арал — үсгэн шоо цуглуулах",
+    title: "Баатрын шоон арал — үсгэн шоо цуглуулах",
     goal: "Шоон арал дээрээс <b>зорилтот үсэгтэй шоог</b> олж цуглуулна: эхний товшилтоор шоо сэрж гэрэлтэнэ, дахин товшиход бэлэг шиг задарч 🧺 сагсанд орно. Эгшиг — <b style=\"color:#ef3f4f\">улаан</b>, гийгүүлэгч — <b style=\"color:#2f78ea\">цэнхэр</b>, тэмдэг — саарал. Дараа нь андуурагддаг үсэг (О/Ө, У/Ү, Ш/Щ), үгэн доторх үсэг, том ба жижиг үсэг, зургийн эхний авиа нэмэгдэнэ.",
-    steps: ["Самбарын үсэг эсвэл зургийг хараад авиаг нь дуудаарай", "Тэр үсэгтэй шоог товш — Ботго очиход шоо сэрж гэрэлтэнэ", "Дахин товшвол шоо бэлэг шиг задарч сагсанд орно — 5 шоо цуглуул", "Арлыг ↺ ↻ товчоор эргүүлж ар талыг нь харж болно"],
+    steps: ["Самбарын үсэг эсвэл зургийг хараад авиаг нь дуудаарай", "Тэр үсэгтэй шоог товш — Баатар очиход шоо сэрж гэрэлтэнэ", "Дахин товшвол шоо бэлэг шиг задарч сагсанд орно — 5 шоо цуглуул", "Арлыг ↺ ↻ товчоор эргүүлж ар талыг нь харж болно"],
     theory: "<b>Synthetic phonics + тоглоомоор суралцах.</b> Хүүхэд үсгийг хайж, дуудаж, «сэрээж» цуглуулах нь анхаарлыг удаан барина. Үсгийг китийн авиа заах дарааллаар (АМНСЭ → ОУЛРТ …) 7 бүлэгт хувааж, 4–6-р үед андуурагддаг хосыг, 7-р үед үгэн доторх үсгийг (ы, ь, ъ үгийн эхэнд ордоггүй), 8-р үед том, жижиг хэлбэр нь ялгаатай үсгийн харгалзааг, 9-р үед зургийн эхний авиаг (phonemic awareness) нэмсэн. Бүтэлгүйтэл байхгүй: 2 алдсаны дараа зөв шоог сумаар заана.<br><small>Гараас 1–9 товчоор шоо сонгож, ← → сумаар арлыг эргүүлнэ.</small>",
     chips: (lv) => { const L0 = LLV[lv - 1]; return L0.k === "case" ? [...CASE].slice(0, 6).map((c) => c + lc(c)) : L0.g >= 0 ? [...GROUPS[L0.g]].map((c) => (L0.k === "in" ? lc(c) : c)) : []; },
     lvName: (n) => { const L0 = LLV[n - 1]; return n + "-р үе · " + (L0.k === "in" ? "үгэн доторх үсэг" : L0.k === "case" ? "том, жижиг үсэг" : L0.g >= 0 ? GROUPS[L0.g] : "зураг"); },
@@ -1028,7 +1064,7 @@ P.letter = (X, sub, K) => {
         W.drop(b, c.h, null, 5, 0.15 + k * 0.13);
         K.live(b, (dt) => { b.rotation.y += wrapA(W.faceYaw() - b.rotation.y) * (1 - Math.exp(-dt * 6)); });
         blocks.push(b); });
-      hb = nearAny(H.cell, cs.filter(Boolean), 2) ? H.box() : null; // Ботго ойрхон бол камерт багтаана
+      hb = nearAny(H.cell, cs.filter(Boolean), 2) ? H.box() : null; // Баатар ойрхон бол камерт багтаана
       cardUpd(); K.later(0.9, () => K.say(M.say()));
     },
     tap(e) { if (e.kind === "letter") { mine(e.b); return true; } return false; },
@@ -1044,7 +1080,7 @@ P.letter = (X, sub, K) => {
     solveStep() { const b = live().find((o) => o.userData.ch === t?.ch); if (b) hitBlock(b); },
     keys: () => live().sort((a, b) => (W.scr(a)?.x || 0) - (W.scr(b)?.x || 0)),
     targets: () => live().map((b) => Object.assign({ name: disp(b.userData.ch), ok: b.userData.ch === t?.ch, hits: b.userData.hits, cell: [b.userData.cell.i, b.userData.cell.j] }, W.scr(b))),
-    // камерын идэвхтэй хэсэг (утсанд): энэ даалгаврын шоонуудын нүд (задарсан ч даалгавар дуустал тогтвортой), ойрхон бол Ботгын гэр
+    // камерын идэвхтэй хэсэг (утсанд): энэ даалгаврын шоонуудын нүд (задарсан ч даалгавар дуустал тогтвортой), ойрхон бол Баатрын гэр
     focus: () => { const o = blocks.filter((b) => b.userData.cell).map((b) => { const c = b.userData.cell; return { x: c.x, z: c.z, y0: c.h, y1: c.h + 0.95, rx: 0.5, rz: 0.5 }; });
       if (o.length && hb) o.push(hb); return o; },
     reads: () => [["Сагсанд", basket + " шоо"]],
@@ -1059,7 +1095,7 @@ P.word = (X, sub, K) => {
   const { W, H } = setup(X, K, "word"), T = X.T, path = Array(6).fill([0, 0, 0]);
   if (W.sign) W.sign.set("🧱 Үг");
   const pad = W.feat("p").sort((a, b) => a.x - b.x), padX = (pad[0].x + pad[pad.length - 1].x) / 2, padZ = pad[0].z, padY = pad[0].h;
-  const carryPos = new T.Vector3(0, 0.74, -0.04);
+  const carryPos = H.carryAt(0); // Баатрын малгайн орой дээр
   let t = null, pieces = [], slots = [], sx = [], slotCell = [], sc = 1, claimed = 0, placed = 0, queue = [], fetching = null, done = false, lastLv = 0, hb = null;
   const widthOf = (p) => ([...p].length <= 1 ? 0.86 : clamp(0.36 + 0.21 * [...p].length, 0.86, W.P0 ? 1.34 : 1.62)); // босоо утсанд захын нүднээс халихгүй
   const cardSlots = () => [...W.card.querySelectorAll(".abv-sl")];
@@ -1077,7 +1113,7 @@ P.word = (X, sub, K) => {
     if (b.userData.txt !== t.parts[claimed]) { G.bad(W.shk(b), `Энэ «${b.userData.txt}» байна — үгийг эхнээс нь удаан уншаарай 🙂`); return; }
     b.userData.claimed = true; b.userData.slot = claimed++; K.glow(b, true); sfx("blip"); queue.push(b); pump();
   };
-  // Ботго дараалсан шоонуудыг нэг нэгээр нь авчирна; даалгавар солигдвол (K.gen) хуучин дуудлагууд юу ч хийхгүй
+  // Баатар дараалсан шоонуудыг нэг нэгээр нь авчирна; даалгавар солигдвол (K.gen) хуучин дуудлагууд юу ч хийхгүй
   const pump = () => { if (fetching || done || !queue.length) return; const b = queue.shift(), my = K.gen; fetching = b;
     H.goNear(b.userData.cell, () => { if (K.gen !== my || fetching !== b || b.userData.inSlot || !b.parent) return;
       if (b.userData.cell && b.userData.cell.occ === b) b.userData.cell.occ = null; K.glow(b, false); H.rig.attach(b); b.userData.carried = true; b.userData.cargo = true; tone([[520, 0.06, "triangle", 0.07], [780, 0.08, "triangle", 0.06]]);
@@ -1119,9 +1155,9 @@ P.word = (X, sub, K) => {
     queue = queue.filter((q) => q !== b); if (fetching === b) { fetching = null; H.stop(); } K.glow(b, false); dropIn(b, true); return true; };
   const M = {
     key: "abv.word", levels: WLV.length, path,
-    title: "Ботгоны шоон арал — үгээр барих",
+    title: "Баатрын шоон арал — үгээр барих",
     goal: "Зургийн нэрийг <b>үе үеэр нь</b> (эхний үед үсгээр) дарааллаар нь сонгож тавцан дээр барина. Үг бүрэн болоход шоонууд тэр зүйлийн <b>шоон дүрс</b> болон хувирч, арал дээр үлдэнэ. Сүүлийн үед нөхцөл залгасан үгийг хэллэг дотор нь уншина.",
-    steps: ["Самбарын зургийг хараад нэрийг нь хэлээрэй", "Эхний үетэй шоог товш — Ботго авчирч тавцанд тавина", "Дараагийн үеүдийг дарааллаар нь товшиж үгийг бүрдүүл", "Үгээ алгадаж уншаад шинэ дүрсээ арал дээрээс хараарай"],
+    steps: ["Самбарын зургийг хараад нэрийг нь хэлээрэй", "Эхний үетэй шоог товш — Баатар авчирч тавцанд тавина", "Дараагийн үеүдийг дарааллаар нь товшиж үгийг бүрдүүл", "Үгээ алгадаж уншаад шинэ дүрсээ арал дээрээс хараарай"],
     theory: "<b>Үеэр нийлүүлэх (blending) + Montessori «хөдөлгөөнт цагаан толгой».</b> Хүүхэд үгийг үе бүрээр нь гараараа «барьж», дараа нь алгадаж уншина — авиа, үсэг, хөдөлгөөн гурвыг холбоно. 1-р үед нэг үетэй үгийг үсгээр, 2–4-р үед 2–4 үетэй үгийг үеэр, 5-р үед нэг нөхцөл залгасан үгийг («гүзээлзгэнэтэй бялуу») хэллэг дотор нь барина. Бүтээсэн зүйл бүр (үндсэн үгээрээ) арал дээр үлдэж, бусад тоглоомд ч харагдана — хүүхдийн «өөрийн ертөнц» өснө.<br><small>Гараас 1–9 товчоор шоо сонгоно. Хадгалалт: зөвхөн энэ төхөөрөмжид (localStorage).</small>",
     chips: (lv) => WLV[lv - 1].slice(0, 6).map((o) => o.e).filter((e) => e[0] !== "#"),
     lvName: (n) => n + "-р үе · " + (n === 1 ? "үсгээр" : n === WLV.length ? "нөхцөлтэй үг" : n + " үетэй үг"),
@@ -1130,7 +1166,7 @@ P.word = (X, sub, K) => {
     label: (tk) => tk.parts.join("-"),
     build(tk, S) {
       if (S.lv !== lastLv) { lastLv = S.lv; W.mood(LMOOD.word[S.lv - 1] || "morning", 1.4); }
-      H.stop(); H.dropCargo(); // өмнөх даалгаврын Ботгын нуруун дээрх шоо (K.tg-д биш) — хаяна
+      H.stop(); H.dropCargo(); // өмнөх даалгаврын Баатрын малгай дээрх шоо (K.tg-д биш) — хаяна
       t = tk; pieces = []; slots = []; claimed = 0; placed = 0; queue = []; fetching = null; done = false; W.mark([]);
       W.cells.forEach((c) => { if (c.occ === 1 || c.occ?.userData?.txt != null) c.occ = null; });
       W.faceGC(new Set(t.parts)); // хуучин үгийн үеийн бичгийн бүтцийг чөлөөлнө
@@ -1149,19 +1185,19 @@ P.word = (X, sub, K) => {
       hb = nearAny(H.cell, cs.filter(Boolean).concat(pad), 2) ? H.box() : null;
       cardUpd(); K.later(0.9, () => K.say(phrase(t)));
     },
-    // Ботго шоо зөөж байхад газар дарахад замаа алдахгүй; барьсан дүрс, самбарыг дарвал ердийн хариу
+    // Баатар шоо зөөж байхад газар дарахад замаа алдахгүй; барьсан дүрс, самбарыг дарвал ердийн хариу
     tap(e) { if (e.kind === "piece") { pick(e.b); return true; } if (e.kind === "model" || e.kind === "sign") return false; return !!(fetching || queue.length); },
     say: () => (t ? phrase(t) : ""),
     cue: () => (t ? t.parts.join("-") + (t.cap ? " · " + phrase(t) : "") : ""),
     hint(n) { if (!t || done) return; const b = pieces.find((p) => p.parent && !p.userData.inSlot && (p.userData.slot === placed || (!p.userData.claimed && p.userData.txt === t.parts[claimed])));
       if (n <= 1) { X.note("💡 Үгийг үеэр нь уншъя: " + t.parts.join(" - ")); K.say(t.parts.join(" "), 0.6); cardHl(placed); K.later(1.2, () => cardHl(99)); }
-      else if (b) { W.mark([W.local(b, b.userData.carried ? 0.5 : 0.62)]); K.glow(b, true); W.bnc(b, 0.35); X.note(b.userData.carried ? "💡 Ботго зөв шоог авч явж байна — хүлээгээрэй" : "💡 Сумтай шоог товшоорой"); } },
+      else if (b) { W.mark([W.local(b, b.userData.carried ? 0.5 : 0.62)]); K.glow(b, true); W.bnc(b, 0.35); X.note(b.userData.carried ? "💡 Баатар зөв шоог авч явж байна — хүлээгээрэй" : "💡 Сумтай шоог товшоорой"); } },
     autoHint: () => M.hint(2),
     solve() { let g = 0; while (t && !done && g++ < 12) if (!placeNow()) break; },
     solveStep() { placeNow(); },
     keys: () => pieces.filter((b) => b.parent && !b.userData.claimed).sort((a, b) => (W.scr(a)?.x || 0) - (W.scr(b)?.x || 0)),
     targets: () => pieces.filter((b) => b.parent && !b.userData.claimed).map((b) => Object.assign({ name: b.userData.txt, ok: !!t && b === nextPiece(), cell: [b.userData.cell.i, b.userData.cell.j] }, W.scr(b))),
-    // камерын идэвхтэй хэсэг (утсанд): энэ даалгаврын шоонуудын анхны нүд, тавцан, ойрхон бол Ботго (даалгаврын туршид тогтвортой)
+    // камерын идэвхтэй хэсэг (утсанд): энэ даалгаврын шоонуудын анхны нүд, тавцан, ойрхон бол Баатар (даалгаврын туршид тогтвортой)
     focus: () => { if (!t) return []; const bx = (c, h) => ({ x: c.x, z: c.z, y0: c.h, y1: c.h + h, rx: 0.5, rz: 0.5 });
       const o = pieces.map((b) => b.userData.cell).filter(Boolean).map((c) => bx(c, 0.95));
       const half = (sx[sx.length - 1] - sx[0]) / 2 + (widthOf(t.parts[t.parts.length - 1]) * sc) / 2 + 0.05; // тавцангаас зөвхөн нүхнүүдийн эзлэх хэсэг
@@ -1287,7 +1323,7 @@ P.sent = (X, sub, K) => {
     if (kind === "tree") { bx(0.16, 0.5, 0.16, "#a8683a", 0.25); bx(0.62, 0.5, 0.62, "#5fbf6a", 0.72); bx(0.38, 0.3, 0.38, "#86d97f", 1.08); bx(0.07, 0.07, 0.05, "#ff5a63", 0.8, 0.2, 0.32); }
     else { const pc = PAL.flower[(c.i + c.j) % PAL.flower.length]; bx(0.06, 0.34, 0.06, "#4f9a3a", 0.17); bx(0.16, 0.05, 0.08, "#6cc36a", 0.14, 0.09); [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]].forEach(([x, z]) => bx(0.12, 0.1, 0.12, pc, 0.4, x, z)); bx(0.09, 0.09, 0.09, "#ffd84d", 0.42); }
     if (!now) { g.scale.setScalar(0.001); K.grow(g, 1, 0.6); W.dust(c.x, c.h, c.z, 8, 0.5); K.fx.sparkle(W.wpos(g, 0.6), 10, "#d8ffd0", 0.4); tone([[523, 0.08, "triangle", 0.07], [784, 0.12, "triangle", 0.07]]); } return g; };
-  // Даалгавар бүрийн эхэнд ертөнцийг бүрэн сэргээнэ: Ботгын нуруун дээрх шоо, шувууны нислэг, загасны үсрэлт, хаалга, гал, нар
+  // Даалгавар бүрийн эхэнд ертөнцийг бүрэн сэргээнэ: Баатрын малгай дээрх шоо, шувууны нислэг, загасны үсрэлт, хаалга, гал, нар
   const resetWorld = () => {
     H.stop(); H.dropCargo(); cubes.length = 0; plants.length = 0; sunP = null;
     W.cells.forEach((c) => { if (c.occ === 1 || (c.occ && !c.occ.userData?.word)) c.occ = null; });
@@ -1334,7 +1370,7 @@ P.sent = (X, sub, K) => {
       const fin = () => { if (K.gen !== my || !g.parent) return; H.carryAdd(g); g.scale.setScalar(0.62); K.fx.sparkle(W.wpos(g, 0.3), 10, CUBEC[g.userData.col], 0.4); sfx("coin"); cnt++; cardUpd();
         if (cnt < s.n) { busyAct = false; return; }
         if (s.x === "home" && !now) H.goCell(W.home, () => { if (K.gen !== my) return; H.happy(); win(H.g, 1.6, my); }, { force: true }); else { if (s.x === "home") H.place(W.home); win(H.g, 1.6, my); } };
-      if (now) fin(); else { H.rig.attach(g); g.userData.cargo = true; const p0 = g.position.clone(), p1 = new T.Vector3(0, 0.7 + H.carry.length * 0.3, -0.04);
+      if (now) fin(); else { H.rig.attach(g); g.userData.cargo = true; const p0 = g.position.clone(), p1 = H.carryAt(H.carry.length);
         K.tween(0.35, (k) => { if (K.gen !== my) return; g.position.lerpVectors(p0, p1, ease(k)); g.position.y += Math.sin(Math.PI * k) * 0.5; }, () => { H.carry.includes(g) || fin(); }); }
       return; }
     if (v === "door") { W.door.set(true, now); K.fx.sparkle(W.wpos(W.door.g, 0.4), 14, "#ffe9a3", 0.4); win(W.door.g, 2, my); return; }
@@ -1348,13 +1384,13 @@ P.sent = (X, sub, K) => {
     if (v === "bird") { const to = s.a === "tree" ? [c.x, c.h + 1.95, c.z] : [W.ger.x, W.ger.y + 1.5, W.ger.z];
       if (now) { W.bird.fly(to, null, true); win(W.bird.g, 1.6, my); } else { busyAct = true; W.bird.fly(to, () => { if (K.gen !== my) return; W.bird.peck(); win(W.bird.g, 1.6, my); }); } return; }
   };
-  // goAct — Ботго очоод үйлдэнэ; даалгавар солигдвол (🔄, ➡, хамтрагчийн төлөв) хуучин дуудлагууд юу ч хийхгүй
+  // goAct — Баатар очоод үйлдэнэ; даалгавар солигдвол (🔄, ➡, хамтрагчийн төлөв) хуучин дуудлагууд юу ч хийхгүй
   const goAct = (e) => { busyAct = true; const c = e.cell, v = s.v, my = K.gen;
     if (v === "sun" || v === "bird") { H.wow(); react(e); return; }
     const toGer = v === "door" || (v === "go" && isGerE(e)), o = { slow: s.x === "slow", force: true };
     const after = () => { if (K.gen !== my || !G.play()) return; if (v === "plant" || v === "fire") H.strike(c, () => { if (K.gen === my) react(e); }); else react(e); };
     if (toGer) H.goCell(W.ger.front, after, o); else H.goNear(c, after, o); };
-  // барьсан дүрсээр гүйцэтгэх: Ботго талбай руу очиж баярлана; шувуу дүрсийн оройд суух; нар — нойрмог нар сэрнэ
+  // барьсан дүрсээр гүйцэтгэх: Баатар талбай руу очиж баярлана; шувуу дүрсийн оройд суух; нар — нойрмог нар сэрнэ
   const modelAct = (e) => { const g = e.obj, lot = g.userData.lot, my = K.gen; busyAct = true;
     if (s.v === "sun") { W.bnc(g, 0.3, 0.45); H.wow(); react({ kind: "sunp", cell: sunP?.userData.cell || lot }); return; }
     if (s.v === "bird") { H.wow(); const top = lot.h + 0.07 + (g.userData.top || 1) * g.scale.y + 0.03;
@@ -1373,7 +1409,7 @@ P.sent = (X, sub, K) => {
     return out; };
   const M = {
     key: "abv.sent", levels: SENTS.length + 1, path,
-    title: "Ботгоны шоон арал — өгүүлбэрээр амилуулах",
+    title: "Баатрын шоон арал — өгүүлбэрээр амилуулах",
     goal: "Самбар дээрх <b>богино өгүүлбэрийг</b> уншаад арал дээр гүйцэтгэнэ: мод, цэцэг тарих, хаалга нээх, гал асаах, шоо авах… Өгүүлбэр 2 үгээс 5 үг хүртэл уртасна. Сүүлийн үед эхлээд <b>үгсийг зөв дараалалд</b> оруулна. Өөрийн барьсан шоон дүрс (мод, гэр, шувуу…) ч тоглоомд оролцоно.",
     steps: ["Өгүүлбэрийг үг үгээр нь уншаарай (🔊 — дахин сонсох)", "Өгүүлбэрт юу хийхийг хэлснийг ол", "Арал дээрх тэр зүйлийг товш — ертөнц амилна", "5-р үед үгсийг дарааллаар нь сонгож өгүүлбэр бүтээ"],
     theory: "<b>Чиглүүлсэн унших (Guided Reading) + үйлдлээр ойлгох.</b> Хүүхэд өгүүлбэрийг уншаад биеэр гүйцэтгэх нь унших ойлголтыг (reading comprehension) шууд шалгана: зөв ойлгосон бол ертөнц хариу үйлдэл үзүүлнэ. Үг бүр уншигдах үед тодорно. Өгүүлбэрийн урт 2→5 үг; сүүлийн үе нь «өгүүлбэр том үсгээр эхэлж, цэгээр төгсөнө» гэсэн бүтцийг үгс эрэмбэлэх замаар заана — утга нь өөрчлөгдөхгүй өөр дарааллыг ч зөв гэж үзнэ.<br><small>Гараас 1–9 товчоор сонгож, ← → сумаар арлыг эргүүлнэ.</small>",
@@ -1402,7 +1438,7 @@ P.sent = (X, sub, K) => {
       if (!G.play()) return PROPK.includes(e.kind) || e.kind === "plant";
       // алдаа биш (саармаг) товшилтууд
       if (e.kind === "plant") { if (e.obj?.parent) K.fx.sparkle(W.wpos(e.obj, 0.5), 6, "#d8ffd0", 0.3); sfx("blip"); if (s.v === "plant") X.note("🌱 Энд аль хэдийн ургасан — өөр хүрэн хөрсийг товшоорой"); return true; }
-      if (e.kind === "cube" && e.obj?.userData.taken) { H.happy(); sfx("blip"); return true; } // Ботгын нуруун дээрх шоо
+      if (e.kind === "cube" && e.obj?.userData.taken) { H.happy(); sfx("blip"); return true; } // Баатрын малгай дээрх шоо
       if (s.v === "bird" && e.kind === "bird") { W.bird.peck(); X.note("🐦 Шувуу хаана суух вэ? Өгүүлбэрээс уншаад тэр газрыг товшоорой"); return true; }
       if (e.kind === "model") { if (modelOk(e)) { modelAct(e); return true; } return false; }
       if (valid(e)) { goAct(e); return true; }
@@ -1438,7 +1474,7 @@ P.sent = (X, sub, K) => {
       return targetsE().map((q) => { const p = X.project(new T.Vector3(q.tp[0], q.tp[1], q.tp[2]).applyMatrix4(W.isl.matrixWorld)); return { name: q.e.kind, ok: true, x: Math.round(p.x), y: Math.round(p.y), vis: p.vis, cell: q.e.cell ? [q.e.cell.i, q.e.cell.j] : null }; }); },
     // камерын идэвхтэй хэсэг (утсанд): зорилт(ууд) + ойрын объектууд (мод, гэр, нуур, шоо, хөрс, дүрс…) — хүүхэд хэд хэдэн зүйлээс
     // сонгоно, хариу нь дангаараа тодрохгүй. Хөршийн радиус 2 → 1 → 0: бүлэг ≤ 4 нүдэнд багтах хүртэл багасна. Ижил төрлийн олон зорилтоос
-    // (мод) Ботгод хамгийн ойрыг авна. Даалгаврын эхэнд нэг удаа тооцно (Ботго алхахад камер үсрэхгүй).
+    // (мод) Баатарт хамгийн ойрыг авна. Даалгаврын эхэнд нэг удаа тооцно (Баатар алхахад камер үсрэхгүй).
     focus: () => { if (!s || phase !== "act") return []; if (fcache) return fcache;
       let tc = []; targetsE().forEach((q) => { if (q.e.kind === "pond") tc.push(...W.pond.cells); else if (q.e.kind === "door" || q.e.kind === "ger") tc.push(...W.ger.cells); else if (q.e.cell) tc.push(q.e.cell); });
       if (!tc.length) return (fcache = []);
