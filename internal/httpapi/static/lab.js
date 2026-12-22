@@ -1089,6 +1089,7 @@ Flight Management System лаборатори|FMS-ийн CDU-д маршрут, 
 Татах хүчний лаборатори|Зүтгүүрийн зүтгэх шинж F(v): барьцалдалтын хязгаар, барьцалдалтын коэффициент хурдаас хамаарах, элс цацах; галт тэрэгний үндсэн эсэргүүцэл w = a + b·v + c·v², өгсүүр ба муруйн нэмэлт эсэргүүцэл, тооцоот өгсүүрт татах жин, тэнцвэрийн хурд.|locop.trac
 Зүтгүүрийн хөдөлгөөний лаборатори|Галт тэрэгний хөдөлгөөний тэгшитгэлийг замын профиль дээр интегралчлах: зүтгэх, гүйлт, тоормосны горим солиход v(s), t(s) муруй, хурдны хязгаар, тоормосны зам ба урьдчилан тоормослох цэг, хэсэг туулах хугацаа, хуваарь барих.|locop.run
 Зүтгүүрийн энергийн лаборатори|Нэг аяллын эрчим хүчний баланс: зүтгэлтийн ажил, эсэргүүцэл, тоормосны алдагдал, сул зогсолт, туслах хэрэгцээ; түлшний хувийн зарцуулалт (кг/10⁴ т·км), гүйлтийн цэгийг оновчлох эко жолоодлого, сэргээх тоормослолт, дизель ба цахилгаан зүтгүүрийн өртөг, CO₂.|locop.energy
+Вагон ба зүтгэх моторын бүтэц — 3D загвар|Ачааны вагоны бүтэц, зохион байгуулалт: их бие, тэрэг (хажуугийн хүрээ, рессорын дээд дам нуруу, пүрш, үрэлтийн унтраагуур), дугуйн хос, буксын зангилаа, автомат холбогч ба шингээгч аппарат, автомат тоормосны систем; зүтгэх цахилгаан моторыг задлах, хэмжих, угсрах — эд анги бүрийн техникийн хяналтын хэмжилт, тэнцэх эсэхийн шийдвэр, засварын дараалал.|prw.wagon,prb.brake,prm.motor
 `],
 ["railops", "Төмөр замын тээврийн удирдлага, зохион байгуулалт", "🚉", "#047857", `
 Галт тэрэгний хөдөлгөөний лаборатори|Нэг замт хэсгийн өртөөний жижүүрийн ажил: галт тэрэг хүлээн авах, явуулах маршрут бэлтгэх (сум, гэрлэн дохио), зөрлөг ба гүйцэлт зохион байгуулах, маршрутын зөрчлийн хүснэгт, өртөөний интервал, сэлгээний ажил, аюулгүйн шалгалт.|rail.move
@@ -1792,7 +1793,7 @@ const SN = {
   "prl.viral": "Сошиал сүлжээнд мэдээлэл тархах", "prl.poll": "Санал асуулгын алдааны хязгаар, хандлага", "prl.text": "Бичвэр ангилах (TF-IDF, Байес)", "prl.reput": "Оролцогч талууд ба нэр хүндийн индекс", "prl.crisis": "Хямралын 72 цаг: стратеги ба мэдэгдэл",
   "swk.interview": "Анхан шатны ярилцлага", "swk.triage": "Хүлээлгийн жагсаалт ба эрсдэлийн эрэмбэ", "swk.survey": "Судалгааны өгөгдөл: α, жин, хи-квадрат", "swk.poverty": "Ядуурлын индекс, Жини, зорилтот бүлэг", "swk.case": "Кейсийн үнэлгээ ба үйлчилгээний төлөвлөгөө",
   "psy.rt": "Урвалын хугацаа ба Хикийн хууль", "psy.attn": "Орон зайн анхаарлын дохионы туршилт", "psy.mem": "Богино хугацааны ойн хайлт", "psy.stroop": "Өнгө–үгийн зөрчил (Струп)", "psy.design": "Судалгааны загвар ба түүврийн хэмжээ", "psy.online": "Онлайн цуглуулалт ба цагийн нарийвчлал", "psy.stat": "t-тест, дисперсийн шинжилгээ, корреляц", "psy.viz": "Алдааны шугам ба харилцан үйлчлэлийн график",
-  "pro.otto": "Отто хөдөлгүүрийн 4 такт (3D)", "pro.car": "Машин задлах, угсрах (3D)",
+  "pro.otto": "Отто хөдөлгүүрийн 4 такт (3D)", "pro.car": "Машин задлах, угсрах (3D)", "prw.wagon": "Ачааны вагоны бүтэц, задлах, угсрах (3D)", "prm.motor": "Зүтгэх моторыг задлах, хэмжих, угсрах (3D)", "prb.brake": "Вагоны автомат агаарын тоормос (3D)",
   "stat.prob": "Гальтоны самбар ба χ² тохирол", "stat.dist": "MLE, Q–Q ба Колмогоров–Смирнов", "stat.test": "t, ANOVA, чадал ба 100 CI", "stat.reg": "Абрамсын хууль ба бетоны бат бэх", "stat.mva": "PCA, varimax ба Уордын кластер", "stat.ts": "SARIMA-г AIC-аар сонгож таамаглах", "stat.ml": "Насосны эвдрэлийн ангилагч", "stat.samp": "Хотын өрх: SRS, давхарга, кластер",
   "stde.deskr": "Notenspiegel, Kennzahlen ба Boxplot", "stde.spc": "Gage R&R, Attributkarte, EWMA/CUSUM", "stde.wirt": "VPI, Gini ба хүн амын пирамид DE–MN", "stde.umfrage": "Fragebogen: кодлох, α ба χ²", "stde.software": "R, Python, SPSS гаралт ба APA тайлан", "stde.prozess": "2^k DoE: эффект, S/N, баталгаажуулалт",
   "aphy.mech": "Мөргөлдөөн, инерцийн момент, прецесс", "aphy.thermo": "Хийн кинетик даралт ба CO₂ изотерм", "aphy.em": "Орны зураглал, Гельмгольц ба e/m", "aphy.optic": "Интерферометр, тор ба аберрац", "aphy.wave": "Акустик импеданс, Доплер ба DFT", "aphy.semi": "R(T), PN шилжилт ба C–V", "aphy.quant": "FDM түвшин, STM, Бальмер ба дифракц", "aphy.nucl": "B/A, задралын гинж ба γ-спектр", "aphy.plasma": "Вакуумын шахалт ба Ленгмюрын зонд", "aphy.instr": "Осциллограф, DMM, калибровк ба GUM",
@@ -1835,7 +1836,7 @@ const SF = {
   // Бизнес, нийгэм, хүмүүнлэг (lab-sim-bizk.js — эдгээрийн нийтлэг kit; өөрөө lab-sim-itk.js дээр суурилна)
   bizk: "lab-sim-bizk", badm: "lab-sim-badm", fin: "lab-sim-fin", mkt: "lab-sim-mkt", hrm: "lab-sim-hrm", opm: "lab-sim-opm", mgt: "lab-sim-mgt", ban: "lab-sim-ban", ibz: "lab-sim-ibz", pad: "lab-sim-pad", trd: "lab-sim-trd", tour: "lab-sim-tour", prl: "lab-sim-prl", swk: "lab-sim-swk", psy: "lab-sim-psy",
   // Мэргэжлийн 3D үзүүлэгч: lab-pro.js (window.SGPro) ← vendor/lab3d-r187.min.js (three r187 + post-processing, r128-аас тусдаа)
-  p3d: "vendor/lab3d-r187.min", prok: "lab-pro", pro: "lab-sim-pro",
+  p3d: "vendor/lab3d-r187.min", prok: "lab-pro", pro: "lab-sim-pro", pasm: "lab-pro-asm", prw: "lab-sim-prw", prm: "lab-sim-prm", prb: "lab-sim-prb",
   stat: "lab-sim-stat", stde: "lab-sim-stde", aphy: "lab-sim-aphy", enve: "lab-sim-enve", nano: "lab-sim-nano", cheng: "lab-sim-cheng", cproc: "lab-sim-cproc", coal: "lab-sim-coal", oilp: "lab-sim-oilp", mats: "lab-sim-mats", neng: "lab-sim-neng", sgie: "lab-sim-sgie",
 };
 // Бэлэн болоогүй хөдөлгүүр («sim») эсвэл туршилт («sim.mode»): каталогт бичигдсэн ч жагсаалтад гарахгүй.
@@ -1843,6 +1844,7 @@ const SF = {
 const PENDING = new Set([
   // 76 шинэ лаборатори (14 ангилал): нээгдсэн (2026-12-22) — bizk badm fin mkt hrm opm mgt ban ibz pad trd tour prl swk psy
   // 121 шинэ лаборатори (12 ангилал): нээгдсэн (2026-12-22) — stat stde aphy enve nano cheng cproc coal oilp mats neng sgie
+  // locomotive-11 (вагон, тоормос, зүтгэх мотор — SGPro/SGProAsm): нээгдсэн (2026-12-22)
   
   // 184 шинэ лаборатори (19 ангилал, 2026-12-20): хөдөлгүүр бэлэн болох тусам эндээс хасна
   
@@ -1857,7 +1859,7 @@ if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэл
 const SD = { abw: "abc", abs: "abc", abv: "abc", num: "abc", iq: "abc",
   cs: "itk", aint: "itk", sweng: "itk", cnet: "itk", csec: "itk", dsci: "itk", isys: "itk", itech: "itk", eleng: "itk", mmedia: "itk", iot: "itk", telco: "itk", wcomm: "itk", robai: "itk",
   bizk: "itk", badm: "bizk", fin: "bizk", mkt: "bizk", hrm: "bizk", opm: "bizk", mgt: "bizk", ban: "bizk", ibz: "bizk", pad: "bizk", trd: "bizk", tour: "bizk", prl: "bizk", swk: "bizk", psy: "bizk",
-  prok: "p3d", pro: "prok" };
+  prok: "p3d", pro: "prok", pasm: "prok", prw: "pasm", prm: "pasm", prb: "prok" };
 // «Тоглоомын лаборатори» (GameLab, /gamelab): хүүхдэд зориулсан тоглоомын салбарууд. /lab-д харагдахгүй, /gamelab-д зөвхөн эдгээр;
 // id нь ижил дүрмээр («mnread-3») тул хичээлийн «lab» хэсэг, холбоос хэвээр ажиллана (буруу хуудаснаас зөв рүү нь шилжүүлнэ).
 // Сервер (lab_catalog.go) энэ мөрийг уншина — нэрийг өөрчилбөл тэндхийг ч засна.
