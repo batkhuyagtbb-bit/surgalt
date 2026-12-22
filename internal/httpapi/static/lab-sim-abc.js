@@ -101,7 +101,8 @@ const KW = {};
 ].forEach(([ch, w, e, al = "", kind = ""]) => { KW[ch] = { w, e, a: [w, ...al.split(",").filter(Boolean)], kind }; });
 const hasKW = (ch) => typeof ch === "string" && Object.prototype.hasOwnProperty.call(KW, ch);
 // Авиа заах дараалал: 7 бүлэг × 5 үсэг (sound, trace)
-const GROUPS = ["АМНСЭ", "ОУЛРТ", "ИБГДХ", "ӨҮЗШЦ", "ЯЕЁЮЙ", "ВЖЧКП", "ФЩЫЬЪ"];
+// Сурах бичгийн (Монгол хэл 1, 1-2) үсэг заах дарааллаар: А Э И М С Р Х О У Ө Ү В Л Н Ш | Д Б Г Т Ц Ч З Ж Я Е Ё Ю П К Ф Щ (+ Й Ы Ь Ъ)
+const GROUPS = ["АЭИМС", "РХОУӨ", "ҮВЛНШ", "ДБГТЦ", "ЧЗЖЯЕ", "ЁЮПКФ", "ЩЙЫЬЪ"];
 // Үргэлжлэх авиа — эцэг эх «м-м-м» гэж сунгаж дуудна (synthetic phonics); бусад нь богино «б» (ж, з — шүүрэл-зогсох авиа тул сунгахгүй)
 const CONT = "влмнрсфхш";
 const sndOf = (ch) => { const c = String(ch).toLowerCase(); if (SIGNS.includes(c)) return "дуугүй тэмдэг"; return CONT.includes(c) ? `${c}-${c}-${c}` : c; };
@@ -192,8 +193,12 @@ const SFX = {
 function sfx(n) { const ac = audio(); if (!ac || prog.mute) return; try { SFX[n]?.(ac.currentTime + 0.01); } catch {} }
 
 /* ======================= хүний дуу: зөвхөн монгол дуу хоолой (орос/англи хоолой буруу дуудлага заана) ======================= */
-// ▼▼ БИЧЛЭГ ЗАЛГАХ ЦЭГ: { "м-м-м": "/static/audio/abc/m.mp3", "морь": "/static/audio/abc/mor.mp3" } — одоогоор хоосон
-const CLIPS = {};
+// Хүний бичлэг (abc_audio.go — хянагч админы «Үсгийн дуу» хэсэгт бичнэ): CLIPS — үгийн текст → url (K.say үгийг бичлэгээр уншина),
+// CLIPK — түлхүүр → url: «l-043c» (Энэ бол «м» үсэг — авиагаар нь), «w-043c» (морь), «p-say» (Одоо чи хэлээрэй!) …
+const CLIPS = {}, CLIPK = {};
+const clipKey = (p, ch) => p + "-" + String(ch).toLowerCase().codePointAt(0).toString(16).padStart(4, "0");
+const CLIPP = (async () => { try { const r = await fetch("/api/abc/clips", { credentials: "same-origin" }); const d = r.ok ? await r.json() : null;
+  for (const c of d?.items || []) if (c && typeof c.k === "string" && typeof c.url === "string" && c.url.startsWith("/abc-audio/")) { CLIPK[c.k] = c.url; if (c.g === "word" && typeof c.text === "string") CLIPS[c.text.toLowerCase()] = c.url; } } catch {} })();
 let VOICE = null, clipEl = null;
 const pickVoice = () => { try { VOICE = (window.speechSynthesis?.getVoices?.() || []).find((v) => /^mn([-_]|$)/i.test(v.lang || "")) || null; } catch { VOICE = null; } };
 try { pickVoice(); window.speechSynthesis?.addEventListener?.("voiceschanged", pickVoice); } catch {}
@@ -238,6 +243,121 @@ function speak(X, text, rate = 0.85) {
   if (SRV === true) { try { speechSynthesis.cancel(); } catch {} srvSay(say, rate); return true; } // серверийн neural хоолой төхөөрөмжийнхөөс илүү
   if (!VOICE) { mouthCue(text, rate); return false; }
   try { stopVoice(); const u = new SpeechSynthesisUtterance(say); u.voice = VOICE; u.lang = VOICE.lang; u.rate = rate; u.pitch = 1.08; u.onstart = () => mouthCue(say, rate); speechSynthesis.speak(u); return true; } catch { mouthCue(text, rate); return false; }
+}
+// Бичлэгийг WebAudio-оор тоглуулна (iPhone дээр хүрэлтээс хойш хугацааны дараа ч хаагдахгүй); нэг url-ыг нэг л удаа татна.
+const CLIPBUF = new Map();
+function clipBuf(url) {
+  let p = CLIPBUF.get(url);
+  if (!p) {
+    p = fetch(url, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error("clip " + r.status); return r.arrayBuffer(); })
+      .then((ab) => new Promise((res, rej) => { audio(); if (!AC) return rej(new Error("no audio")); const r = AC.decodeAudioData(ab, res, rej); if (r?.then) r.then(res, rej); }));
+    p.catch(() => CLIPBUF.delete(url)); CLIPBUF.set(url, p);
+  }
+  return p;
+}
+// playBuf(AudioBuffer, амны текст?) → Promise (дуусахад; дуугүй горимд шууд). stopVoice() тасалбал мөн шийдэгдэнэ.
+function playBuf(buf, text) {
+  return new Promise((res) => {
+    audio(); if (!AC || !buf || prog.mute) { if (text) mouthCue(text, 0.85); return res(false); }
+    const my = ++srvSeq, go = () => {
+      if (my !== srvSeq) return res(false);
+      try { srvSrc?.stop(); } catch {}
+      const s = AC.createBufferSource(); s.buffer = buf; s.connect(AC.destination); srvSrc = s;
+      let fin = false; const end = () => { if (!fin) { fin = true; res(true); } };
+      s.onended = end; setTimeout(end, buf.duration * 1000 + 400); s.start(); if (text) mouthCue(text, 0.85, buf.duration);
+    };
+    if (AC.state === "running") go(); else AC.resume().then(go, () => res(false));
+  });
+}
+// sayClip(түлхүүр, нөөц текст, амны текст?) → Promise<бичлэг тоглосон эсэх>: бичлэг байвал түүгээр, үгүй бол speak (TTS/сануулга).
+async function sayClip(X, key, fallback, mouth) {
+  await Promise.race([CLIPP, new Promise((r) => setTimeout(r, 1500))]);
+  const url = CLIPK[key];
+  if (url && !prog.mute) { try { stopVoice(); const buf = await clipBuf(url); return await playBuf(buf, mouth || fallback); } catch {} }
+  if (fallback) speak(X, fallback); return false;
+}
+const hasClip = (key) => !!CLIPK[key];
+// ---- Хүүхдийн дууг бичээд буцааж сонсгох (зөвхөн хөтөч дотор — серверт илгээхгүй, бичсэний дараа микрофоныг шууд хаана) ----
+// listen({max, wait, onLevel}) → Promise<{buf, dur} | null (дуу сонсогдсонгүй)> ; микрофон боломжгүй/татгалзсан бол Error("mic").
+const micOK = () => !!navigator.mediaDevices?.getUserMedia && !!(window.AudioContext || window.webkitAudioContext);
+// ---- Яриа танилт (хөтчийн Web Speech, mn-MN): уншсаныг текст болгож зорилттой харьцуулна ----
+// Chrome — Google, Edge — Microsoft-ын үйлчилгээгээр танина (хөтөч өөрөө илгээнэ). Дэмжихгүй (Safari, Firefox) эсвэл монгол хэл
+// танигдахгүй бол srBroken — дууны түвшнээр (listen) шалгах горим руу шилжинэ.
+const SRC = window.SpeechRecognition || window.webkitSpeechRecognition;
+let srBroken = false;
+const srOK = () => !!SRC && !srBroken;
+function recognize({ timeout = 8, onSpeech } = {}) {
+  return new Promise((res, rej) => {
+    stopVoice(); let r;
+    try { r = new SRC(); r.lang = "mn-MN"; r.interimResults = false; r.maxAlternatives = 5; r.continuous = false; } catch { srBroken = true; return rej(new Error("sr")); }
+    let out = null, done = false, tm = 0;
+    const fin = (v, err) => { if (done) return; done = true; clearTimeout(tm); MIC = null; try { r.abort(); } catch {} if (err) rej(err); else res(v); };
+    r.onresult = (e) => { const a = []; for (const rs of e.results) for (let i = 0; i < rs.length; i++) if (rs[i]?.transcript) a.push(rs[i].transcript); if (a.length) out = a; };
+    r.onspeechstart = () => onSpeech?.();
+    r.onerror = (e) => {
+      if (e.error === "not-allowed") fin(null, new Error("mic"));
+      else if (e.error === "no-speech" || e.error === "aborted") fin(null);
+      else { srBroken = true; fin(null, new Error("sr")); } // network, service-not-allowed, language-not-supported …
+    };
+    r.onend = () => fin(out);
+    MIC = { stop: () => fin(null) };
+    tm = setTimeout(() => { try { r.stop(); } catch {} setTimeout(() => fin(out), 800); }, timeout * 1000);
+    try { r.start(); } catch { srBroken = true; fin(null, new Error("sr")); }
+  });
+}
+// heardOK(танисан хувилбарууд, зорилтууд) — үг бүрийг уучлалтайгаар (хүүхдийн дуудлага, танигчийн алдаа) харьцуулна
+const srNorm = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яөү\s-]/g, " ").replace(/-/g, "").replace(/\s+/g, " ").trim();
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m || !n) return Math.max(m, n);
+  let p = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+  return p[n];
+}
+const srSim = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length, 1);
+function heardOK(alts, targets) {
+  for (const t of targets) {
+    const tw = srNorm(t).split(" ").filter(Boolean); if (!tw.length) continue;
+    for (const a of alts || []) {
+      const aw = srNorm(a).split(" ").filter(Boolean); if (!aw.length) continue;
+      if (srSim(aw.join(""), tw.join("")) >= 0.75) return true; // үгсийг нийлүүлж/салгаж танисан ч
+      let hit = 0; for (const w of tw) if (aw.some((x) => srSim(x, w) >= (w.length <= 3 ? 0.6 : 0.7))) hit++;
+      if (hit / tw.length >= (tw.length === 1 ? 1 : 0.75)) return true;
+    }
+  }
+  return false;
+}
+let MIC = null;
+function listen({ max = 4, wait = 5, onLevel } = {}) {
+  return new Promise(async (res, rej) => {
+    audio(); if (!AC || !micOK()) return rej(new Error("mic"));
+    stopVoice(); MIC?.stop();
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { return rej(new Error("mic")); }
+    const sr = AC.sampleRate, src = AC.createMediaStreamSource(stream), proc = AC.createScriptProcessor(2048, 1, 1), sink = AC.createGain(); sink.gain.value = 0;
+    src.connect(proc); proc.connect(sink); sink.connect(AC.destination);
+    const chunks = []; let n = 0, floor = 0, floorN = 0, start = -1, lastLoud = -1, done = false;
+    const stop = (out) => {
+      if (done) return; done = true; MIC = null;
+      try { proc.disconnect(); src.disconnect(); sink.disconnect(); } catch {} stream.getTracks().forEach((t) => t.stop()); onLevel?.(0);
+      if (!out) return res(null);
+      const from = Math.max(0, start - Math.round(sr * 0.15)), to = Math.min(n, lastLoud + Math.round(sr * 0.3)), len = to - from;
+      if (len < sr * 0.15) return res(null);
+      const buf = AC.createBuffer(1, len, sr), d = buf.getChannelData(0); let o = 0, pk = 0;
+      for (const c of chunks) { const c0 = o, c1 = o + c.length; o = c1; if (c1 <= from || c0 >= to) continue; for (let i = Math.max(from, c0); i < Math.min(to, c1); i++) { const v = c[i - c0]; d[i - from] = v; pk = Math.max(pk, Math.abs(v)); } }
+      if (pk > 0 && pk < 0.9) { const g = Math.min(6, 0.9 / pk); for (let i = 0; i < len; i++) d[i] *= g; } // чимээ багатай бичлэгийг тодруулна
+      res({ buf, dur: len / sr });
+    };
+    MIC = { stop: () => stop(false) };
+    proc.onaudioprocess = (e) => {
+      if (done) return; const x = e.inputBuffer.getChannelData(0), c = new Float32Array(x); chunks.push(c);
+      let s = 0; for (let i = 0; i < c.length; i++) s += c[i] * c[i]; const rms = Math.sqrt(s / c.length), t = n / sr; n += c.length;
+      if (t < 0.25) { floor += rms; floorN++; return; } // эхний 0.25 с — орчны чимээ
+      const thr = Math.max(0.012, (floor / Math.max(1, floorN)) * 3); onLevel?.(Math.min(1, rms / (thr * 4)));
+      if (rms > thr) { if (start < 0) start = n - c.length; lastLoud = n; }
+      if (start >= 0 && (n - lastLoud > sr * 0.9 || n - start > sr * max)) stop(true);
+      else if (start < 0 && t > wait) stop(false);
+    };
+  });
 }
 /* ======================= амны хөдөлгөөн: үсэг, үгийг дуудахад ам (уруул, шүд, хэл) хэрхэн хөдлөхийг харуулна ======================= */
 // Үсэг бүр → амны хэлбэр (viseme): o — ангайлт 0…1, w — өргөн (0.45 дугуй … 1.25 инээмсэглэл), r — уруулыг дугуйлах 0…1,
@@ -496,6 +616,13 @@ const CSS = `
 .abk-hint{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:14px;max-width:min(330px,calc(50% - 130px));padding:8px 13px;border-radius:16px;background:rgba(255,255,255,.93);box-shadow:0 8px 20px -10px rgba(60,40,20,.45);font:700 12.5px/1.35 Manrope,system-ui,sans-serif;color:#5b4a6b}
 .abk-hint b{display:block;font:800 21px/1.15 Manrope,system-ui,sans-serif;color:#3b2f4a;overflow-wrap:anywhere}
 .abk .abk-mute{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:18px}
+.abk .abk-mic{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:96px;width:82px;height:82px;font-size:38px;background:linear-gradient(180deg,#ffd3dc 0%,#ff8fa6 100%);box-shadow:0 6px 0 #e0607c,0 14px 24px -10px rgba(150,30,60,.55),inset 0 2px 0 rgba(255,255,255,.7)}
+.abk .abk-mic.ask{animation:abk-mic 1s ease-in-out infinite}
+.abk .abk-mic.rec{background:linear-gradient(180deg,#ff8a8a 0%,#ef3f4f 100%);box-shadow:0 6px 0 #b4232f,0 14px 24px -10px rgba(150,30,60,.6)}
+.abk .abk-mic.busy{opacity:.75}
+.abk .abk-said{position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + 96px);bottom:104px}
+.abk-lvl{position:absolute;inset:-8px;border-radius:30px;border:5px solid rgba(239,63,79,.55);transform:scale(var(--l,0));opacity:var(--o,0);transition:transform .08s,opacity .2s;pointer-events:none}
+@keyframes abk-mic{0%,100%{transform:scale(1)}50%{transform:scale(1.12);box-shadow:0 6px 0 #e0607c,0 0 0 14px rgba(255,143,166,.45)}}
 .abk-ov{position:absolute;inset:0;z-index:3;display:grid;place-items:center;padding:14px;overflow:auto;pointer-events:auto;background:radial-gradient(120% 90% at 50% 35%,rgba(255,248,225,.25),rgba(60,120,190,.42));-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:abk-fade .3s ease both}
 .abk-card{position:relative;width:min(700px,100%);margin:auto;padding:22px 20px 26px;border-radius:34px;background:linear-gradient(180deg,#fffdf7,#fff1d6);box-shadow:0 12px 0 #edcb92,0 34px 60px -22px rgba(60,35,10,.6),inset 0 3px 0 #fff;text-align:center;animation:abk-in .5s cubic-bezier(.3,1.5,.5,1) both}
 .abk-ttl{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 4px;font-size:clamp(20px,3.6vw,28px);letter-spacing:-.01em}
@@ -557,6 +684,8 @@ const CSS = `
   .abk-hint b{display:inline;margin-right:6px;font-size:17px}
   .abk-tools{bottom:12px;gap:12px}
   .abk-mute{right:8px;bottom:18px}
+  .abk .abk-mic{right:8px;bottom:154px;width:70px;height:70px;font-size:32px}
+  .abk .abk-said{right:86px;bottom:160px}
   .abk-card{padding:18px 12px 22px;border-radius:28px}
   .abk-path{gap:18px 10px;padding:38px 0 26px}
   .abk .abk-stone{width:66px;height:60px;font-size:25px}
@@ -565,7 +694,7 @@ const CSS = `
   .abk-stk-e{font-size:62px}
 }
 @media (max-height:520px){
-  .abk-top{top:6px;gap:8px}.abk-tools{bottom:8px;gap:12px}.abk-mute{bottom:8px}
+  .abk-top{top:6px;gap:8px}.abk-tools{bottom:8px;gap:12px}.abk-mute{bottom:8px}.abk .abk-mic{bottom:70px}.abk .abk-said{bottom:72px;right:84px}
   .abk .abk-b:not(.sm):not(.wide){width:56px;height:56px;border-radius:20px;font-size:26px}
   .abk .abk-b.sm{width:48px;height:48px;font-size:22px}
   .abk-prog{padding:4px 10px 4px 4px}.abk-lv{width:38px;height:38px;font-size:18px}.abk-dot{width:24px;height:24px;font-size:15px}
@@ -1078,9 +1207,12 @@ function kit(X) {
     if (lr) circ.push([0, -9, lr]);
     // одод (5) — алхаж хүрч болох газарт
     const starG = K.geo("estar", () => new T.OctahedronGeometry(0.42)), starM = K.m("#ffd23f", { e: "#ffb400", ei: 0.9, r: 0.3 }), stars = [];
-    for (let k = 0; stars.length < 5 && k < 400; k++) { const a = R() * TAU, d = 5 + R() * 13, x = Math.sin(a) * d, z = Math.cos(a) * d, h = hAt(x, z);
+    // o.items — одны оронд үсгийн шоо (үсгийн арал): хүрэхэд o.onItem(item)
+    const items = Array.isArray(o.items) && o.items.length ? o.items.slice(0, 8) : null, want = items ? items.length : 5, ico = items ? "🔤" : "⭐";
+    for (let k = 0; stars.length < want && k < 600; k++) { const a = R() * TAU, d = 5 + R() * 13, x = Math.sin(a) * d, z = Math.cos(a) * d, h = hAt(x, z);
       if (h > 3 || circ.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 1) || stars.some((s) => Math.hypot(s.x - x, s.z - z) < 4)) continue;
-      const m = mesh(starG, starM); m.position.set(x, h * STEP + 1, z); EG.add(m); const ph = R() * 6; stars.push({ m, x, z, got: false }); live(m, (dt, t) => { m.rotation.y = t * 2.4; m.position.y = hAt(x, z) * STEP + 1 + Math.sin(t * 2.5 + ph) * 0.18; }); }
+      const it = items ? items[stars.length] : null, m = it ? K.block(it.label, { w: 1.5, h: 1.1, d: 0.7, px: 0.6 }) : mesh(starG, starM), y0 = it ? 0.25 : 1, sp = it ? 0.9 : 2.4;
+      m.position.set(x, h * STEP + y0, z); EG.add(m); const ph = R() * 6; stars.push({ m, x, z, got: false, it }); live(m, (dt, t) => { m.rotation.y = t * sp; m.position.y = hAt(x, z) * STEP + y0 + Math.sin(t * 2.5 + ph) * 0.18; }); }
     // хаалга (бүх од олдоход онцлох газрын өмнө)
     const PZ = -9 + Math.max(lr, 1.5) + 2, portal = new T.Group(); portal.position.set(0, hAt(0, PZ) * STEP, PZ); portal.visible = false; EG.add(portal);
     const ring = mesh(K.geo("pring2", () => new T.TorusGeometry(1.3, 0.22, 10, 40)), K.m("#b392ff", { e: "#7b61ff", ei: 1 })); ring.position.y = 1.5; portal.add(ring);
@@ -1088,8 +1220,8 @@ function kit(X) {
     live(portal, (dt, t) => { ring.rotation.z = t; disc.material.opacity = 0.55 + Math.sin(t * 4) * 0.2; });
     // HUD: буцах, одны тоо, газрын нэр, жойстик
     const hud = X.hud(`<div class="abx"><button type="button" class="abx-b abx-back" data-x="back" aria-label="Тоглоом руу буцах">↩️</button>
-      <div class="abx-top"><b>${PL[0]} ${PL[1]}</b><span class="abx-st">⭐ 0 / ${stars.length}</span></div>
-      <div class="abx-tip">Одуудыг цуглуулаад хаалгаар гараарай!</div>
+      <div class="abx-top"><b>${PL[0]} ${PL[1]}</b><span class="abx-st">${ico} 0 / ${stars.length}</span></div>
+      <div class="abx-tip">${items ? "Үсгүүдийг олж цуглуулаад хаалгаар гараарай!" : "Одуудыг цуглуулаад хаалгаар гараарай!"}</div>
       <div class="abx-joy" aria-label="Ботгыг алхуулах"><i></i></div></div>`);
     if (!document.getElementById("abx-css")) { const st = document.createElement("style"); st.id = "abx-css"; st.textContent = `
 .abx{position:absolute;inset:0;pointer-events:none;font:800 15px/1.2 Manrope,system-ui,sans-serif;color:#3b2f4a;-webkit-user-select:none;user-select:none}
@@ -1123,7 +1255,8 @@ function kit(X) {
       o.onExit?.(won);
     };
     hud.querySelector('[data-x="back"]').addEventListener("click", (e) => { e.stopPropagation(); sfx("tap"); stop(false); });
-    K.say(PL[1] + "! Одуудыг цуглуулаарай.", 0.85); X.note(`${PL[0]} Шинэ газар: «${PL[1]}» — ${stars.length} одыг олж цуглуулаад хаалгаар гараарай!`);
+    if (items) { K.clip("p-trip", PL[1] + "! Үсгүүдийг олж цуглуулаарай."); X.note(`${PL[0]} Шинэ газар: «${PL[1]}» — ${stars.length} үсгийг олж, дуудлагыг нь сонсоод хаалгаар гараарай!`); }
+    else { K.say(PL[1] + "! Одуудыг цуглуулаарай.", 0.85); X.note(`${PL[0]} Шинэ газар: «${PL[1]}» — ${stars.length} одыг олж цуглуулаад хаалгаар гараарай!`); }
     live(EG, (dt) => {
       if (done) return;
       let mx = jx, mz = jz; for (const k of keys) { mx += KM[k][0]; mz += KM[k][1]; }
@@ -1138,8 +1271,8 @@ function kit(X) {
       const gy = hAt(hp.x, hp.z) * STEP; hp.y += (gy - hp.y) * Math.min(1, dt * 14); hero.g.position.set(hp.x, hp.y, hp.z);
       const zz = X.size(), por = zz.w / zz.h < 0.9; // босоо дэлгэцэнд илүү холоос, дээрээс — эргэн тойрон харагдана
       X.view([hp.x, hp.y + (por ? 9.5 : 6.6), hp.z + (por ? 12.5 : 10)], [hp.x, hp.y + 0.8, hp.z - (por ? 2.5 : 1.6)]);
-      for (const s of stars) if (!s.got && Math.hypot(s.x - hp.x, s.z - hp.z) < 1.15) { s.got = true; got++; K.fx?.sparkle?.([s.x, s.m.position.y, s.z], 24); sfx("coin"); K.trash ? K.trash(s.m) : (s.m.visible = false);
-        $st.textContent = `⭐ ${got} / ${stars.length}`; $st.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 380 });
+      for (const s of stars) if (!s.got && Math.hypot(s.x - hp.x, s.z - hp.z) < 1.15) { s.got = true; got++; K.fx?.sparkle?.([s.x, s.m.position.y, s.z], 24); sfx("coin"); K.trash ? K.trash(s.m) : (s.m.visible = false); if (s.it) { try { o.onItem?.(s.it); } catch (err) { console.error(err); } }
+        $st.textContent = `${ico} ${got} / ${stars.length}`; $st.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 380 });
         if (got >= stars.length) { portal.visible = true; K.grow?.(portal); sfx("fanfare"); $tip.textContent = "✨ Хаалга нээгдлээ — хаалга руу ор!"; K.say("Хаалга нээгдлээ!", 0.85); } }
       if (portal.visible && Math.hypot(hp.x, hp.z - PZ) < 1.3) { sfx("whoosh"); stop(true); }
     });
@@ -1454,6 +1587,9 @@ function kit(X) {
   K.ding = () => sfx("ding"); K.bum = () => sfx("boop"); K.fanfare = () => sfx("fanfare"); K.coin = () => sfx("coin"); K.pop = () => sfx("pop"); K.sfx = sfx;
   K.onNoVoice = null;
   K.say = (text, rate, asked) => { const ok = speak(X, text, rate); if (!ok && asked) K.onNoVoice?.(text); return ok; };
+  // Хүний бичлэг (CLIPK): K.clip(түлхүүр, нөөц текст, амны текст?) → Promise<тоглосон эсэх>; K.listen — хүүхдийн дууг бичих
+  K.clip = (key, fb, mouth) => sayClip(X, key, fb, mouth); K.hasClip = hasClip; K.clipKey = clipKey; K.clipsReady = CLIPP;
+  K.listen = listen; K.playBuf = playBuf; K.micOK = micOK;
   try { MOUTH = X.hud ? mouthPanel(X) : null; } catch (err) { console.error(err); MOUTH = null; } // үсэг, үг дуудахад амны хөдөлгөөн
 
   /* ---------- камер: хүрээг HUD-ийн зайтай дэлгэцэнд багтаана (босоо дэлгэцэнд өөр хүрээ) ---------- */
@@ -1497,6 +1633,8 @@ const HUD_HTML = `<div class="abk">
     <div class="abk-sp"></div>
     <button type="button" class="abk-b" data-k="say" aria-label="Дахин сонсох" title="Дахин сонсох">🔊</button>
   </div>
+  <button type="button" class="abk-b abk-mic" data-k="mic" aria-label="Одоо чи хэлээрэй" title="Одоо чи хэлээрэй" hidden>🎤<i class="abk-lvl" aria-hidden="true"></i></button>
+  <button type="button" class="abk-b go wide abk-said" data-k="said" aria-label="Хэллээ" hidden>✔️<span>Хэллээ</span></button>
   <div class="abk-tools">
     <button type="button" class="abk-b" data-k="hint" aria-label="Тусламж" title="Тусламж">💡</button>
     <button type="button" class="abk-b" data-k="again" aria-label="Дахин эхлэх" title="Дахин эхлэх">🔄</button>
@@ -1529,7 +1667,65 @@ function game(X, K, M) {
     $dots.setAttribute("aria-label", `${S.lv}-р үе: ${S.done ? n : S.got} / ${n} од`);
     q('[data-k="next"]').hidden = !S.done; q('[data-k="hint"]').hidden = S.done;
     const mb = q('[data-k="mute"]'), mu = prog.mute; mb.textContent = mu ? "🔕" : "🔔"; mb.setAttribute("aria-pressed", String(mu)); mb.title = mu ? "Дууг асаах" : "Дуугүй болгох"; mb.setAttribute("aria-label", mb.title);
+    $mic.hidden = !S.rep; $said.hidden = !(S.rep && (micNo || repTries >= (srOK() ? 3 : 2) || (!micOK() && !srOK())));
   };
+  // 🎤 Хүүхэд өөрөө хэлнэ (M.repeat): зөв хариулсны дараа «Одоо чи хэлээрэй/уншаарай!» — микрофоноор бичиж, дуу сонсогдвол
+  // буцааж тоглуулаад дараагийн даалгавар руу. Бичлэг хөтчөөс гарахгүй, дуусмагц микрофон хаагдана. Микрофонгүй/татгалзсан эсвэл
+  // 2 удаа сонсогдоогүй бол «Хэллээ ✔» товч гарна (тоглоом гацахгүй).
+  const $mic = q('[data-k="mic"]'), $said = q('[data-k="said"]'); let micBusy = false, micRun = 0, micNo = false, repTries = 0;
+  const micSet = (st) => { $mic.classList.toggle("ask", st === "ask"); $mic.classList.toggle("rec", st === "rec"); $mic.classList.toggle("busy", st === "busy"); };
+  const micLvl = (v) => { const el = $mic.querySelector(".abk-lvl"); el.style.setProperty("--l", String(1 + v * 0.35)); el.style.setProperty("--o", v > 0.05 ? "1" : "0"); };
+  const micReset = () => { micRun++; micBusy = false; MIC?.stop(); micSet(""); micLvl(0); };
+  const repWhat = () => { try { return String(M.repeat?.what?.() || ""); } catch { return ""; } };
+  async function repStart() {
+    if (S.done || !M.repeat) return advance();
+    S.rep = true; repTries = 0; micReset(); hudUpd(); const gen = K.gen, w = repWhat();
+    X.note("🎤 " + (M.repeat.text || "Одоо чи хэлээрэй!") + (w ? " «" + w + "»" : "") + (micOK() && !micNo ? " — улаан товчийг дараад хэлнэ" : ""));
+    pony.look(null); await K.clip(M.repeat.key || "p-say", M.repeat.text || "Одоо чи хэлээрэй!");
+    if (K.gen === gen && S.rep && !micBusy) micSet("ask");
+  }
+  function repEnd() { if (!S.rep) return; S.rep = false; micReset(); hudUpd(); advance(); }
+  // Зорилт (танилтад): M.repeat.target() — эсвэл хэлэх текст
+  const repTargets = () => { try { const t = M.repeat?.target?.(); if (Array.isArray(t) && t.length) return t; } catch {} return [repWhat()]; };
+  // Яриа танилттай (Chrome, Edge): уншсаныг шалгаж, зөв бол л үргэлжлүүлнэ
+  async function srFlow(my, gen) {
+    let alts = null;
+    try { alts = await recognize({ onSpeech: () => micLvl(0.7) }); } catch (err) {
+      if (my !== micRun) return;
+      if (err.message === "mic") { micReset(); micNo = true; hudUpd(); X.note("🎤 Микрофоны зөвшөөрөл алга (хаягийн мөрний 🔒-оос зөвшөөрнө). Чангаар уншаад «Хэллээ ✔» дараарай"); return; }
+      micBusy = false; hudUpd(); return micFlow(); // танилт ажиллахгүй — дууны түвшнээр шалгах горим
+    }
+    if (my !== micRun) return; micSet("busy"); micLvl(0);
+    if (!alts || !alts.length) {
+      repTries++; hudUpd(); await K.clip("p-quiet", "Сонсогдсонгүй. Дахиад чанга хэлээрэй!");
+      if (my === micRun) { micBusy = false; micSet("ask"); X.note("🎤 Сонсогдсонгүй — товчийг дараад дахиад чанга уншаарай"); } return;
+    }
+    if (heardOK(alts, repTargets())) {
+      K.ding(); pony.happy(); X.note("✅ Зөв уншлаа! " + one(PRAISE)); K.fx.sparkle([K.fr.tgt[0], K.fr.tgt[1] + 1, K.fr.tgt[2] + 1], 30);
+      await K.clip("p-good", "Сайн байна!"); if (my === micRun && K.gen === gen) repEnd(); return;
+    }
+    repTries++; hudUpd(); K.bum(); pony.oops();
+    X.note("🔁 Би «" + String(alts[0]).trim().slice(0, 60) + "» гэж сонслоо. Дахиад нэг уншаарай: «" + repWhat() + "»");
+    await K.clip("p-again", "Дахиад нэг уншаарай!"); if (my === micRun) { micBusy = false; micSet("ask"); }
+  }
+  async function micFlow() {
+    if (!S.rep || micBusy) return; micBusy = true; const my = ++micRun, gen = K.gen; micSet("rec"); X.note("🎤 Сонсож байна… " + (repWhat() ? "«" + repWhat() + "» гэж уншаарай!" : "хэлээрэй!"));
+    if (srOK()) return srFlow(my, gen);
+    let r = null;
+    try { r = await listen({ onLevel: micLvl }); } catch {
+      if (my === micRun) { micReset(); micNo = true; hudUpd(); X.note("🎤 Микрофоны зөвшөөрөл алга (хаягийн мөрний 🔒-оос зөвшөөрнө). Чангаар хэлээд «Хэллээ ✔» дараарай"); }
+      return;
+    }
+    if (my !== micRun) return; micSet("busy"); micLvl(0);
+    if (!r) {
+      repTries++; hudUpd(); await K.clip("p-quiet", "Сонсогдсонгүй. Дахиад чанга хэлээрэй!");
+      if (my === micRun) { micBusy = false; micSet("ask"); X.note("🎤 Сонсогдсонгүй — товчийг дараад дахиад чанга хэлээрэй"); } return;
+    }
+    await K.clip("p-back", "Чи ингэж хэллээ:"); if (my !== micRun) return;
+    pony.wow(); await playBuf(r.buf); if (my !== micRun) return;
+    K.ding(); pony.happy(); X.note("🎉 " + one(PRAISE)); await K.clip("p-good", "Сайн байна!");
+    if (my === micRun && K.gen === gen) repEnd();
+  }
   // эцэг эхэд: монгол дуу хоолой алга бол юуг чанга дуудахыг харуулна
   const setCue = (text) => { cueTxt = String(text || ""); const el = q(".abk-hint"), show = !!cueTxt && !canSpeak(cueTxt); el.hidden = !show; if (show) el.querySelector("b").textContent = "🗣 «" + cueTxt + "»"; };
   SRVP.then(() => { if (cueTxt) setCue(cueTxt); }); // серверийн хоолой байгаа нь хожим тодорхой болбол сануулгыг нууна
@@ -1561,7 +1757,8 @@ function game(X, K, M) {
     if (EXP || !K.explore) return;
     ovHide(); const hid = X.g.children.filter((c) => c !== pony.g && c.visible); hid.forEach((c) => { c.visible = false; }); hud.style.display = "none"; const pv = pony.g.visible, pp = pony.g.parent, ps = pony.g.scale.clone(); pony.g.visible = true; if (pp !== X.g) { X.g.add(pony.g); pony.g.scale.setScalar(1); } // шоон арал: баатар арлын бүлэг дотор
     const lvNow = S.lv;
-    EXP = K.explore({ hero: pony, lv: lvNow, key: placeKey(), onExit(won) {
+    micReset();
+    EXP = K.explore({ hero: pony, lv: lvNow, key: placeKey(), items: M.tripItems?.(lvNow), onItem: (it) => M.tripSay?.(it), onExit(won) {
       EXP = null; hid.forEach((c) => { c.visible = true; }); hud.style.display = ""; pony.g.visible = pv; if (pp && pp !== X.g) { pp.add(pony.g); pony.g.scale.copy(ps); } pony.set(path[path.length - 1]); K.fitAsp = 0;
       if (S.lv !== lvNow || !S.done) return;
       if (won) { if (S.lv < M.levels) { X.setParam("lv", S.lv + 1); start(S.lv + 1); X.step(3); } else if (!(X.next && X.next())) mapOv(); }
@@ -1601,11 +1798,13 @@ function game(X, K, M) {
     mute: () => { setMute(!prog.mute); hudUpd(); },
     adv: () => { ovHide(); if (!X.next()) mapOv(); },
     explore: () => explore(),
+    mic: () => micFlow(),
+    said: () => repEnd(),
   };
   hud.addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (!b || !hud.contains(b)) return; audio(); const k = b.dataset.k;
     try { if (fns[k]) fns[k](b); else { ovHide(); inst.onAction(k); } } catch (err) { console.error(err); } X.sync(); });
 
-  function build() { K.gen++; S.hint = 0; S.miss = 0; S.busy = false; K.clearTask(); M.build(S.tasks[S.i], S); hudUpd(); setCue(M.cue?.() || ""); pony.look([K.fr.tgt[0], K.fr.tgt[1] + 0.5, K.fr.tgt[2] + 2]); }
+  function build() { K.gen++; S.hint = 0; S.miss = 0; S.busy = false; S.rep = false; micReset(); K.clearTask(); M.build(S.tasks[S.i], S); hudUpd(); setCue(M.cue?.() || ""); pony.look([K.fr.tgt[0], K.fr.tgt[1] + 0.5, K.fr.tgt[2] + 2]); }
   // дэлгэц эргэж дахин баригдахад (X.restarted) үеийн туг дахин гарахгүй — reset → applySnap → load нэг дор явагдана
   const quietUntil = X.restarted ? performance.now() + 1500 : 0;
   function start(lv, quiet) {
@@ -1647,7 +1846,7 @@ function game(X, K, M) {
       K.fx.confetti(p, 40); K.fx.sparkle(p, 16, "#fff3b0", 0.8);
       flyStar(p, $dots.children[idx]).then(() => { if (S.run !== run) return; S.got = Math.max(S.got, idx + 1); hudUpd(); sfx("star"); });
       pony.goTo(path[Math.min(path.length - 1, S.i + 1)], () => pony.happy());
-      K.later(delay, advance);
+      K.later(delay, () => { if (S.run === run && S.i === idx) { if (M.repeat) repStart(); else advance(); } });
       return true;
     },
     // bad — зөөлөн: доргилт + намуухан дуу; 2 алдсаны дараа зөв хариу гэрэлтэнэ
@@ -1664,7 +1863,7 @@ function game(X, K, M) {
     if (o) { e.preventDefault(); audio(); lastPick = o; try { o.userData.pick(o); } catch (err) { console.error(err); } X.sync(); }
   };
   addEventListener("keydown", keyH);
-  L._abc = { get exp() { return EXP; }, explore: () => explore(), solve: () => { if (S.done) return "done"; M.solve(); return S.i; }, step: () => { if (S.done) return "done"; (M.solveStep || M.solve)(); return S.i; }, proj: (p) => (X.project ? X.project(p) : null), get state() { return { lv: S.lv, i: S.i, errs: S.errs, done: S.done, stars: S.stars, total: S.total, portrait: K.P }; }, M, G, K };
+  L._abc = { get exp() { return EXP; }, explore: () => explore(), solve: () => { if (S.done) return "done"; if (S.rep) { repEnd(); return S.i; } M.solve(); return S.i; }, step: () => { if (S.done) return "done"; if (S.rep) { repEnd(); return S.i; } (M.solveStep || M.solve)(); return S.i; }, proj: (p) => (X.project ? X.project(p) : null), get state() { return { lv: S.lv, i: S.i, errs: S.errs, done: S.done, stars: S.stars, total: S.total, portrait: K.P }; }, M, G, K };
   const first = Math.min(maxUnl(), M.levels);
   const inst = {
     kid: true,
@@ -1681,7 +1880,7 @@ function game(X, K, M) {
       start(v);
     },
     onAction(k) {
-      if (k === "say") { pony.wow(); const s = M.say?.(); if (s) K.say(s, 0.8, true); else if (cueTxt) K.onNoVoice(cueTxt); }
+      if (k === "say") { pony.wow(); if (M.speak?.()) return; const s = M.say?.(); if (s) K.say(s, 0.8, true); else if (cueTxt) K.onNoVoice(cueTxt); }
       else if (k === "hint") { if (S.done) { X.note("Энэ үе дууссан — ➡ дарна уу"); return; } S.hint++; M.hint(S.hint); pony.nod(); }
       else if (k === "next") {
         if (S.done) { if (S.lv < M.levels) { X.setParam("lv", S.lv + 1); start(S.lv + 1); X.step(3); } else if (!(X.next && X.next())) mapOv(); }
@@ -1710,7 +1909,7 @@ function game(X, K, M) {
         try { X.setParam("lv", S.lv); pony.set(path[Math.min(path.length - 1, S.i)]); if (S.done) start(S.lv, true); else build(); } catch { start(S.lv, true); }
       }
     },
-    dispose() { if (EXP) { const e = EXP; EXP = null; e.kill(); } S.run++; K.gen++; removeEventListener("keydown", keyH); clearTimeout(flipT); clearTimeout(lockT); K.onNoVoice = null; K.onFlip = null; stopVoice(); if (L._abc?.G === G) delete L._abc; M.dispose?.(); },
+    dispose() { if (EXP) { const e = EXP; EXP = null; e.kill(); } micReset(); S.run++; K.gen++; removeEventListener("keydown", keyH); clearTimeout(flipT); clearTimeout(lockT); K.onNoVoice = null; K.onFlip = null; stopVoice(); if (L._abc?.G === G) delete L._abc; M.dispose?.(); },
   };
   let lockT = 0;
   // дэлгэц эргэхэд (хэвтээ ↔ босоо) бүх үзэгдлийг шинэ байрлалаар дахин барина (төлөв хэвээр)
@@ -1753,8 +1952,8 @@ P.sound = (X, sub, K) => {
     key: "sound", levels: 7, path,
     title: "Үсгийн арал — авиа таних",
     goal: "Үсгийн <b>нэрийг биш авиаг</b> нь таниулна: том шоон дээрх үсгийн авиагаар эхэлсэн зургийг олж дарна. Эгшиг — <b style=\"color:#ef3f4f\">улаан</b>, гийгүүлэгч — <b style=\"color:#2f78ea\">цэнхэр</b>, тэмдэг — саарал.",
-    steps: ["Шоон дээрх үсгийг хараад авиаг нь дуудаарай (м-м-м)", "Тэр авиагаар эхэлсэн зургийг дар — зөв бол үг нь гарч ирнэ", "5 даалгавар биелүүлж Ботгыг туг хүртэл хүргэ", "Дараагийн үеийг нээж бүх 35 үсгийг тань"],
-    theory: "<b>Synthetic phonics (Их Британи).</b> Үсгийн нэрийг (эм, эн) биш авиаг (м, н) эхэлж таниулж, авиа ба зургийн холбоог тогтооно — судалгааны нотолгоо өндөр арга. Үсгийг авиа заах дарааллаар 5-аар нь 7 үед хуваасан. Й, Ы, Ь үгийн эхэнд ордоггүй тул гурван картын доор үг бичигдэж, тэр үсэг орсон үгийг олно; ховор үсэг Щ, Ъ-г үгтэй нь танилцуулна (сонголтгүй). Зургийг хүүхэд өөрөөр нэрлэж болох (🐴 — морь, адуу) бол тэр авиатай зургийг буруу хариулт болгохгүй. Үргэлжлэх авиаг (м, н, с, л…) сунгаж «м-м-м» гэж дуудаарай; гийгүүлэгчийг төхөөрөмж үсгийн нэрээр («эм») уншдаг тул дангаар нь дуудуулахгүй — үгийг л уншина.<br><small>Гараас 1, 2, 3 товчоор ч сонгож болно. Монгол дуу хоолой төхөөрөмжид байхгүй бол зүүн доод буланд юуг дуудахыг харуулна.</small>",
+    steps: ["Шоон дээрх үсгийг хараад авиаг нь сонс («Энэ бол м үсэг»)", "Тэр авиагаар эхэлсэн зургийг дар — зөв бол үг нь гарч ирнэ", "🎤 товчийг дараад үгээ өөрөө уншаарай — зөв уншвал үргэлжилнэ", "5 даалгавар биелүүлж Ботгыг туг хүртэл хүргэ", "Дараагийн үеийг нээж бүх 35 үсгийг тань"],
+    theory: "<b>Synthetic phonics (Их Британи).</b> Үсгийн нэрийг (эм, эн) биш авиаг (м, н) эхэлж таниулж, авиа ба зургийн холбоог тогтооно — судалгааны нотолгоо өндөр арга. Үсгийг авиа заах дарааллаар 5-аар нь 7 үед хуваасан. Й, Ы, Ь үгийн эхэнд ордоггүй тул гурван картын доор үг бичигдэж, тэр үсэг орсон үгийг олно; ховор үсэг Щ, Ъ-г үгтэй нь танилцуулна (сонголтгүй). Зургийг хүүхэд өөрөөр нэрлэж болох (🐴 — морь, адуу) бол тэр авиатай зургийг буруу хариулт болгохгүй. Үргэлжлэх авиаг (м, н, с, л…) сунгаж «м-м-м» гэж дуудаарай; гийгүүлэгчийг төхөөрөмж үсгийн нэрээр («эм») уншдаг тул дангаар нь дуудуулахгүй — үгийг л уншина.<br><b>Өөрөө уншиж шалгуулах.</b> Зөв хариулсны дараа хүүхэд 🎤 товчийг дарж үгээ өөрөө уншина — зөв уншсан бол л дараагийн даалгавар руу шилжинэ. Chrome, Edge хөтөч дээр хөтчийн яриа танигчаар шалгана (дууг хөтөч өөрөө Google / Microsoft-ын үйлчилгээ рүү илгээж танина; surgalt.mn хадгалахгүй). Бусад хөтөч дээр дуу сонсогдвол бичлэгийг нь буцааж сонсгоод үргэлжилнэ (бичлэг төхөөрөмжөөс гарахгүй). 3 удаа танигдаагүй эсвэл микрофонгүй бол эцэг эх «Хэллээ ✔» дарж үргэлжлүүлнэ.<br><small>Гараас 1, 2, 3 товчоор ч сонгож болно. Монгол дуу хоолой төхөөрөмжид байхгүй бол зүүн доод буланд юуг дуудахыг харуулна.</small>",
     chips: (lv) => [...GROUPS[lv - 1]],
     gen: (lv) => shuffle([...GROUPS[lv - 1]]).map((ch) => ({ ch, opts: soundOpts(ch) })),
     check(tk, lv) { // хамтрагчийн даалгавар: тухайн үеийн үсэг, сонголт нь давхардалгүй, зөрчилгүй
@@ -1767,7 +1966,9 @@ P.sound = (X, sub, K) => {
       t = tk; cards = [];
       const lc = t.ch.toLowerCase(), sw = KW[t.ch].w.startsWith(lc), shown = KW[t.ch].kind !== "", CY = K.P ? 6.3 : 3.35, CZ = -0.9;
       cube = K.block(t.ch + " " + lc, { w: 2.7, h: 2.1, d: 1.5, px: 0.64 });
-      X.tag(cube, "Үсэг «" + t.ch + "»", () => { K.bounce(cube, 0.35); K.say(M.say()); });
+      X.tag(cube, "Үсэг «" + t.ch + "»", () => { K.bounce(cube, 0.35); if (!M.speak()) K.say(M.say()); });
+      // «Энэ бол «м» үсэг» — хүний бичлэг (авиагаар нь) байвал шоо гармагц автоматаар
+      const gen = K.gen, lk = clipKey("l", t.ch); K.clipsReady.then(() => { if (K.gen === gen && K.hasClip(lk)) K.later(0.5, () => K.clip(lk, "", t.ch)); });
       cube.position.set(0, CY, CZ); K.tg.add(cube); K.grow(cube, 1, 0.6); K.pop();
       const cb = cube; K.live(cb, (dt, tt) => { if (!cb.userData.bnc) cb.position.y = CY + Math.sin(tt * 1.6) * 0.12; cb.rotation.y = Math.sin(tt * 0.9) * 0.16; });
       if (!K.P) {
@@ -1796,8 +1997,16 @@ P.sound = (X, sub, K) => {
       if (!G.play()) return;
       const w = KW[ch].w; cd.userData.word(segsOf(w, t.ch.toLowerCase()));
       K.glow(cd, true); K.bounce(cd, 0.6); cards.forEach((o, j) => { if (j !== k) K.tween(0.4, (q) => o.scale.setScalar(Math.max(0.001, 1 - q))); });
-      G.ok(t.ch, w, 1.9, cd); K.say(w);
+      G.ok(t.ch, w, 2.3, cd); K.say(w);
     },
+    // 🔊 / шоо дарахад: хүний бичлэг («Энэ бол «м» үсэг») байвал түүгээр
+    speak: () => { if (!t || !K.hasClip(clipKey("l", t.ch))) return false; K.clip(clipKey("l", t.ch), "", t.ch); return true; },
+    // зөв хариулсны дараа хүүхэд өөрөө хэлнэ (game → repStart)
+    repeat: { key: "p-say", text: "Одоо чи хэлээрэй!", what: () => (t ? sndOf(t.ch) + "… " + KW[t.ch].w : ""), target: () => (t ? [KW[t.ch].w] : []) },
+    // аялал: тухайн үеийн 5 үсэг газар дээр — Ботго хүрэхэд «Энэ бол «м» үсэг», дараа нь «морь»
+    tripItems: (lv) => [...GROUPS[lv - 1]].map((ch) => ({ label: ch + " " + ch.toLowerCase(), ch })),
+    tripSay(it) { if (!hasKW(it.ch)) return; X.note("🔤 «" + it.ch + "» — " + KW[it.ch].w + " " + KW[it.ch].e.replace(/^#.*/, ""));
+      K.clip(clipKey("l", it.ch), "", it.ch).then((ok) => { if (ok) K.clip(clipKey("w", it.ch), KW[it.ch].w); else K.say(KW[it.ch].w); }); },
     // эгшгийг дангаар нь, гийгүүлэгчийг үгээр нь (TTS гийгүүлэгчийг үсгийн нэрээр уншдаг — sayable хасна)
     say: () => (t ? t.ch.toLowerCase() + "... " + KW[t.ch].w : ""),
     cue: () => (t ? (KW[t.ch].w.startsWith(t.ch.toLowerCase()) ? sndOf(t.ch) + "… " + KW[t.ch].w : "«" + t.ch.toLowerCase() + "» — " + KW[t.ch].w) : ""),

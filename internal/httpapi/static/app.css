@@ -5103,6 +5103,9 @@ ol.thread .msg-day{letter-spacing:.03em}
 .rail-menu{position:fixed;z-index:90;width:max-content;min-width:200px;max-width:min(300px,calc(100vw - 16px));padding:6px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:0 18px 44px -12px rgba(15,23,42,.35);animation:rail-menu-in .16s var(--ease)}
 .rail-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:10px;background:none;font:inherit;font-size:.9rem;font-weight:700;color:var(--text);cursor:pointer;text-align:left}
 .rail-menu button:hover{background:var(--ink-2)}
+.rail-menu .rm-link{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-size:.9rem;font-weight:700;color:var(--text);text-decoration:none}
+.rail-menu .rm-link:hover,.rail-menu .rm-link:focus-visible{background:var(--ink-2)}
+.rail-menu .rm-link + .danger{margin-top:2px;border-top:1px solid var(--line);border-radius:0 0 10px 10px}
 .rail-menu .danger{color:#dc2626}
 .rail-menu .danger:hover{background:rgba(220,38,38,.09)}
 .rail-menu p{margin:6px 8px 10px;font-size:.82rem;line-height:1.45;color:var(--muted)}
@@ -5834,8 +5837,10 @@ html:is(.intro-on,.lbx-open) .fb-chat{display:none}
 @media (max-width:640px){.fb-chat{right:12px;bottom:12px;width:54px;height:54px;padding:0;justify-content:center}.fb-chat span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 @media print{.fb-chat{display:none}}
 /* Студи → сургалтын тохиргоо: QR, Facebook-т хуваалцах, суралцагчаар үзэх */
-.gp-share{display:flex;gap:14px;align-items:center;margin:4px 0 16px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--brand-soft)}
-.gp-share img{display:block;width:104px;height:104px;border-radius:12px;background:#fff;padding:6px;border:1px solid var(--line)}
+.gp-share{display:flex;gap:18px;align-items:center;margin:4px 0 16px;padding:14px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(135deg,var(--brand-soft),var(--surface))}
+.gp-share>a{position:relative;flex:none;display:block;padding:6px;border-radius:18px;background:#fff;box-shadow:0 10px 26px -14px rgba(23,44,107,.55),0 0 0 1px rgba(31,60,143,.1);transition:transform .2s}
+.gp-share>a:hover{transform:scale(1.03)}
+.gp-share img{display:block;width:136px;height:136px;border-radius:12px;image-rendering:auto}
 .gp-share-txt{display:grid;gap:6px;min-width:0}
 .gp-share-txt b{display:flex;align-items:center;gap:6px}
 .gp-share-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}

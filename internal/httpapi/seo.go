@@ -132,6 +132,9 @@ func (s *Server) sitemap(ctx context.Context) ([]byte, error) {
 		{loc: base + "/ar", freq: "monthly", prio: "0.5"},
 		{loc: base + "/terms", freq: "yearly", prio: "0.3"},
 		{loc: base + "/privacy", freq: "yearly", prio: "0.3"}}
+	for _, c := range labs().Cats { // салбар бүрийн лабораторийн хуудас (/lab/<салбар>)
+		urls = append(urls, smURL{loc: base + "/lab/" + c.Key, freq: "monthly", prio: "0.7"})
+	}
 	tids := make([]string, 0, len(teachers))
 	for id := range teachers {
 		tids = append(tids, id)

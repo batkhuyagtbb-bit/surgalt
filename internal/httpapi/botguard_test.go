@@ -102,7 +102,7 @@ func newBGLog(t *testing.T, logw io.Writer, mod func(*Config)) *bgEnv {
 		t.Fatal(err)
 	}
 	cfg := Config{TrustProxy: true, DevPayments: true, WebhookSecret: "wh", StorageFreeMB: 10, StoragePlans: []StoragePlan{{MB: 300, Price: 5000}},
-		BotGuard: BotGuardConfig{Mode: BotGuardOn}}
+		BotGuard: BotGuardConfig{Mode: BotGuardOn}, LabGuardOff: true} // lab_guard.go-г тусад нь шалгана (lab_guard_test.go)
 	if mod != nil {
 		mod(&cfg)
 	}
