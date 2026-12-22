@@ -364,7 +364,11 @@ func TestLabStaticCatalogue(t *testing.T) {
 			t.Errorf("/lab-д %q алга", want)
 		}
 	}
-	for _, bad := range []string{"200 гаруй", "LAB_HEAD", "LAB_STATIC", "data:image/svg+xml"} {
+	// хуучин хатуу бичсэн «200 гаруй» (каталог өсөхөд «1200 гаруй» гэх мэт тоо зөв — цифргүй өмнөх тэмдэгттэй үед л алдаа)
+	if regexp.MustCompile(`(^|[^0-9])200 гаруй`).MatchString(body) && l.Labs/100 != 2 {
+		t.Error("/lab-д хуучин «200 гаруй» текст байх ёсгүй")
+	}
+	for _, bad := range []string{"LAB_HEAD", "LAB_STATIC", "data:image/svg+xml"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("/lab-д %q байх ёсгүй", bad)
 		}
