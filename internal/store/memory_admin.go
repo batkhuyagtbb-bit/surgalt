@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -210,5 +211,74 @@ func (m *Memory) Expenses(_ context.Context, since time.Time) ([]Expense, error)
 		}
 		return b.CreatedAt.Compare(a.CreatedAt)
 	})
+	return out, nil
+}
+
+func isLabHitPath(p string) bool {
+	return p == "/lab" || p == "/gamelab" || strings.HasPrefix(p, "/lab/") || strings.HasPrefix(p, "/gamelab/")
+}
+
+func (m *Memory) LabHits(_ context.Context, since time.Time, tzOffset int) (*LabHitStats, error) {
+	a := &m.admin
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	type agg struct {
+		n      int64
+		u, mem map[string]bool
+	}
+	get := func(mp map[string]*agg, k string) *agg {
+		if mp[k] == nil {
+			mp[k] = &agg{u: map[string]bool{}, mem: map[string]bool{}}
+		}
+		return mp[k]
+	}
+	paths, days, all := map[string]*agg{}, map[string]*agg{}, &agg{u: map[string]bool{}}
+	src, dev := map[string]int64{}, map[string]int64{}
+	off := time.Duration(tzOffset) * time.Second
+	for _, h := range a.hits {
+		if h.At.Before(since) || !isLabHitPath(h.Path) {
+			continue
+		}
+		p, d := get(paths, h.Path), get(days, h.At.UTC().Add(off).Format("2006-01-02"))
+		p.n++
+		p.u[h.VisitorID] = true
+		d.n++
+		d.u[h.VisitorID] = true
+		if h.UserID != "" {
+			d.mem[h.UserID] = true
+		}
+		all.n++
+		all.u[h.VisitorID] = true
+		src[h.Referrer]++
+		dev[h.Device]++
+	}
+	out := &LabHitStats{Paths: []PathHits{}, Daily: []TrafficDay{}, Total: TrafficWindow{Views: all.n, Unique: int64(len(all.u))}}
+	for k, p := range paths {
+		out.Paths = append(out.Paths, PathHits{Path: k, Views: p.n, Unique: int64(len(p.u))})
+	}
+	sort.Slice(out.Paths, func(i, j int) bool {
+		if out.Paths[i].Views != out.Paths[j].Views {
+			return out.Paths[i].Views > out.Paths[j].Views
+		}
+		return out.Paths[i].Path < out.Paths[j].Path
+	})
+	for k, d := range days {
+		out.Daily = append(out.Daily, TrafficDay{Day: k, Views: d.n, Unique: int64(len(d.u)), Members: int64(len(d.mem))})
+	}
+	sort.Slice(out.Daily, func(i, j int) bool { return out.Daily[i].Day < out.Daily[j].Day })
+	top := func(mp map[string]int64) []NameCount {
+		res := []NameCount{}
+		for k, n := range mp {
+			res = append(res, NameCount{Name: k, Count: n})
+		}
+		sort.Slice(res, func(i, j int) bool {
+			if res[i].Count != res[j].Count {
+				return res[i].Count > res[j].Count
+			}
+			return res[i].Name < res[j].Name
+		})
+		return res
+	}
+	out.Source, out.Device = top(src), top(dev)
 	return out, nil
 }

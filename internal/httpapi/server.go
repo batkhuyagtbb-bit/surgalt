@@ -609,6 +609,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/load", s.handleAdminLoad)
 	// Хуулагч/хусуурдагч ботын хоригууд (botguard.go)
 	mux.HandleFunc("GET /api/admin/botguard", s.handleAdminBotGuard)
+	mux.HandleFunc("GET /api/admin/labs", s.handleAdminLabs) // лабораторийн хандалт (lab_stats.go)
 	mux.HandleFunc("DELETE /api/admin/botguard/bans/{ip}", s.handleAdminBotGuardUnban)
 	mux.HandleFunc("POST /api/admin/load/reset", s.handleAdminLoadReset)
 	// Өгөгдлийн сангийн нөөц хувилбар (backup.go)

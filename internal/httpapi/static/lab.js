@@ -3554,6 +3554,7 @@ async function openLab(id, e = 0, snap) {
   $home.hidden = true; $room.hidden = false; root.querySelector('[data-l="back"]').hidden = false;
   root.querySelector(".lab-ttl b").textContent = lab.n; root.querySelector(".lab-ttl small").textContent = lab.w && WN[lab.w] ? WN[lab.w] : lab.cat.e + " " + lab.cat.n;
   syncShareBtn(); syncFbBtn(); renderPeers();
+  labHit(lab.cat.game ? "/gamelab/" + lab.id : "/lab/" + lab.cat.k + "/" + lab.id);
   if (opts.standalone) try { history.replaceState(null, "", labURL(lab, cur.e, true)); } catch {}
   initGL();
   visible = true;
@@ -3614,6 +3615,15 @@ function backHome() {
   if (cur.lab && shareOn && canSend()) send("x");
   cur = { lab: null, e: 0 }; syncShareBtn(); syncFbBtn(); renderPeers(); renderGrid();
   if (opts.standalone) try { history.replaceState(null, "", opts.game ? location.pathname : opts.cat ? "/lab/" + opts.cat : "/lab"); } catch {}
+}
+// labHit(зам) — хандалтын тоолуур (хянагчийн «Лабораторийн хандалт»): лаб нээгдэх бүрт /lab/<салбар>/<лаб> | /gamelab/<лаб>,
+// каталог/салбарын хуудас нээхэд тэр хуудасны зам. Хөтчийн санамсаргүй ID-гаар (app.js-тэй ижил sg_vid); автомат хөтөч тоолохгүй.
+function labHit(p) {
+  if (navigator.webdriver) return;
+  let vid = ""; try { vid = localStorage.getItem("sg_vid") || ""; if (!vid) { vid = crypto.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("sg_vid", vid); } } catch {}
+  let ref = ""; try { const r = document.referrer && new URL(document.referrer); ref = r ? (r.host === location.host ? "self" : r.host) : ""; } catch {}
+  const headers = { "Content-Type": "application/json" }; try { const t = JSON.parse(localStorage.getItem("sg_token") || "null"); if (t) headers.Authorization = "Bearer " + t; } catch {}
+  try { fetch(new URL("/api/hit", ME || location.href), { method: "POST", headers, body: JSON.stringify({ p, vid, ref }), keepalive: true, credentials: "same-origin" }).catch(() => {}); } catch {}
 }
 // labURL(лаб, туршилт, харьцангуй) — лабын хуваалцах хаяг: /lab/<салбар>/<лаб>[#<лаб>/<туршилт>]; тоглоом — /gamelab#<лаб>
 function labURL(lab, e = 0, rel) {
@@ -4020,6 +4030,7 @@ if (document.documentElement.hasAttribute("data-lab-page")) {
     let [id, e] = location.hash.slice(1).split("/");
     if (!LAB[id]) { id = document.documentElement.getAttribute("data-lab-id") || ""; e = 0; } // /lab/<салбар>/<лаб> (хуваалцсан холбоос)
     if (LAB[id] && LAB[id].cat.game !== game) { location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); return; }
+    if (!LAB[id]) labHit(game ? "/gamelab" : cat ? "/lab/" + cat : "/lab"); // каталог / салбарын хуудас үзсэн
     open({ standalone: true, game, cat, id: LAB[id] ? id : "", e: +e || 0 });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
