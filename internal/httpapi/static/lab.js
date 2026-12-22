@@ -1911,7 +1911,8 @@ function seqNext() {
   for (const c of pageCats()) if (!catSel || c.k === catSel) for (const l of c.labs) if (!labDone(l, d)) return { lab: l, e: Math.max(0, l.ex.findIndex((_, i) => !d[l.id + "/" + i])) };
   return null;
 }
-const homeSub = () => { const cs = pageCats(), n = cs.reduce((a, c) => a + c.labs.length, 0); return opts.game ? `${n} тоглоом · 3D` : `${cs.length} салбар · ${n} лаборатори · 3D`; };
+const homeSub = () => { const cs = pageCats(), n = cs.reduce((a, c) => a + c.labs.length, 0); // /lab-д нийт тоо: тоглоомын лабораториудыг оролцуулан, мянгатын таслалтай («1,240»)
+  return opts.game ? `${n} тоглоом · 3D` : `${cs.length} салбар · ${LABS.length.toLocaleString("en-US")} лаборатори · 3D`; };
 const exName = (ex) => SN[ex.key] || SN[ex.sim + "." + ex.mode] || ex.key;
 
 /* ===================== жижиг туслахууд ===================== */
