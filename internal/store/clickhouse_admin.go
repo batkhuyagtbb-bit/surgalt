@@ -383,3 +383,66 @@ func jsonSafeFloat(v any) any {
 	}
 	return v
 }
+
+// labHitWhere — лабораторийн зам: /lab, /lab/<салбар>[/<лаб>], /gamelab[/<лаб>].
+const labHitWhere = `(path = '/lab' OR path = '/gamelab' OR startsWith(path, '/lab/') OR startsWith(path, '/gamelab/'))`
+
+func (c *ClickHouse) LabHits(ctx context.Context, since time.Time, tzOffset int) (*LabHitStats, error) {
+	out := &LabHitStats{Paths: []PathHits{}, Daily: []TrafficDay{}, Source: []NameCount{}, Device: []NameCount{}}
+	var tv, tu uint64
+	if err := c.query(ctx, `SELECT count(), uniqExact(visitor_id) FROM site_hits WHERE at >= ? AND `+labHitWhere, []any{since.UTC()},
+		func(r driver.Rows) error { return r.Scan(&tv, &tu) }); err != nil {
+		return nil, err
+	}
+	out.Total = TrafficWindow{Views: int64(tv), Unique: int64(tu)}
+	err := c.query(ctx, `SELECT path, count() AS n, uniqExact(visitor_id) FROM site_hits WHERE at >= ? AND `+labHitWhere+` GROUP BY path ORDER BY n DESC, path LIMIT 5000`,
+		[]any{since.UTC()}, func(r driver.Rows) error {
+			var p PathHits
+			var v, u uint64
+			if err := r.Scan(&p.Path, &v, &u); err != nil {
+				return err
+			}
+			p.Views, p.Unique = int64(v), int64(u)
+			out.Paths = append(out.Paths, p)
+			return nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	err = c.query(ctx, `SELECT toString(toDate(at + toIntervalSecond(?))) AS d, count(), uniqExact(visitor_id), uniqExactIf(user_id, user_id != '')
+		FROM site_hits WHERE at >= ? AND `+labHitWhere+` GROUP BY d ORDER BY d`, []any{tzOffset, since.UTC()}, func(r driver.Rows) error {
+		var d TrafficDay
+		var v, u, m uint64
+		if err := r.Scan(&d.Day, &v, &u, &m); err != nil {
+			return err
+		}
+		d.Views, d.Unique, d.Members = int64(v), int64(u), int64(m)
+		out.Daily = append(out.Daily, d)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	top := func(col string, limit int) ([]NameCount, error) {
+		res := []NameCount{}
+		err := c.query(ctx, "SELECT "+col+" AS k, count() AS n FROM site_hits WHERE at >= ? AND "+labHitWhere+" GROUP BY k ORDER BY n DESC, k LIMIT ?",
+			[]any{since.UTC(), limit}, func(r driver.Rows) error {
+				var nc NameCount
+				var n uint64
+				if err := r.Scan(&nc.Name, &n); err != nil {
+					return err
+				}
+				nc.Count = int64(n)
+				res = append(res, nc)
+				return nil
+			})
+		return res, err
+	}
+	if out.Source, err = top("referrer", 8); err != nil {
+		return nil, err
+	}
+	if out.Device, err = top("device", 3); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

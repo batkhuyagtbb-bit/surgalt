@@ -41,6 +41,22 @@ type TrafficWindow struct {
 	Unique int64 `json:"unique"`
 }
 
+// PathHits — нэг замын хандалт: нийт нээлт, давтагдаагүй зочин.
+type PathHits struct {
+	Path   string `json:"path"`
+	Views  int64  `json:"views"`
+	Unique int64  `json:"unique"`
+}
+
+// LabHitStats — лабораторийн хандалтын нэгтгэл (админы «Лабораторийн хандалт»).
+type LabHitStats struct {
+	Paths  []PathHits    `json:"paths"`
+	Daily  []TrafficDay  `json:"daily"`
+	Total  TrafficWindow `json:"total"`
+	Source []NameCount   `json:"source"`
+	Device []NameCount   `json:"device"`
+}
+
 type NameCount struct {
 	Name  string `json:"name"`
 	Count int64  `json:"count"`
@@ -91,6 +107,8 @@ type AdminStore interface {
 
 	AddSiteHits(ctx context.Context, hs []SiteHit) error
 	SiteTraffic(ctx context.Context, q TrafficQuery) (*SiteTraffic, error)
+	// LabHits — лабораторийн хандалт (зам нь /lab/… эсвэл /gamelab/…): since-ээс хойш зам тус бүрээр ба өдөр бүрээр.
+	LabHits(ctx context.Context, since time.Time, tzOffset int) (*LabHitStats, error)
 
 	SaveExpense(ctx context.Context, e *Expense) error
 	DeleteExpense(ctx context.Context, id string) error

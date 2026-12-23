@@ -207,6 +207,7 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab-kid.lab-kid-t .lab-side{transition:transform .28s ease,visibility 0s linear .28s}
 .lab-kid.lab-kid-t.lab-kid-open .lab-side{transition:transform .28s ease}
 .lab-kid .lab-tools3d,.lab-kid .lab-hint{display:none}
+.lab-persp .lab-dim{display:none}
 .lab-kidside[aria-expanded="true"]{background:var(--l-brand);border-color:var(--l-brand);color:#fff}
 .lab-kidside{min-height:44px;min-width:44px;justify-content:center;touch-action:manipulation} /* хуруугаар дарахад хангалттай том */
 .lab-kid .lab-toast{bottom:98px} /* хүүхдийн доод товчнуудыг (💡, 🔄) хаахгүй */
