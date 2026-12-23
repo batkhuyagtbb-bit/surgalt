@@ -2112,8 +2112,14 @@ MECH.dens = (X, sub, K) => {
     },
     read: () => [["Жингийн заалт", rd.toFixed(2), "г"], ["m агаарт", mAir != null ? mAir.toFixed(2) : "—", "г"], ["m усанд", mWat != null ? mWat.toFixed(2) : "—", "г"], ["ρ ус (T)", rhoW(X.p.T).toFixed(4), "г/см³"], ["ρ дээж", mAir != null && mWat != null && mAir - mWat > 0.02 ? (rhoW(X.p.T) * mAir / (mAir - mWat)).toFixed(3) : "—", "г/см³"]],
     busy: () => Math.abs(jt - jh) > 1e-3,
-    snap: () => ({ data: data.slice(-20), mode, mAir, mWat }),
-    load(s) { if (!s) return; data = s.data || []; mAir = s.mAir ?? null; mWat = s.mWat ?? null; if (s.mode) setMode(s.mode); if (data.length) X.bars(data.slice(-10).map((d) => [d.n.replace("Үл мэдэгдэх дээж ", "№").split(" ")[0], +d.rho.toFixed(3), d.c])); },
+    snap: () => ({ data: data.slice(-20), mode, mAir, mWat, jh: +jh.toFixed(4), rd: +rd.toFixed(4) }),
+    load(s) { // хамтрагчийн өгөгдөл — итгэлгүй: тоо, сонголт, массивыг баталгаажуулна
+      if (!s) return; const fin = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+      data = (Array.isArray(s.data) ? s.data.slice(-20) : []).filter((d) => d && typeof d.n === "string" && fin(d.rho) != null)
+        .map((d) => ({ s: String(d.s ?? ""), n: d.n, rho: d.rho, near: String(d.near ?? ""), c: typeof d.c === "string" ? d.c : "#64748b" }));
+      mAir = fin(s.mAir); mWat = fin(s.mWat); if (s.mode === "air" || s.mode === "water") setMode(s.mode);
+      if (fin(s.jh) != null) jh = clamp(s.jh, 0, 2); if (fin(s.rd) != null) rd = clamp(s.rd, -500, 5000);
+      if (data.length) X.bars(data.slice(-10).map((d) => [d.n.replace("Үл мэдэгдэх дээж ", "№").split(" ")[0], +d.rho.toFixed(3), d.c])); },
   };
 };
 // ---- (mech end) ----

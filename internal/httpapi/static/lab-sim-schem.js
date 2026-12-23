@@ -293,7 +293,9 @@ MODES.glass = (X, K) => {
   const CHK = [["cap", "Тагийг авч, хажууд нь тавьсан"], ["match", "Шүдэнзээр асаасан (өөр дэнгээс биш)"], ["fill", "Шингэн ⅓-ээс ихгүй"], ["tilt", "Хуруу шилийг 30–60° налуулж барьсан"], ["mouth", "Амсрыг өөрөөсөө, бусдаас зайлуулсан"], ["shake", "Сэгсэрч, жигд халаасан"], ["zone", "Дөлийн дээд (халуун) хэсэгт халаасан"], ["ext", "Тагаар бүрхэж унтраасан (үлээгээгүй)"]];
   let S = null;
   const fresh = (seed) => ({ seed, qOrder: [], qi: -1, qAns: [], qActive: false, vTrue: 50, cylPts: [], nChk: 0, capOn: true, lit: false, heating: false, Tw: 20, tHeat: 0, bumped: false, spilled: false,
-    probeIn: false, probeT: 20, probePts: [], chk: {}, fireT: 0, hintT: 0 });
+    probeIn: false, probeT: 20, probePts: [], chk: chkOf(null), fireT: 0, hintT: 0 });
+  // шалгах хуудас: бүх түлхүүр үргэлж байна (null — хийгээгүй); хамтрагчийн snap-аас зөвхөн true/false авна
+  function chkOf(c) { return Object.fromEntries(CHK.map(([k]) => [k, c && (c[k] === true || c[k] === false) ? c[k] : null])); }
   const part = () => X.p.part;
   const parallax = (e) => RIN * e / DEYE / MMML; // мл
   const curUse = () => S.qi >= 0 && S.qi < S.qOrder.length ? S.qOrder[S.qi] : null;
@@ -533,8 +535,10 @@ MODES.glass = (X, K) => {
       if (p === "cyl") return [["Нүд", `${+X.p.eye > 0 ? "+" : ""}${X.p.eye}`, "мм"], ["Миний заалт", nf(+X.p.rd, 1), "мл"], ["Шалгасан", S.nChk]];
       return [["Дэн", S.lit ? "асаалттай" : S.capOn ? "тагтай" : "таггүй"], ["Термопар", Math.round(S.probeT), "°C"], ["Хуруу шил дэх ус", Math.round(S.Tw), "°C"], ["Шалгах хуудас", `${CHK.filter(([kk]) => S.chk[kk] === true).length} / ${CHK.length}`]]; },
     busy: () => K.busy() || S.heating || S.fireT > 0,
-    snap: () => ({ seed: S.seed, qOrder: S.qOrder, qi: S.qi, qAns: S.qAns, qActive: S.qActive, vTrue: S.vTrue, cylPts: S.cylPts, nChk: S.nChk, capOn: S.capOn, lit: S.lit, Tw: +S.Tw.toFixed(1), probePts: S.probePts, chk: S.chk, spilled: S.spilled, bumped: S.bumped, heating: S.heating, boilNoted: !!S.boilNoted }),
-    load(s) { if (!s) return; K.clear(); Object.assign(S, s, { heating: !!s.heating && !!s.lit, probeIn: false, fireT: 0, hintT: 0 }); marker.visible = false; fire.visible = fire2.visible = false; lamp2.g.rotation.set(0, 0, 0); lamp2.g.position.set(LX + 2.4, 0, LZ - 1.0); mfl.visible = false; lamp.set(S.lit ? 1 : 0); lamp.cap.position.set(...(S.capOn ? [0, 0.52, 0] : [capRest[0] - LX, 0, capRest[2] - LZ])); probe.position.set(...PREST); match.position.set(...MREST);
+    snap: () => ({ seed: S.seed, qOrder: S.qOrder, qi: S.qi, qAns: S.qAns, qActive: S.qActive, vTrue: S.vTrue, cylPts: S.cylPts, nChk: S.nChk, capOn: S.capOn, lit: S.lit, Tw: +S.Tw.toFixed(1), probePts: S.probePts, chk: S.chk, spilled: S.spilled, bumped: S.bumped, heating: S.heating, boilNoted: !!S.boilNoted, pend: K.pend.slice(0, 6) }),
+    load(s) { if (!s) return; K.clear(); Object.assign(S, s, { heating: !!s.heating && !!s.lit, probeIn: false, fireT: 0, hintT: 0, chk: chkOf(s.chk) }); delete S.pend;
+      // хүлээгдэж буй үйлдлүүд (хөдөлгөөн дундуур авсан snap) — зөвхөн энэ горимын үйлдлийн нэр
+      (Array.isArray(s.pend) ? s.pend.slice(0, 6) : []).forEach((a) => { if (Object.values(AS).flat().includes(a) || a === "quiz") K.pend.push(a); }); marker.visible = false; fire.visible = fire2.visible = false; lamp2.g.rotation.set(0, 0, 0); lamp2.g.position.set(LX + 2.4, 0, LZ - 1.0); mfl.visible = false; lamp.set(S.lit ? 1 : 0); lamp.cap.position.set(...(S.capOn ? [0, 0.52, 0] : [capRest[0] - LX, 0, capRest[2] - LZ])); probe.position.set(...PREST); match.position.set(...MREST);
       setTags(); setPart(false); summary(); },
   };
 };
