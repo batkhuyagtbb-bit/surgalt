@@ -21,6 +21,15 @@
        "cancel" (pointercancel — систем таслав; эд ангийг буцааж болно) · V.highlight(obj | [obj] | null) · V.toWorld(obj) · V.screenDist(a, b)
    V.inst(geom, mat, matrices) · V.merge(geoms) · V.ground(o | false) · V.confetti([x,y,z]) · V.hud(html | null, "tl"|"tr"|"bl"|"br"|"tc"|"bc")
    V.audio.engine({on, rpm, load}) · V.audio.click() · V.dispose()
+   V.dom — 3D талбайн элемент (.sgp-view, position: relative): туршилт өөрийн HTML давхарга (самбар, карт)-ыг энд нэмнэ; dispose-д хамт устна
+   V.background([дээд hex, доод hex]) — фоны градиентийг ажиллаж байхад солино (opts.bg-тэй ижил хэлбэр)
+   V.fx({ao: {intensity, radius}, bloom: {intensity}, outline: {color, strength}}) — hi горимын дамжуулах шугамыг тохируулна
+       (lo-д нөлөөгүй, чанар солигдоход хадгалагдана); утга буцаана — одоогийн тохиргоо
+   V.labelAvoid(fn | null) — fn() → [[x0, y0, x1, y1], …] (3D талбайн CSS px): эдгээр тэгш өнцөгттэй (нээлттэй самбар, карт)
+       давхцсан шошгыг шугамтай нь нуух — шошго HTML самбарын дээр/доор харагдахгүй
+   V.idle(fn | null) — fn() true буцаавал (камер хөдлөөгүй, нисэлт/хэмжээ өөрчлөлтгүй үед) кадрыг зурахгүй: хөдөлгөөнгүй
+       үзэгдэлд GPU, батарей хэмнэнэ (секунд тутам нэг удаа заавал зурна). V.wake() — дараагийн кадрыг заавал зурна
+   SGPro.asset("anat/manifest.json") — static файлын хаяг (lab-pro.js-ийн ?v= хувилбартай: кэш шинэчлэгдэнэ)
    SGPro.pattern.grid / blueprint — opts.pattern-д бэлэн хээ · SGPro.release() — бүх GPU нөөцийг чөлөөлнө (lab.js closeNow)
    ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 (() => {
@@ -381,7 +390,9 @@ function view(X, o = {}) {
   cc.smoothTime = 0.22; cc.draggingSmoothTime = 0.09; cc.minDistance = 0.12; cc.maxDistance = 60; cc.maxPolarAngle = Math.PI * 0.56;
   cc.dollyToCursor = true; cc.dollySpeed = 0.9; cc.azimuthRotateSpeed = 0.9; cc.polarRotateSpeed = 0.9;
   cc.setLookAt(4.2, 2.3, 5.6, 0, 0.6, 0, false);
-  let camSet = false, home = null, flyS = null;
+  let camSet = false, home = null, flyS = null, idleFn = null;
+  const drawn = { t: 0, w: 0, h: 0, wake: 0, m: new T.Matrix4() }; // сүүлд зурсан кадр (V.idle)
+  const wake = () => { drawn.wake = performance.now() + 150; };
   cc.addEventListener("controlstart", () => { if (flyS) flyS.done(false); closePop(); });
 
   /* ---- чанар, дамжуулах шугам (post-processing) ---- */
@@ -408,12 +419,30 @@ function view(X, o = {}) {
       { blendFunction: PP.BlendFunction.NORMAL, uniforms: new Map([["tBg", new T.Uniform(bgTex)]]) });
     comp.addPass(new PP.EffectPass(camera, smaa, outline, bgFx));
     comp.setSize(W, Hh, false);
-    return { comp, n8, bloom, tone, smaa, outline, bgFx };
+    const r = { comp, n8, bloom, tone, smaa, outline, bgFx };
+    applyFx(r);
+    return r;
   }
+  // V.fx: туршилтын тохируулга (AO, bloom, outline) — дамжуулах шугамыг дахин барихад (чанар солих, контекст сэргэх) хадгалагдана
+  const fxCfg = { ao: {}, bloom: {}, outline: {} };
+  function applyFx(r) {
+    if (!r) return;
+    try {
+      const a = fxCfg.ao, c = r.n8.configuration;
+      if (a.intensity != null) c.intensity = clamp(+a.intensity || 0, 0, 10);
+      if (a.radius != null) c.aoRadius = clamp(+a.radius || 1, 1, 200) * dpr;
+      if (fxCfg.bloom.intensity != null) r.bloom.intensity = clamp(+fxCfg.bloom.intensity || 0, 0, 5);
+      const ol = fxCfg.outline;
+      if (ol.color != null) { r.outline.visibleEdgeColor.set(ol.color); r.outline.hiddenEdgeColor.set(ol.color).multiplyScalar(0.62); }
+      if (ol.strength != null) r.outline.edgeStrength = clamp(+ol.strength || 0, 0, 20);
+    } catch (err) { console.error(err); }
+  }
+  // N8AO-ийн гүний mip атлас (depthMipAtlas) нь pass.dispose()-д ордоггүй → дамжуулах шугамыг солих бүрт 1 GPU бүтэц үлдэнэ
+  function dropHi() { if (!P) return; try { P.outline.selection.clear(); P.comp.dispose(); } catch {} try { P.n8.depthMipAtlas?.dispose?.(); } catch {} P = null; }
   function setQuality(q, note) {
     if (!ren || dead) { quality = q; return; }
-    quality = q === "lo" ? "lo" : "hi";
-    if (P) { try { P.outline.selection.clear(); P.comp.dispose(); } catch {} P = null; }
+    quality = q === "lo" ? "lo" : "hi"; drawn.wake = performance.now() + 300;
+    dropHi();
     dpr = pickDpr(); ren.setPixelRatio(dpr); ren.setSize(W, Hh, false);
     const hi = quality === "hi";
     ren.toneMapping = hi ? T.NoToneMapping : T.ACESFilmicToneMapping; ren.toneMappingExposure = 1;
@@ -469,10 +498,24 @@ function view(X, o = {}) {
     const c = bounds.c, pos = [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d];
     home = { pos, target: [c.x, c.y, c.z], auto: true }; cc.setLookAt(...pos, c.x, c.y, c.z, false); return true;
   }
-  // Шинэ mesh-үүдэд сүүдэр (тунгалаг бус бол) — 30 кадр тутам
+  // Шинэ mesh-үүдэд сүүдэр (тунгалаг бус бол) — 30 кадр тутам.
+  // Зүсэлт (material.clippingPlanes) нь AO ба сүүдрийн оролттой нийцэх ёстой:
+  //  · сүүдрийн зураг тайрсан хэсгийг үл тоомсорлоно (clipShadows) — авсан хагас нь зүсэлтийн дотор сүүдэр хаяхгүй;
+  //  · арын нүүрээр «таглах» mesh (BackSide + clippingPlanes): өнгө нь тайрсан хавтгай мэт боловч гүн нь арын хананых тул
+  //    N8AO түүнийг гүн хөндий гэж үзэж харанхуйлна → AO-гоос хасна (cannotReceiveAO), сүүдрийг эх mesh нь хаяна.
   function shadowFlags() {
-    root.traverse((m) => { if (!m.isMesh || m.userData._sg) return; m.userData._sg = 1; const mt = [].concat(m.material)[0]; const see = !!mt && mt.transparent && !mt.depthWrite;
-      if (m.userData.noShadow) return; m.castShadow = !see; m.receiveShadow = !see; });
+    let caps = 0;
+    root.traverse((m) => {
+      if (!m.isMesh) return;
+      const ms = [].concat(m.material), mt = ms[0]; let cap = false;
+      for (const x of ms) if (x && x.clippingPlanes && x.clippingPlanes.length) { if (!x.clipShadows) x.clipShadows = true; if (x === mt && x.side === T.BackSide) cap = true; }
+      if (cap) { caps++; if (!m.userData._sgCap) { m.userData._sgCap = 1; if (!m.userData.cannotReceiveAO) { m.userData.cannotReceiveAO = true; m.userData._sgAO = 1; } m.castShadow = false; } }
+      else if (m.userData._sgCap) { m.userData._sgCap = 0; if (m.userData._sgAO) { m.userData.cannotReceiveAO = false; m.userData._sgAO = 0; } m.userData._sg = 0; }
+      if (m.userData._sg) return; m.userData._sg = 1; const see = !!mt && mt.transparent && !mt.depthWrite;
+      if (m.userData.noShadow || cap) return; m.castShadow = !see; m.receiveShadow = !see;
+    });
+    // cannotReceiveAO нь N8AO-ийн тунгалгийн дамжлагаар ажилладаг — тагтай үед заавал асаана
+    if (caps && P && !P.n8.configuration.transparencyAware) P.n8.configuration.transparencyAware = true;
   }
 
   /* ---- фон (2D canvas): градиент + төв гэрэл + хээ + vignette ---- */
@@ -496,7 +539,7 @@ function view(X, o = {}) {
     const r = vw.getBoundingClientRect(); W = Math.max(1, Math.round(r.width)); Hh = Math.max(1, Math.round(r.height));
     // Босоо (утасны) дэлгэцэд босоо өнцгийг томруулж, хэвтээ харах өнцгийг ойролцоо хадгална — загвар хажуу тийш тасрахгүй
     const a = W / Hh; camera.aspect = a; camera.fov = a >= 1 ? 35 : Math.min(72, (2 * Math.atan(Math.tan((35 * Math.PI) / 360) / a) * 180) / Math.PI); camera.updateProjectionMatrix();
-    if (ren && !dead) { dpr = pickDpr(); ren.setPixelRatio(dpr); if (P) { P.comp.setSize(W, Hh, false); P.n8.configuration.halfRes = dpr > 1.3; P.n8.configuration.aoRadius = 22 * dpr; } else ren.setSize(W, Hh, false); }
+    if (ren && !dead) { dpr = pickDpr(); ren.setPixelRatio(dpr); if (P) { P.comp.setSize(W, Hh, false); P.n8.configuration.halfRes = dpr > 1.3; P.n8.configuration.aoRadius = (fxCfg.ao.radius != null ? clamp(+fxCfg.ao.radius || 1, 1, 200) : 22) * dpr; } else ren.setSize(W, Hh, false); }
     bgDirty = true; if (popEl && !popEl.hidden) placePop();
   }
   const ro = new ResizeObserver(() => resize()); ro.observe(vw);
@@ -553,7 +596,7 @@ function view(X, o = {}) {
   };
 
   /* ---- шошго (troika SDF, billboard, дэвсгэр, хөтлөх шугам) ---- */
-  const labels = new Set(), offGroups = new Set(); let labelsOn = true;
+  const labels = new Set(), offGroups = new Set(); let labelsOn = true, avoidFn = null;
   const txtMat = own(new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
   const lineMats = new Map(), dotMats = new Map(), planeGeo = new T.PlaneGeometry(1, 1), dotGeo = new T.CircleGeometry(1, 20);
   const lineMat = (c) => { let m = lineMats.get(c); if (!m) { m = own(new G.LineMaterial({ color: c, linewidth: 1.6, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, toneMapped: false })); lineMats.set(c, m); } return m; };
@@ -583,6 +626,7 @@ function view(X, o = {}) {
       const pad = size * 0.42, w = bb[2] - bb[0] + pad * 2, h = bb[3] - bb[1] + pad * 1.2;
       bgMesh.scale.set(w, h, 1); bgMesh.position.set((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2, -size * 0.01); bgM.uniforms.uSize.value.set(w, h); bgM.uniforms.uR.value = Math.min(size * 0.42, h / 2);
       bgMesh.visible = !noBg; L.synced = true; L.h = h; L.w = w;
+      wake(); // V.idle: синк дууссан шошгыг (бичвэр, дэвсгэр) дараагийн кадрт зурна
     });
     const set = (s) => { if (dead) return; t.text = glyphSafe(s); if (ren) t.sync(); };
     set(text);
@@ -621,6 +665,14 @@ function view(X, o = {}) {
         }
       }
       L.g.visible = vis; if (L.line) { L.line.visible = vis; L.dot.visible = vis; }
+    }
+    // V.labelAvoid: самбар, картын тэгш өнцөгттэй давхцсан шошго нуугдана (бусдын байрыг эзлэхгүй)
+    if (avoidFn && order.length) {
+      let av = null; try { av = avoidFn(); } catch (err) { console.error(err); }
+      if (Array.isArray(av) && av.length) for (let k = order.length - 1; k >= 0; k--) {
+        const r = order[k].r, L = order[k];
+        if (av.some((q) => q && r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) { L.g.visible = false; if (L.line) { L.line.visible = false; L.dot.visible = false; } L.hid = true; order.splice(k, 1); }
+      }
     }
     // Давхцал арилгах: чухал (o.prio), өмнөх кадрт харагдаж байсан (анивчихгүй), дараа нь ойрын шошго түрүүлж байраа эзэлнэ;
     // бусадтай давхцсан шошго шугамтайгаа нуугдана
@@ -736,8 +788,8 @@ function view(X, o = {}) {
     if (!P) return; const sel = P.outline.selection; sel.clear();
     if (selObj) for (const t of [].concat(selObj)) t?.traverse?.((m) => { if (m.isMesh && shown(m)) sel.add(m); });
   }
-  function highlight(ob) { const old = selObj; selObj = ob || null; retint([old, hovObj, selObj]); syncOutline(); }
-  function setHover(ob) { if (ob === hovObj) return; const old = hovObj; hovObj = ob || null; retint([old, hovObj]); }
+  function highlight(ob) { const old = selObj; selObj = ob || null; retint([old, hovObj, selObj]); syncOutline(); wake(); }
+  function setHover(ob) { if (ob === hovObj) return; const old = hovObj; hovObj = ob || null; retint([old, hovObj]); wake(); }
 
   let down = null, drag = null, hoverT = 0;
   const ptrs = new Set();
@@ -997,14 +1049,21 @@ function view(X, o = {}) {
     try { tg.update(kt * 1000); } catch (err) { console.error(err); }
     flyStep(dt);
     for (const f of frames.slice()) { try { f(dt, kt); } catch (err) { console.error(err); } if (dead) return; }
-    cc.update(dt);
+    const camMv = cc.update(dt);
     if (bursts.size) stepBursts(dt);
     if (noDraw) return;
+    // Зурах шаардлагагүй кадр (V.idle): камер, нисэлт, хэмжээ, фон өөрчлөгдөөгүй ба туршилт «хөдөлгөөнгүй» гэвэл алгасна
+    if (idleFn && ren && !first && !camMv && !flyS && !pend.size && !bursts.size && !bgDirty && W === drawn.w && Hh === drawn.h && now > drawn.wake && performance.now() - drawn.t < 1000 && camera.matrixWorld.equals(drawn.m)) {
+      let idle = false; try { idle = !!idleFn(); } catch (err) { console.error(err); }
+      // алгассан кадр: адаптив чанарын хэмжүүр зөвхөн дараалан зурсан кадрын хоорондох хугацааг тоолно (сийрэг ганц зураг «удаан төхөөрөмж» биш)
+      if (idle) { perf.last = 0; return; }
+    }
     if (first || ++hk >= 30) { hk = 0; shadowFlags(); fitGround(first); if (!camSet && !fitted) fitted = autoFit(); first = false; }
     camera.updateMatrixWorld();
     updLabels();
     const t0 = performance.now(); perf.dt = dt;
     render();
+    drawn.t = t0; drawn.w = W; drawn.h = Hh; drawn.m.copy(camera.matrixWorld);
     stats?.update();
     // Адаптив чанар: hi-д 2 сек дараалан 40 FPS-ээс доош бол lo (хэрэглэгч гараар сонгоогүй үед)
     if (ren && quality === "hi" && !qPref()) {
@@ -1039,7 +1098,7 @@ function view(X, o = {}) {
     try { cc.dispose(); } catch {}
     AU.eng = { on: false, rpm: 0, load: 0 }; audioApply();
     for (const [m, r] of tinted) if (m.material === r.cur) m.material = r.orig; tinted.clear();
-    if (P) { try { P.outline.selection.clear(); P.comp.dispose(); } catch {} P = null; }
+    dropHi();
     for (const L of labels) { try { L.t.dispose(); L.line?.geometry.dispose(); } catch {} } labels.clear();
     for (const b of bursts) { b.im.geometry.dispose(); b.im.material.dispose(); b.im.dispose(); } bursts.clear();
     const texs = new Set(), geos = new Set(), mats = new Set(owned);
@@ -1063,15 +1122,22 @@ function view(X, o = {}) {
     setTimeout(() => { if (!K.cur && AU.ctx && AU.ctx.state === "running") AU.ctx.suspend().catch(() => {}); }, 400);
     try { X?._pro?.(null); } catch {}
   }
-  function _lost(b) { if (dead) return; msg(b ? "3D дүрслэл түр тасарлаа — сэргээж байна…" : ""); if (!b) { scene.environment = K.env; if (quality === "hi") setQuality("hi"); } }
+  function _lost(b) { if (dead) return; msg(b ? "3D дүрслэл түр тасарлаа — сэргээж байна…" : ""); if (!b) { scene.environment = K.env; bgDirty = true; wake(); if (quality === "hi") setQuality("hi"); } }
 
   /* ---- нийтийн API ---- */
   const api = {
-    THREE: T, scene, camera, cc, renderer: ren, root, M,
+    THREE: T, scene, camera, cc, renderer: ren, root, M, dom: vw,
     get quality() { return quality; },
+    background(b) { if (dead || !Array.isArray(b) || b.length < 2) return; bg[0] = String(b[0]); bg[1] = String(b[1]); bgDirty = true; wake(); },
+    idle(fn) { idleFn = typeof fn === "function" ? fn : null; wake(); }, wake,
+    labelAvoid(fn) { avoidFn = typeof fn === "function" ? fn : null; wake(); },
+    fx(f = {}) {
+      for (const k of ["ao", "bloom", "outline"]) if (f[k] && typeof f[k] === "object") Object.assign(fxCfg[k], f[k]);
+      applyFx(P); wake(); return { ao: { ...fxCfg.ao }, bloom: { ...fxCfg.bloom }, outline: { ...fxCfg.outline } };
+    },
     get playing() { return playing; }, set playing(b) { setPlay(b, false); },
-    label, labels(b) { labelsOn = !!b; syncLblBtn(); },
-    labelGroup(g, b) { const k = String(g || ""); if (b) offGroups.delete(k); else offGroups.add(k); },
+    label, labels(b) { labelsOn = !!b; syncLblBtn(); wake(); },
+    labelGroup(g, b) { const k = String(g || ""); if (b) offGroups.delete(k); else offGroups.add(k); wake(); },
     views(list) { views = (Array.isArray(list) ? list : []).filter((v) => v && v.k != null && Array.isArray(v.pos) && Array.isArray(v.target)).map((v) => ({ ...v, k: String(v.k) }));
       btn("views").hidden = !views.length || !ren; if (views.length && (!home || home.auto)) home = views[0]; if (views.length && !camSet) fly(views[0].k, 0); },
     fly, tween,
@@ -1109,7 +1175,7 @@ function view(X, o = {}) {
       if (gp.opacity != null) ground.opacity = clamp(+gp.opacity, 0, 1);
       if (gp.shadow != null) ground.shadow = !!gp.shadow; if (gp.blob != null) ground.blob = !!gp.blob;
       if (Array.isArray(gp.size)) ground.size = [+gp.size[0] || 1, +gp.size[1] || +gp.size[0] || 1];
-      fitGround(true); gGroup.visible = ground.on && bounds.ok; return { ...ground };
+      fitGround(true); gGroup.visible = ground.on && bounds.ok; wake(); return { ...ground };
     },
     confetti, hud,
     audio: {
@@ -1131,5 +1197,7 @@ function view(X, o = {}) {
   return api;
 }
 
-window.SGPro = Object.freeze({ view, release, pattern, get ready() { return !!G; }, get gl() { return K.glOK; } });
+// stats() — хуваалцсан рендерерийн санах ой (геометр, бүтэц, програм): туршилт солигдоход алдагдал шалгах (зөвхөн уншина)
+const stats = () => { const r = K.ren; if (!r) return null; const i = r.info; return { geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs ? i.programs.length : 0, calls: i.render.calls, triangles: i.render.triangles }; };
+window.SGPro = Object.freeze({ view, release, pattern, asset, stats, get ready() { return !!G; }, get gl() { return K.glOK; } });
 })();

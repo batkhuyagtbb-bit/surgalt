@@ -136,7 +136,7 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab-view.round canvas{border-radius:50%;margin:0 10px 10px;max-width:calc(100% - 20px)}
 
 /* ---- хажуугийн самбар ---- */
-.lab-side{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;background:var(--l-surface);border-left:1px solid var(--l-line)}
+.lab-side{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);min-height:0;background:var(--l-surface);border-left:1px solid var(--l-line)}
 .lab-sh{padding:14px 16px 10px;border-bottom:1px solid var(--l-line)}
 .lab-sh small{display:block;font-size:12px;font-weight:800;color:var(--c)}
 .lab-sh h2{margin:2px 0 0;font-size:18px;font-weight:800;letter-spacing:-.01em}

@@ -50,7 +50,8 @@ type gzFile struct {
 	data []byte // nil бол шахах боломжгүй/шаардлагагүй
 }
 
-var gzExt = map[string]bool{".js": true, ".css": true, ".json": true, ".svg": true, ".html": true, ".txt": true, ".xml": true, ".map": true}
+// .glb — meshopt-оор шахсан анатомийн загвар gzip-ээр дахин ~45% багасна (static/anat).
+var gzExt = map[string]bool{".js": true, ".css": true, ".json": true, ".svg": true, ".html": true, ".txt": true, ".xml": true, ".map": true, ".glb": true}
 
 func (g *gzStatic) get(name string) []byte {
 	if !gzExt[path.Ext(name)] {
@@ -112,3 +113,6 @@ func acceptsGzip(r *http.Request) bool {
 	}
 	return false
 }
+
+// .glb (анатомийн 3D загвар, static/anat) — Go/Windows-ийн MIME хүснэгтэд байхгүй тул octet-stream болохоос сэргийлнэ.
+func init() { _ = mime.AddExtensionType(".glb", "model/gltf-binary") }
