@@ -175,6 +175,18 @@ const CATS = [
 Хор судлал|Хорт бодис, эм, архи, мансууруулах бодисыг биологийн дээжээс илрүүлэх.|chrom.gc:alc,chrom.ms:tox
 Нөхөн үржихүй|Эр бэлгийн эсийн шинжилгээ, гормон, IVF-ийн эмбриологи.|micro.sperm,micro.embryo,spec.plate:elisa
 Үүдэл эс|Үүдэл эс тусгаарлах, өсгөвөрлөх, ялгаралтыг чиглүүлэх, криоконсервац.|micro.count,micro.fluo,pcr.expr`],
+["anat", "Хүний анатоми", "🫀", "#be123c", `
+Хүний биеийн анатоми — давхаргаар задлах|Бүх биеийн 3D загварыг арьснаас эхлэн өөхөн эд, өнгөц ба гүн булчин, холбогч эд, араг яс, дотор эрхтэн, судас, мэдрэл хүртэл давхаргаар хуулж, сагиттал, фронтал, хөндлөн зүсэлтээр харах; 2,500 орчим бүтцийн байрлал (ихэнх нь латин нэртэй, 1,700 орчим нь монгол нэртэй), өөрийгөө шалгах тест.|anat.layers
+Арьс|Арьсны давхарга (эпидермис, дерма, арьсан доорх эд): биеийн гадаргуу, хөндлөн зүсэлтээр арьс–өөх–булчин–ясны давхраа, эд эсийн бичил бүтэц.|anat.skin,hist.skin
+Өөхөн эд|Арьсан доорх өөхөн эдийн байрлал, бүс бүрийн зузаан, зүсэлт дэх давхраа; цагаан, хүрэн, шаргал өөхний эсийн бичил бүтэц.|anat.fat,hist.fat
+Булчин|Өнгөц ба гүн булчин бүс бүсээр: эх, бэхлэгдэл, үйлдэл, мэдрүүлэх мэдрэл; булчингаас саркомер хүртэл, утаслагийн гулсалт.|anat.muscle,hist.muscle
+Холбогч эд|Шөрмөс, холбоос, фасци, нугалам хоорондын ба саран жийргэвч: байрлал, яс ба булчинтай холбогдох нь, өвдөгний үений холбоос; шөрмөсний шатлал, энтез.|anat.connective,hist.connective
+Араг яс|Яс, үе мөч, мөгөөрс: тэнхлэгийн ба мөчдийн араг яс, ясны бүлгүүд, үеийн төрөл, задалсан харагдац; остеон, ремоделинг, үений мөгөөрс, өсөлтийн ялтас.|anat.skeleton,hist.bone
+Дотор эрхтэн|Эрхтнүүдийн байрлал, бүтэц: тогтолцоо тус бүрээр, араг ястай харьцуулсан байрлал, дэлбэн ба хэсгүүд; элэгний дэлбэн ба нефрон, уушгины цулцан ба агаар–цусны хориг, нарийн гэдэсний цэлмэн ба криптийн бичил бүтэц.|anat.organs,hist.organ,hist.organ2
+Судасны систем|Артери, вен, хялгасан судас: их ба бага эргэлт, хаалганы вен, судсыг зүрх хүртэл мөрдөх; судасны ханын давхарга, микроциркуляци.|anat.vessels,hist.vessel
+Мэдрэлийн систем|Төв ба захын мэдрэл: тархины хэсгүүд, нугас, тархины 12 хос ба нугасны мэдрэл, мэдрэлийн сүлжээ, мөчдийн гол мэдрэл; нейрон, миелин, синапсын бичил бүтэц, импульсийн дамжуулал; захын мэдрэлийн их бие ба нугасны зангилаа, тархи нугасны эд, цус–тархины хаалт.|anat.nerves,hist.nerve,hist.neuro
+Эсийн түвшин|Эд, эсийн микроскоп бүтэц (3D): эсийн эрхтэнцэр ба мембран, арьс, өөхөн эд, булчин, нягт холбогч эд, яс ба мөгөөрс, судас; элэгний дэлбэн, нефрон, уушгины цулцан ба агаар–цусны хориг, гэдэсний цэлмэн ба крипт; нейрон, миелин, синапс, захын мэдрэл ба нугасны зангилаа, тархи нугасны эд, цус–тархины хаалт.|hist.cell,hist.skin,hist.fat,hist.muscle,hist.connective,hist.bone,hist.vessel,hist.organ,hist.nerve,hist.organ2,hist.neuro
+`],
 ["gen", "Генетик, молекул биотехнологи", "🧬", "#0891b2", `
 Генетик|Удамшлын загвар (Менделийн), кариотип, мутаци шинжилгээ, хромосом.|model.mendel,micro.karyo
 Геномик|Бүх геномын дараалал, SNP шинжилгээ, геномын нийцүүлэлт (assembly).|model.seq,pcr.snp
@@ -1792,6 +1804,11 @@ const SN = {
   "prl.viral": "Сошиал сүлжээнд мэдээлэл тархах", "prl.poll": "Санал асуулгын алдааны хязгаар, хандлага", "prl.text": "Бичвэр ангилах (TF-IDF, Байес)", "prl.reput": "Оролцогч талууд ба нэр хүндийн индекс", "prl.crisis": "Хямралын 72 цаг: стратеги ба мэдэгдэл",
   "swk.interview": "Анхан шатны ярилцлага", "swk.triage": "Хүлээлгийн жагсаалт ба эрсдэлийн эрэмбэ", "swk.survey": "Судалгааны өгөгдөл: α, жин, хи-квадрат", "swk.poverty": "Ядуурлын индекс, Жини, зорилтот бүлэг", "swk.case": "Кейсийн үнэлгээ ба үйлчилгээний төлөвлөгөө",
   "psy.rt": "Урвалын хугацаа ба Хикийн хууль", "psy.attn": "Орон зайн анхаарлын дохионы туршилт", "psy.mem": "Богино хугацааны ойн хайлт", "psy.stroop": "Өнгө–үгийн зөрчил (Струп)", "psy.design": "Судалгааны загвар ба түүврийн хэмжээ", "psy.online": "Онлайн цуглуулалт ба цагийн нарийвчлал", "psy.stat": "t-тест, дисперсийн шинжилгээ, корреляц", "psy.viz": "Алдааны шугам ба харилцан үйлчлэлийн график",
+  "anat.layers": "Давхаргаар задлах — бүх бие (3D)", "anat.skin": "Арьс — гадаргуу ба зүсэлт (3D)", "anat.fat": "Арьсан доорх өөхөн эд (3D)", "anat.muscle": "Өнгөц ба гүн булчин (3D)", "anat.connective": "Шөрмөс, холбоос, фасци (3D)",
+  "anat.skeleton": "Яс, үе мөч, мөгөөрс (3D)", "anat.organs": "Эрхтний байрлал, бүтэц (3D)", "anat.vessels": "Артери ба вен (3D)", "anat.nerves": "Төв ба захын мэдрэл (3D)", "hist.skin": "Арьсны бичил бүтэц (эд, эс)", "hist.cell": "Эсийн бичил бүтэц (эрхтэнцэр, мембран)",
+  "hist.fat": "Өөхөн эд: цагаан, хүрэн, шаргал өөх (3D)", "hist.muscle": "Араг ясны булчин: саркомер, утаслагийн гулсалт (3D)", "hist.connective": "Нягт холбогч эд: шөрмөсний шатлал, энтез (3D)",
+  "hist.bone": "Яс, мөгөөрс, үе: остеон, ремоделинг, өсөлтийн ялтас (3D)", "hist.vessel": "Цусны судас: артери, вен, хялгас, микроциркуляци (3D)", "hist.organ": "Эрхтний бичил нэгж: элэгний дэлбэн ба нефрон (3D)",
+  "hist.nerve": "Мэдрэлийн эд: нейрон, миелин, синапс (3D)", "hist.neuro": "Мэдрэлийн эд: захын мэдрэл, тархи нугасны эд (3D)", "hist.organ2": "Эрхтний бичил нэгж: уушгины цулцан ба гэдэсний цэлмэн (3D)",
   "pro.otto": "Отто хөдөлгүүрийн 4 такт (3D)", "pro.car": "Машин задлах, угсрах (3D)",
   "stat.prob": "Гальтоны самбар ба χ² тохирол", "stat.dist": "MLE, Q–Q ба Колмогоров–Смирнов", "stat.test": "t, ANOVA, чадал ба 100 CI", "stat.reg": "Абрамсын хууль ба бетоны бат бэх", "stat.mva": "PCA, varimax ба Уордын кластер", "stat.ts": "SARIMA-г AIC-аар сонгож таамаглах", "stat.ml": "Насосны эвдрэлийн ангилагч", "stat.samp": "Хотын өрх: SRS, давхарга, кластер",
   "stde.deskr": "Notenspiegel, Kennzahlen ба Boxplot", "stde.spc": "Gage R&R, Attributkarte, EWMA/CUSUM", "stde.wirt": "VPI, Gini ба хүн амын пирамид DE–MN", "stde.umfrage": "Fragebogen: кодлох, α ба χ²", "stde.software": "R, Python, SPSS гаралт ба APA тайлан", "stde.prozess": "2^k DoE: эффект, S/N, баталгаажуулалт",
@@ -1836,6 +1853,11 @@ const SF = {
   bizk: "lab-sim-bizk", badm: "lab-sim-badm", fin: "lab-sim-fin", mkt: "lab-sim-mkt", hrm: "lab-sim-hrm", opm: "lab-sim-opm", mgt: "lab-sim-mgt", ban: "lab-sim-ban", ibz: "lab-sim-ibz", pad: "lab-sim-pad", trd: "lab-sim-trd", tour: "lab-sim-tour", prl: "lab-sim-prl", swk: "lab-sim-swk", psy: "lab-sim-psy",
   // Мэргэжлийн 3D үзүүлэгч: lab-pro.js (window.SGPro) ← vendor/lab3d-r187.min.js (three r187 + post-processing, r128-аас тусдаа)
   p3d: "vendor/lab3d-r187.min", prok: "lab-pro", pro: "lab-sim-pro",
+  // Хүний анатоми: lab-sim-anat.js (BodyParts3D, static/anat — meshopt шахалттай GLB) ба эд, эсийн түвшин lab-sim-hist.js — хоёулаа SGPro дээр
+  anat: "lab-sim-anat", mopt: "anat/meshopt_decoder", hist: "lab-sim-hist",
+  // эд, эсийн түвшний үзэгдлүүд (SM-ээр «hist.<үзэгдэл>» → файл): тухайн туршилт нээгдэхэд л kit-ийн хамт ачаалагдана
+  hist2: "lab-sim-hist2", hist2b: "lab-sim-hist2b", hist3: "lab-sim-hist3", hist3b: "lab-sim-hist3b",
+  hist2c: "lab-sim-hist2c", hist2d: "lab-sim-hist2d", hist3c: "lab-sim-hist3c",
   stat: "lab-sim-stat", stde: "lab-sim-stde", aphy: "lab-sim-aphy", enve: "lab-sim-enve", nano: "lab-sim-nano", cheng: "lab-sim-cheng", cproc: "lab-sim-cproc", coal: "lab-sim-coal", oilp: "lab-sim-oilp", mats: "lab-sim-mats", neng: "lab-sim-neng", sgie: "lab-sim-sgie",
 };
 // Бэлэн болоогүй хөдөлгүүр («sim») эсвэл туршилт («sim.mode»): каталогт бичигдсэн ч жагсаалтад гарахгүй.
@@ -1857,7 +1879,12 @@ if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэл
 const SD = { abw: "abc", abs: "abc", abv: "abc", num: "abc", iq: "abc",
   cs: "itk", aint: "itk", sweng: "itk", cnet: "itk", csec: "itk", dsci: "itk", isys: "itk", itech: "itk", eleng: "itk", mmedia: "itk", iot: "itk", telco: "itk", wcomm: "itk", robai: "itk",
   bizk: "itk", badm: "bizk", fin: "bizk", mkt: "bizk", hrm: "bizk", opm: "bizk", mgt: "bizk", ban: "bizk", ibz: "bizk", pad: "bizk", trd: "bizk", tour: "bizk", prl: "bizk", swk: "bizk", psy: "bizk",
-  prok: "p3d", pro: "prok" };
+  prok: "p3d", pro: "prok", anat: "mopt", mopt: "prok", hist: "prok",
+  hist2: "hist", hist2b: "hist2", hist3: "hist", hist3b: "hist", hist2c: "hist2", hist2d: "hist2", hist3c: "hist" };
+// Нэг хөдөлгүүрийн туршилт («sim.mode») тусдаа файлд байвал: тэр туршилтад SF-ийн аль түлхүүрийг (ба SD гинжийг нь) ачаалах.
+// Хөдөлгүүрийн factory нь (SGLab.sim("hist")) гинжийн суурь файлд; файл нь SF-д хараахан байхгүй туршилт жагсаалтад гарахгүй.
+const SM = { "hist.fat": "hist3", "hist.connective": "hist3", "hist.organ": "hist3b", "hist.muscle": "hist2", "hist.bone": "hist2", "hist.vessel": "hist2b", "hist.nerve": "hist2c", "hist.neuro": "hist2d", "hist.organ2": "hist3c" };
+const simFile = (ex) => SM[ex.sim + "." + ex.mode] || ex.sim; // туршилтын ачаалах SF түлхүүр
 // «Тоглоомын лаборатори» (GameLab, /gamelab): хүүхдэд зориулсан тоглоомын салбарууд. /lab-д харагдахгүй, /gamelab-д зөвхөн эдгээр;
 // id нь ижил дүрмээр («mnread-3») тул хичээлийн «lab» хэсэг, холбоос хэвээр ажиллана (буруу хуудаснаас зөв рүү нь шилжүүлнэ).
 // Сервер (lab_catalog.go) энэ мөрийг уншина — нэрийг өөрчилбөл тэндхийг ч засна.
@@ -1870,7 +1897,7 @@ for (const c of CATS) {
   c.labs = c.L.trim().split("\n").map((ln, i) => {
     const [n, d, s, w = ""] = ln.split("|").map((x) => x.trim()); // w — тоглоомын ертөнц (K.world-ийн сэдэв, WN)
     const ex = s.split(",").map((x) => { const [sm, sub = ""] = x.trim().split(":"); const [sim, mode] = sm.split("."); return { sim, mode, sub, key: sm + (sub ? ":" + sub : "") }; })
-      .filter((e) => !PENDING.has(e.sim) && !PENDING.has(e.sim + "." + e.mode));
+      .filter((e) => !PENDING.has(e.sim) && !PENDING.has(e.sim + "." + e.mode) && (!SM[e.sim + "." + e.mode] || !!SF[simFile(e)])); // SM-д бүртгэлтэй туршилтын файл SF-д байх ёстой
     if (!ex.length) return null;
     const lab = { id: c.k + "-" + (i + 1), cat: c, n, d, ex, w };
     LABS.push(lab); LAB[lab.id] = lab; return lab;
@@ -3506,6 +3533,9 @@ function makeX(ex, g) {
     // act(k, {n, disabled, on, icon}) — үйлдлийн товчийг шинэчилнэ · setParam(k, v) — параметрийг кодоор өөрчилнө
     act(k, o = {}) { const b = $side.querySelector(`[data-act="${k}"]`); if (!b) return; if (o.n != null) b.querySelector("span").textContent = o.n; if (o.icon) b.querySelector("svg").outerHTML = ico(o.icon, 17); if (o.disabled != null) b.disabled = o.disabled; if (o.on != null) b.classList.toggle("on", !!o.on); },
     setParam(k, v) { X.p[k] = v; const el = $side.querySelector(`[data-p="${CSS.escape(String(k))}"]`); if (el) { if (el.type === "checkbox") el.checked = !!v; else el.value = v; paramOut(el); } },
+    // paramVis(k, on, only) — параметрийн мөрийг харуулах/нуух (нэг туршилтын өөр өөр загварт өөр параметр); only — сонголттой
+    //   параметрт зөвхөн эдгээр утгын сонголтыг харуулна (null — бүгд). Самбар дахин зурагдахад ч хадгалагдана.
+    paramVis(k, on = true, only = null) { if (!exp) return; (exp.pvis ||= new Map()).set(String(k), { on: !!on, only: Array.isArray(only) ? only.map(String) : null }); pvApply(String(k)); },
     sync: () => scheduleSync(),
     // ─── Хүүхдийн горим (inst.kid: true) болон бусад ч туршилтад ашиглаж болох туслахууд ───
     // hud(html) → Element — 3D талбайн дээрх HTML давхарга (pointer-events: none; button, a, input, select, [data-hit] нь
@@ -3548,13 +3578,35 @@ function makeX(ex, g) {
 const PAL = ["#2563eb", "#e11d48", "#16a34a", "#f59e0b", "#7c3aed", "#0891b2", "#db2777", "#65a30d"];
 
 /* ===================== лаборатори / туршилт ===================== */
+// Хөтчийн түүх (/lab хуудас): түүхийн мөр бүр history.state.sgl токентой. Мөрөөс гарахад лабын төлөв (snapshot) энд үлдэж,
+// хөтчийн «буцах/урагшлах»-аар тэр мөрөнд эргэж ирэхэд сэргэнэ (лаб доторх «← Буцах» шиг). pend — histBack()-ийн дамжуулсан төлөв.
+const HIST = { pre: Date.now().toString(36) + ".", n: 0, cur: "", snaps: new Map(), pend: null };
+function hstate() {
+  const s = history.state, t = s && typeof s.sgl === "string" && s.sgl ? s.sgl : HIST.pre + ++HIST.n;
+  HIST.cur = t; return { sgl: t };
+}
+// histKeep(токен) — одоогийн туршилтын төлвийг тэр мөрөнд хадгална (туршилт ачаалагдаж байгаа бол үгүй)
+function histKeep(t) {
+  if (!t || !exp || !cur.lab || exp.ex !== cur.lab.ex[cur.e]) return;
+  try { HIST.snaps.delete(t); HIST.snaps.set(t, { id: cur.lab.id, e: cur.e, snap: snapshot() }); } catch { return; }
+  if (HIST.snaps.size > 12) HIST.snaps.delete(HIST.snaps.keys().next().value);
+}
+// histBack — хөтчийн өмнөх мөр (энэ хуудсанд) яг энэ лаб/туршилт бол шинэ шилжилтийн оронд history.back(): лаб доторх
+//   «← Буцах»-ын дараа хөтчийн «буцах» хоосон алхам болохгүй. Navigation API-гүй хөтөчид false (ердийн шилжилт).
+function histBack(id, e, snap) {
+  const N = window.navigation, lab = LAB[id]; if (!opts.standalone || !lab || !N?.currentEntry || typeof N.entries !== "function") return false;
+  e = clamp(e, 0, lab.ex.length - 1); if (cur.lab === lab && cur.e === e) return false;
+  const i = N.currentEntry.index, prev = i > 0 ? N.entries()[i - 1] : null;
+  if (!prev || !prev.sameDocument || prev.url !== labURL(lab, e)) return false;
+  HIST.pend = { id, e, snap }; history.back(); return true;
+}
 async function openLab(id, e = 0, snap) {
   const lab = LAB[id]; if (!lab) return;
   cur = { lab, e: clamp(e, 0, lab.ex.length - 1) };
   $home.hidden = true; $room.hidden = false; root.querySelector('[data-l="back"]').hidden = false;
   root.querySelector(".lab-ttl b").textContent = lab.n; root.querySelector(".lab-ttl small").textContent = lab.w && WN[lab.w] ? WN[lab.w] : lab.cat.e + " " + lab.cat.n;
   syncShareBtn(); syncFbBtn(); renderPeers();
-  if (opts.standalone) try { history.replaceState(null, "", labURL(lab, cur.e, true)); } catch {}
+  if (opts.standalone) try { history.replaceState(hstate(), "", labURL(lab, cur.e, true)); } catch {}
   initGL();
   visible = true;
   if (R) { R.room.setTheme(lab.cat); cineReset(); cineSync(); } // кино горим: шинэ лабораторид бууралт тэглэгдэнэ (visible-ийн дараа)
@@ -3564,9 +3616,9 @@ async function openLab(id, e = 0, snap) {
 // re — X.restart()-аас (дэлгэц эргэх г.м.): туршилт өөрийн төлвөөр дахин баригдана; X.restarted = true, нээлттэй самбар хаагдахгүй
 async function startExp(i, snap, re) {
   const lab = cur.lab, ex = lab.ex[i]; cur.e = i;
-  if (opts.standalone && !re) try { history.replaceState(null, "", labURL(lab, i, true)); } catch {}
+  if (opts.standalone && !re) try { history.replaceState(hstate(), "", labURL(lab, i, true)); } catch {}
   $load.hidden = false; $side.classList.add("lab-busy");
-  try { const deps = []; for (let d = SD[ex.sim]; d && deps.length < 4; d = SD[d]) deps.unshift(d); for (const d of deps) await loadJS(SF[d]); await loadJS(SF[ex.sim]); } catch (err) { if (navigator.onLine === false) { toast(err.message, true); $load.hidden = true; return; } }
+  try { const fk = simFile(ex), deps = []; for (let d = SD[fk]; d && deps.length < 6; d = SD[d]) deps.unshift(d); for (const d of deps) await loadJS(SF[d]); await loadJS(SF[fk]); } catch (err) { if (navigator.onLine === false) { toast(err.message, true); $load.hidden = true; return; } }
   if (cur.lab !== lab || cur.e !== i) return; // хэрэглэгч энэ хооронд өөр зүйл сонгосон
   const sideOpen = !!re && root.classList.contains("lab-kid-open");
   disposeExp();
@@ -3613,7 +3665,7 @@ function backHome() {
   root.querySelector(".lab-ttl b").textContent = homeTitle(); root.querySelector(".lab-ttl small").textContent = homeSub();
   if (cur.lab && shareOn && canSend()) send("x");
   cur = { lab: null, e: 0 }; syncShareBtn(); syncFbBtn(); renderPeers(); renderGrid();
-  if (opts.standalone) try { history.replaceState(null, "", opts.game ? location.pathname : opts.cat ? "/lab/" + opts.cat : "/lab"); } catch {}
+  if (opts.standalone) try { history.replaceState(hstate(), "", opts.game ? location.pathname : opts.cat ? "/lab/" + opts.cat : "/lab"); } catch {}
 }
 // labURL(лаб, туршилт, харьцангуй) — лабын хуваалцах хаяг: /lab/<салбар>/<лаб>[#<лаб>/<туршилт>]; тоглоом — /gamelab#<лаб>
 function labURL(lab, e = 0, rel) {
@@ -3631,10 +3683,18 @@ function shareLab() {
 function syncFbBtn() { const b = root?.querySelector('[data-l="fbshare"]'); if (b) b.hidden = !opts.standalone || !cur.lab || !!opts.collab; }
 
 /* ---------- хажуугийн самбар ---------- */
+// paramVis-ийн төлөв: нуусан мөр, сонголтын шүүлт (exp.pvis)
+const pvOf = (k) => exp?.pvis?.get(String(k)) || null;
+function pvApply(k) {
+  const pv = pvOf(k), el = $side?.querySelector(`[data-p="${CSS.escape(k)}"]`); if (!el) return;
+  const row = el.closest(".lab-pr"); if (row) row.hidden = !!pv && !pv.on;
+  if (el.tagName === "SELECT") for (const o of el.options) o.hidden = !!pv?.only && !pv.only.includes(o.value);
+}
 function paramHTML(p, v) {
-  if (p.opts) return `<label class="lab-pr"><span>${esc(p.n)}</span><select data-p="${p.k}">${p.opts.map(([val, n]) => `<option value="${esc(val)}" ${String(val) === String(v) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
-  if (p.bool) return `<label class="lab-pr lab-tg"><input type="checkbox" data-p="${p.k}" ${v ? "checked" : ""}><span>${esc(p.n)}</span></label>`;
-  return `<label class="lab-pr"><span>${esc(p.n)} <output>${fmtP(p, v)}</output></span><input type="range" data-p="${p.k}" min="${p.min}" max="${p.max}" step="${p.step || 1}" value="${v}"></label>`;
+  const pv = pvOf(p.k), hid = pv && !pv.on ? " hidden" : "", oh = (val) => (pv?.only && !pv.only.includes(String(val)) ? " hidden" : "");
+  if (p.opts) return `<label class="lab-pr"${hid}><span>${esc(p.n)}</span><select data-p="${p.k}">${p.opts.map(([val, n]) => `<option value="${esc(val)}" ${String(val) === String(v) ? "selected" : ""}${oh(val)}>${esc(n)}</option>`).join("")}</select></label>`;
+  if (p.bool) return `<label class="lab-pr lab-tg"${hid}><input type="checkbox" data-p="${p.k}" ${v ? "checked" : ""}><span>${esc(p.n)}</span></label>`;
+  return `<label class="lab-pr"${hid}><span>${esc(p.n)} <output>${fmtP(p, v)}</output></span><input type="range" data-p="${p.k}" min="${p.min}" max="${p.max}" step="${p.step || 1}" value="${v}"></label>`;
 }
 const fmtP = (p, v) => (p.fmt ? p.fmt(+v) : (+v).toFixed(decOf(p.step || 1))) + (p.u ? " " + p.u : "");
 function paramOut(el) { const p = (exp?.inst.params || []).find((q) => q.k === el.dataset.p); const o = el.closest(".lab-pr")?.querySelector("output"); if (p && o) o.textContent = fmtP(p, el.value); }
@@ -3661,13 +3721,16 @@ function renderSide() {
       <details class="lab-det"><summary>Энэ лабораторийн тухай</summary><p class="lab-about">${esc(lab.d)}</p></details>
     </div>
     <footer class="lab-sf">${opts.addImage ? `<button type="button" class="lab-btn pri" data-l="export">${ico("board", 17)}<span>Самбарт оруулах</span></button>` : ""}<button type="button" class="lab-btn${opts.addImage ? "" : " pri"}" data-l="png">${ico("dl", 17)}<span>PNG татах</span></button></footer>`;
+  // олон туршилттай лабораторид сонгосон таб харагдах хэсэгт (гүйлгэх тууз)
+  const tl = $side.querySelector(".lab-tabs"), st = tl?.querySelector("[aria-selected=true]");
+  if (tl && st && tl.scrollWidth > tl.clientWidth) { const a = tl.getBoundingClientRect(), b = st.getBoundingClientRect(); if (b.left < a.left) tl.scrollLeft += b.left - a.left - 12; else if (b.right > a.right) tl.scrollLeft += Math.min(b.right - a.right + 12, b.left - a.left - 12); }
   renderTable(); exp.lastReads = "";
 }
 function refreshReads() {
   if (!exp) return;
   const box = $side.querySelector(".lab-reads"); if (!box) return;
   let r = []; try { r = exp.inst.read?.() || []; } catch {}
-  const html = r.map(([n, v, u]) => `<div class="lab-rd"><small>${esc(n)}</small><b>${esc(v)}${u ? `<i>${esc(u)}</i>` : ""}</b></div>`).join("");
+  const html = r.map(([n, v, u]) => `<div class="lab-rd" title="${esc(n + ": " + v + (u ? " " + u : ""))}"><small>${esc(n)}</small><b>${esc(v)}${u ? `<i>${esc(u)}</i>` : ""}</b></div>`).join(""); // тасарсан («…») нэр, утга бүтнээрээ title-д
   if (html !== exp.lastReads) { box.innerHTML = html; box.hidden = !html; exp.lastReads = html; }
 }
 function renderTable() {
@@ -3984,6 +4047,9 @@ function closeNow() {
 
 window.SGLab = {
   open, close, closeNow, remote, catalog: CATS, labs: LABS, names: SN, files: SF,
+  // go(id, e, snap) — нээлттэй лабораторийн цонхонд өөр лаборатори / туршилт руу шилжинэ: open()-оос ялгаатай нь одоогийн горимыг
+  // (/lab хуудас — standalone, game, хамтын ажиллагаа) хадгалж, хаягийг (#id/e) шинэчилнэ. Цонх хаалттай бол open().
+  go(id, e = 0, snap) { if (!LAB[id]) return false; if (!root || root.hidden) { open({ id, e, snap }); return true; } if (!histBack(id, +e || 0, snap)) openLab(id, +e || 0, snap); return true; },
   sim(key, factory) { SIMS[key] = factory; },
   _advance: advance, _snap: snapshot, _apply: applySnap,
   // Кино горимын debug (тест, тохируулга): state; set(0|1|2|null) — түвшинг хүчээр (null — автомат); auto(on) — автомат бууралт; timer(on) — GPU timer query;
@@ -4023,6 +4089,23 @@ if (document.documentElement.hasAttribute("data-lab-page")) {
     open({ standalone: true, game, cat, id: LAB[id] ? id : "", e: +e || 0 });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
-  addEventListener("hashchange", () => { const [id, e] = location.hash.slice(1).split("/"); if (!LAB[id] || cur.lab?.id === id) return; if (LAB[id].cat.game !== game) location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); else openLab(id, +e || 0); });
+  // Хөтчийн «буцах/урагшлах», #холбоос (popstate + hashchange; нэг шилжилтэд хоёулаа ирж болно — хоёр дахь нь юу ч хийхгүй).
+  // # хоосон бол лабыг /lab/<салбар>/<лаб> замаас уншина (labURL туршилт 0-д # тавьдаггүй; data-lab-id нь анх ачаалсан хаяг),
+  // лабгүй зам (/lab, /lab/<салбар>, /gamelab) бол каталог. Өөр (лабын бус) # холбоосыг үл хэрэгсэнэ.
+  const nav = () => {
+    if (!root) return;
+    const h = location.hash.slice(1), has = (k) => Object.hasOwn(LAB, k); let [id, e] = h.split("/");
+    if (!h) { const s = location.pathname.split("/"); id = s[1] === "lab" && s[3] ? s[3] : ""; e = 0; }
+    else if (!has(id)) return;
+    const from = HIST.cur, t = history.state?.sgl, pend = HIST.pend; HIST.pend = null;
+    if (!has(id)) { if (cur.lab) { histKeep(from); backHome(); } return; }
+    if (LAB[id].cat.game !== game) { location.replace((LAB[id].cat.game ? "/gamelab" : "/lab") + location.search + location.hash); return; }
+    e = clamp(+e || 0, 0, LAB[id].ex.length - 1);
+    if (cur.lab?.id === id && cur.e === e) { try { history.replaceState(hstate(), "", location.href); } catch {} return; }
+    histKeep(from);
+    const m = pend && pend.id === id && pend.e === e ? pend : t ? HIST.snaps.get(t) : null;
+    openLab(id, e, m && m.id === id && m.e === e ? m.snap : undefined);
+  };
+  addEventListener("popstate", nav); addEventListener("hashchange", nav);
 }
 })();
