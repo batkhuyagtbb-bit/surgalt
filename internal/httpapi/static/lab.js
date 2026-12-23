@@ -1162,6 +1162,9 @@ Flight Management System лаборатори|FMS-ийн CDU-д маршрут, 
 Цаг агаарын нөхцөлийн симулятор|Цас, бороо, манангийн нөлөөлөл: барьцалдалтын коэффициент, дохио харагдах зай, тоормосны зам, цасан хунгарын эсэргүүцэл, хүйтэнд тоормосны шугамын нягт. Нөхцөл бүрд аюулгүй хурдыг сонгох.|drx.wx
 Онцгой нөхцөлийн сургалт|Аюулгүй ажиллагааны шийдвэр гаргалт: тоормосны шугам тасрах, зүтгүүрт гал гарах, гарам дээр саад, буксын халалтын дохио, хориглосон дохио өнгөрөх зэрэг нөхцөлд зөв арга хэмжээг дарааллаар нь, хугацаанд нь авах.|drx.emg
 `],
+["armor", "Хуягт техник", "🛡️", "#4d7c0f", `
+Танкны бүтэц — задаргааны 3D лаборатори|Үндсэн байлдааны танкийг бүх хэсгээр нь задалж танилцах: хуягт их бие ба тасалгаанууд (жолоочийн, байлдааны, хөдөлгүүрийн), цамхаг, их буу ба буцалтын төхөөрөмж, онох ба ажиглах төхөөрөмж, хөдөлгүүр-дамжуулгын блок, хөргөлт, түлшний сав, гинжит явах анги (хөтлөх од, чиглүүлэх дугуй, тулгуур дугуй, дэмжих бул, торсион гол, амортизатор, гинж). Эд анги бүрийг задаргааны харагдацаар салгаж нэр, үүргийг үзэх, задлах ба угсрах дарааллыг дасгалаар гүйцэтгэх, явах ангийн элэгдлийг хэмжиж үнэлэх; газарт үзүүлэх хувийн даралт, хувийн чадлыг тооцох.|tank.mbt
+`],
 ["welding", "Гагнуурын технологи", "🥽", "#d97706", `
 Гар нуман гагнуурын лаборатори|Бүрээстэй электродоор (E6013, E7018) гар нуман гагнуур хийх дадлага: гүйдэл сонгох, нум асаах, нумын урт, явах хурд, электродын өнцгийг барих; оёдлын хэлбэр, нэвтрэлт, ирмэг идэгдэл, шаар орох согог, дулааны оруулга Q = η·U·I/v.|weld.mma
 MIG/MAG гагнуурын лаборатори|Хийн хамгаалалттай хагас автомат гагнуур: утас өгөх хурд ба гүйдэл, хүчдэлээс дусал шилжих горим (богино залгаа, том дусал, шүршилт, импульс), хамгаалах хий (CO₂, Ar хольц), утасны гаргалт, индукц, үсрэлт, хайлуулах бүтээмж кг/ц.|weld.mig
@@ -1829,6 +1832,7 @@ const SN = {
   "rmx.flt": "Гэмтлийн симулятор: шинж тэмдэг → шалтгаан", "rmx.ctr": "Техникийн хяналтын төвийн самбар",
   "drv.sim": "Жолоодлогын симулятор: өртөөнд зогсох", "drv.cab": "Илчит тэрэг хүлээн авах, асаах дараалал", "drv.ctl": "Удирдлагын төлөв, түгжээ, хурд барих", "drv.sig": "Кабины дохиолол, сэрэмж, автомат тоормос",
   "drx.cons": "Бүрэлдэхүүн угсрах, тоормосны сорил", "drx.trk": "Профайл дээр жолоодох", "drx.wx": "Цас, бороо, манан: аюулгүй хурд", "drx.emg": "Онцгой нөхцөлд шийдвэр гаргах",
+  "tank.mbt": "Танкны задаргаа: эд анги, задлах, угсрах (3D)",
   "weld.mma": "Гар нуман гагнуур (MMA)", "weld.mig": "MIG/MAG: дусал шилжих горим", "weld.tig": "TIG гагнуур", "weld.oxy": "Хийн гагнуур, хүчилтөрөгчийн зүсэлт", "weld.plasma": "Плазмын зүсэлт, keyhole гагнуур",
   "weldq.wps": "WPS: дулааны оруулга, урьдчилсан халаалт", "weldq.ndt": "Гагнаасын хэт авиа, рентген шалгалт", "weldq.qc": "Гагнаасын хэмжилт, нугалах сорил", "weldq.haz": "Дулааны нөлөөллийн бүс (Розенталь)", "weldq.robot": "Гагнуурын роботын программчлал",
   "mtron.sys": "Мехатроник тэнхлэгийн зохиомж", "mtron.delta": "Дельта робот: туузнаас шүүрэх", "mtron.sfc": "PLC: GRAFCET алхамт удирдлага", "mtron.fusion": "Энкодер, IMU: дохио нэгтгэл", "mtron.hyd": "Цахилгаан гидравлик: дараалал", "mtron.pneu": "Пневматик логик: каскадын арга",
@@ -1904,7 +1908,7 @@ const SF = {
   metl: "lab-sim-metl", metq: "lab-sim-metq", mtech: "lab-sim-mtech", mtlab: "lab-sim-mtlab", fauto: "lab-sim-fauto", fctl: "lab-sim-fctl", bmm: "lab-sim-bmm", bmeq: "lab-sim-bmeq",
   cmach: "lab-sim-cmach", cmsys: "lab-sim-cmsys", meng: "lab-sim-meng", mengx: "lab-sim-mengx", aelec: "lab-sim-aelec", aelx: "lab-sim-aelx", herit: "lab-sim-herit", herix: "lab-sim-herix",
   whs: "lab-sim-whs", scm: "lab-sim-scm", veh: "lab-sim-veh", vtest: "lab-sim-vtest", ice: "lab-sim-ice", icesys: "lab-sim-icesys", aero: "lab-sim-aero", asys: "lab-sim-asys",
-  avnav: "lab-sim-avnav", avel: "lab-sim-avel", loco: "lab-sim-loco", locop: "lab-sim-locop", rail: "lab-sim-rail", railm: "lab-sim-railm", wgs: "lab-sim-wgs", wgx: "lab-sim-wgx", ilt: "lab-sim-ilt", ilx: "lab-sim-ilx", tdy: "lab-sim-tdy", tdz: "lab-sim-tdz", rmt: "lab-sim-rmt", rmx: "lab-sim-rmx", drv: "lab-sim-drv", drx: "lab-sim-drx", weld: "lab-sim-weld", weldq: "lab-sim-weldq",
+  avnav: "lab-sim-avnav", avel: "lab-sim-avel", loco: "lab-sim-loco", locop: "lab-sim-locop", rail: "lab-sim-rail", railm: "lab-sim-railm", wgs: "lab-sim-wgs", wgx: "lab-sim-wgx", ilt: "lab-sim-ilt", ilx: "lab-sim-ilx", tdy: "lab-sim-tdy", tdz: "lab-sim-tdz", rmt: "lab-sim-rmt", rmx: "lab-sim-rmx", drv: "lab-sim-drv", drx: "lab-sim-drx", tank: "lab-sim-tank", weld: "lab-sim-weld", weldq: "lab-sim-weldq",
   mtron: "lab-sim-mtron", mtctl: "lab-sim-mtctl",
   mbio: "lab-sim-mbio", btech: "lab-sim-btech", nutr: "lab-sim-nutr", fqa: "lab-sim-fqa", gdes: "lab-sim-gdes", anim: "lab-sim-anim", fash: "lab-sim-fash", idsn: "lab-sim-idsn", intr: "lab-sim-intr", lthr: "lab-sim-lthr", txtl: "lab-sim-txtl", frst: "lab-sim-frst", fmach: "lab-sim-fmach", lmach: "lab-sim-lmach", ftech: "lab-sim-ftech", cook: "lab-sim-cook", garm: "lab-sim-garm", prnt: "lab-sim-prnt", wood: "lab-sim-wood",
   // Бизнес, нийгэм, хүмүүнлэг (lab-sim-bizk.js — эдгээрийн нийтлэг kit; өөрөө lab-sim-itk.js дээр суурилна)
@@ -1934,7 +1938,7 @@ if (/[?&]labdev\b/.test(location.search)) PENDING.clear(); // хөгжүүлэл
 const SD = { abw: "abc", abs: "abc", abv: "abc", num: "abc", iq: "abc",
   cs: "itk", aint: "itk", sweng: "itk", cnet: "itk", csec: "itk", dsci: "itk", isys: "itk", itech: "itk", eleng: "itk", mmedia: "itk", iot: "itk", telco: "itk", wcomm: "itk", robai: "itk",
   bizk: "itk", badm: "bizk", fin: "bizk", mkt: "bizk", hrm: "bizk", opm: "bizk", mgt: "bizk", ban: "bizk", ibz: "bizk", pad: "bizk", trd: "bizk", tour: "bizk", prl: "bizk", swk: "bizk", psy: "bizk",
-  prok: "p3d", pro: "prok", pasm: "prok", prw: "pasm", prm: "pasm", prb: "prok" };
+  prok: "p3d", pro: "prok", pasm: "prok", prw: "pasm", prm: "pasm", prb: "prok", tank: "pasm" };
 // «Тоглоомын лаборатори» (GameLab, /gamelab): хүүхдэд зориулсан тоглоомын салбарууд. /lab-д харагдахгүй, /gamelab-д зөвхөн эдгээр;
 // id нь ижил дүрмээр («mnread-3») тул хичээлийн «lab» хэсэг, холбоос хэвээр ажиллана (буруу хуудаснаас зөв рүү нь шилжүүлнэ).
 // Сервер (lab_catalog.go) энэ мөрийг уншина — нэрийг өөрчилбөл тэндхийг ч засна.
@@ -2539,7 +2543,7 @@ const THEME_OF = { // мэдээллийн технологи, холбоо, р�
   cs: "code", aint: "it", sweng: "code", cnet: "it", csec: "it", dsci: "code", isys: "code", itech: "it", electr: "robo", mmedia: "media", iot: "robo", telco: "it", wcomm: "urban", robai: "robo",
  
   metall: "foundry", mechtech: "shop", mecheng: "shop", automat: "ctrl", mechatron: "ctrl", bmmech: "bmat", roadmach: "road",
-  autoelec: "auto", autoeng: "auto", icengine: "auto", aircraft: "aero", avionics: "aero", locomotive: "rail", railops: "rail", wagonsci: "rail", ilchit: "rail", traindyn: "rail", railmaint: "rail", traindrive: "rail",
+  autoelec: "auto", autoeng: "auto", icengine: "auto", aircraft: "aero", avionics: "aero", locomotive: "rail", railops: "rail", wagonsci: "rail", ilchit: "rail", traindyn: "rail", railmaint: "rail", traindrive: "rail", armor: "auto",
   welding: "weld", heritage: "museum", logistics: "logi",
   renew: "energy", sgrid: "energy", tppe: "phys", tpauto: "ctrl", eauto: "ctrl", dhs: "hvac", refrig: "hvac", eleng: "phys", psupply: "phys",
   pelec: "robo", medeq: "med",
