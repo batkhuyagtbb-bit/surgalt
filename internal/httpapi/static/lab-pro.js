@@ -40,7 +40,7 @@ const ME = document.currentScript?.src || "";
 const BASE = ME ? ME.slice(0, ME.lastIndexOf("/") + 1) : "/static/";
 let VER = ""; try { VER = new URL(ME).searchParams.get("v") || ""; } catch {}
 const asset = (p) => BASE + p + (VER ? "?v=" + encodeURIComponent(VER) : "");
-const DEV = /[?&]labdev\b/.test(location.search);
+const DEV = window.SGLabDev === true || /[?&]labdev\b/.test(location.search);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

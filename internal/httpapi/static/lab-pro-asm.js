@@ -69,7 +69,7 @@ const VERD = ["Тэнцсэн", "Засварлах", "Солих"], VK = ["ok",
 // угсрах дасгалд: «Засварлах» шийдвэртэй эд анги засварлагдаад, «Солих»-ын оронд шинэ эд анги тавиураас ирнэ
 const ZB = ["Тэнцсэн", "Засварласан", "Шинэ эд анги"], ZBC = ["#16a34a", "#d97706", "#2563eb"];
 const STAR = (n) => "★".repeat(n) + "☆".repeat(3 - n);
-const LABDEV = (() => { try { return /[?&]labdev(=|&|$)/.test(location.search); } catch { return false; } })();
+const LABDEV = (() => { try { return window.SGLabDev === true || /[?&]labdev(=|&|$)/.test(location.search); } catch { return false; } })();
 
 /* ===================== тодорхойлолт ===================== */
 function normCheck(c, where, errs) {
