@@ -49,7 +49,7 @@ const FIG_POSE = {
   stand: { hip: [0.04, -0.03], knee: [0.06, 0.02], sh: [0.1, -0.06], ab: 0.13, el: [0.28, 0.2] },
   relax: { hip: [0.22, 0.12], knee: [0.38, 0.25], sh: [0.4, 0.3], ab: 0.2, el: [0.95, 0.8] },
   float: { hip: [0.6, 0.45], knee: [0.95, 0.75], sh: [0.8, 0.65], ab: 0.3, el: [1.2, 1.0] },
-  squat: { hip: [2.0, 2.0], knee: [2.4, 2.4], sh: [1.0, 1.0], ab: 0.12, el: [1.5, 1.5] },
+  squat: { hip: [2.0, 2.0], knee: [2.4, 2.4], sh: [0.5, 0.55], ab: 0.14, el: [1.05, 0.95] },
   swim: { hip: [-0.12, 0.3], knee: [0.12, 0.4], sh: [0.55, 0.35], ab: 0.25, el: [0.5, 0.7] },
   run: { hip: [0.55, -0.3], knee: [0.35, 0.75], sh: [-0.45, 0.55], ab: 0.12, el: [1.35, 1.3] },
   eva: { hip: [0.1, 0.06], knee: [0.16, 0.1], sh: [0.4, 0.34], ab: 0.36, el: [0.75, 0.65] },
@@ -711,7 +711,10 @@ MODES.m07 = { title: "Сансрын орчны нөлөөлөл", scene: { unit
   const orb = S.orbit({ at: (u) => posE(u * TAU, v5), anchor: () => E / TAU, color: "#fde68a", opacity: 0.85, trail: 0.6, n: 256 });
   const mS = S.mark(() => sb.pos, "", { color: "#fde68a" });
   function setOrb() { const o = ORB[X.p.orb] || ORB.gto; a = Rk + (o[0] + o[1]) / 2; e = (o[1] - o[0]) / (2 * a); inc = o[2] * D2R; M = E = 0; zero(); orb.update(true); place(); }
-  function zero() { Mtot = tD = Dacc = peak = 0; lastP = -1; X.plotClear(); }
+  /* Тойрог зам/хамгаалалт солиход өмнөх заалтууд саарал цуваанд үлдэнэ (r-ийн 0.02 R⊕ алхмаар сийрэгжүүлсэн) — хүснэгттэй адил хуримтлагдана. */
+  let cur = [], old = [];
+  function zero() { Mtot = tD = Dacc = peak = 0; lastP = -1; cur = []; X.plotSet(0, []); }
+  function park() { const seen = new Set(); for (const p of cur) { const q = Math.round(p[0] * 50); if (!seen.has(q)) { seen.add(q); old.push(p); } } old = old.slice(-600); X.plotSet(1, old); }
   function place() { posE(E, v1); sb.pos.copy(v1); rNow = v1.length() / RU; latNow = Math.asin(clamp(v1.y / (rNow * RU), -1, 1)); rateNow = dose(rNow, latNow, shield()); }
   S.clock.text = () => "Хэмжсэн хугацаа: " + fmt.time(tD * 86400) + "<small>" + (Mtot / TAU).toFixed(2) + " тойрог · нэг тойрог " + fmt.time(per()) + "</small>";
   return {
@@ -727,10 +730,10 @@ MODES.m07 = { title: "Сансрын орчны нөлөөлөл", scene: { unit
       { k: "rate", n: "Цагийн хурд", opts: [[9, "Нэг тойрог ≈ 9 с"], [3, "Нэг тойрог ≈ 3 с"], [30, "Нэг тойрог ≈ 30 с"]], v: 9 },
     ],
     actions: [{ k: "rec", n: "Хэмжилтийг бүртгэх", pri: true, icon: "plus" }, { k: "zero", n: "Тунг тэглэх", icon: "reset" }],
-    chart: { x: "Дэлхийн төвөөс зай, R⊕", y: "Тунгийн чадал, мГр/хоног", type: "scatter", logy: true, series: [{ n: "Хэмжүүрийн заалт", c: "#e11d48" }] },
+    chart: { x: "Дэлхийн төвөөс зай, R⊕", y: "Тунгийн чадал, мГр/хоног", type: "scatter", logy: true, series: [{ n: "Хэмжүүрийн заалт", c: "#e11d48" }, { n: "Өмнөх тойрог зам / хамгаалалт", c: "#94a3b8" }] },
     cols: ["Тойрог зам", "Al, мм", "Тойрог", "Дундаж, мГр/хоног", "Оргил, мГр/хоног", "Жилд, Гр", "100 Гр хүртэл, жил"],
-    reset() { nrow = 0; done.clear(); setOrb(); inner.points.visible = outer.points.visible = X.p.belt !== false; S.card(null); S.frame({ center: [-6, 0, 0], w: 90, h: 52, dir: [0.3, 0.42, 1] }, 0); },
-    onParam(k) { if (k === "orb") { setOrb(); X.step(2); } else if (k === "x") { zero(); X.step(3); } else if (k === "belt") inner.points.visible = outer.points.visible = !!X.p.belt; },
+    reset() { nrow = 0; done.clear(); cur = []; old = []; setOrb(); inner.points.visible = outer.points.visible = X.p.belt !== false; S.card(null); S.frame({ center: [-6, 0, 0], w: 90, h: 52, dir: [0.3, 0.42, 1] }, 0); },
+    onParam(k) { if (k === "orb") { park(); setOrb(); X.step(2); } else if (k === "x") { park(); zero(); X.step(3); } else if (k === "belt") inner.points.visible = outer.points.visible = !!X.p.belt; },
     onAction(k) {
       if (k === "zero") { zero(); return; } if (tD <= 0) { X.note("Хэмжилт эхлээгүй байна."); return; }
       const o = ORB[X.p.orb] || ORB.gto, nt = Mtot / TAU, avg = Dacc / tD, yr = avg * 365.25 / 1e3; X.row([o[3], shield(), +nt.toFixed(2), +avg.toPrecision(3), +peak.toPrecision(3), +yr.toPrecision(3), +(100 / yr).toPrecision(3)]); nrow++;
@@ -741,7 +744,7 @@ MODES.m07 = { title: "Сансрын орчны нөлөөлөл", scene: { unit
       let rem = TAU * dt / (+X.p.rate || 9); const nm = TAU / per(), x = shield();
       while (rem > 1e-9) { const dM = Math.min(rem, 0.008); rem -= dM; M += dM; Mtot += dM; E = SP.keplerE(M % TAU, e); posE(E, v1); const r = v1.length() / RU, la = Math.asin(clamp(v1.y / (r * RU), -1, 1)), dr = dose(r, la, x), dd = dM / nm / 86400; Dacc += dr * dd; tD += dd; if (dr > peak) peak = dr; }
       place(); orb.update(); earth.spin(tD * TAU * 1.0027);
-      const pi = Math.floor(Mtot / TAU * 140); if (pi !== lastP) { lastP = pi; X.plot(0, +rNow.toFixed(3), +Math.max(0.01, rateNow).toPrecision(3)); }
+      const pi = Math.floor(Mtot / TAU * 140); if (pi !== lastP) { lastP = pi; const p = [+rNow.toFixed(3), +Math.max(0.01, rateNow).toPrecision(3)]; cur.push(p); if (cur.length > 600) cur.shift(); X.plot(0, p[0], p[1]); }
       lastL += dt; if (lastL > 0.25) { lastL = 0; mS.set(fmt.num(rateNow, 3) + " мГр/хоног"); }
     },
     read() { const cl = Math.cos(latNow); return [["Өндөр", fmt.num((rNow - 1) * Rk, 4), "км"], ["L бүрхүүл", (rNow / Math.max(0.02, cl * cl)).toFixed(2), ""], ["Тунгийн чадал", fmt.num(rateNow, 3), "мГр/хоног"], ["Хуримтлагдсан тун", fmt.num(Dacc, 3), "мГр"], ["Дундаж (жилд)", tD > 0 ? fmt.num(Dacc / tD * 365.25 / 1e3, 3) : "—", "Гр"], ["Тойрсон", (Mtot / TAU).toFixed(2), "тойрог"]]; },
@@ -948,7 +951,7 @@ MODES.m10 = { title: "Сансрын станцын амьдрах орчин", 
     kit: ["Амьдрах модулийн зүсэлт: хүчилтөрөгч үүсгэгч (OGA), CO₂ шүүлтүүр ×2 (CDRA), ус сэргээх систем, ургамлын тасалгаа, унтлагын тасаг", "1–7 хүний баг, залгаатай хөлөг", "Хийн шинжлүүр: CO₂ (мм МУБ), O₂ (кПа); дохиоллын гэрэл", "Нөөцийн LiOH шүүлтүүрийн сав, усны сав (400 л)"],
     theory: "Хүн хоногт ~<b>0.84 кг O₂</b> хэрэглэж, ~<b>1.04 кг CO₂</b> ялгаруулна. Битүү эзлэхүүнд хийн хэсгийн даралт идеал хийн хуулиар: <b>p = (m / M)·R·T / V</b>. 916 м³-т 1 кг CO₂ даралтыг 0.46 мм МУБ-аар өсгөнө; 10 м³-ийн капсулд 42 мм МУБ-аар!<br>CO₂-ын хязгаар 5.3 мм МУБ (агаарын 0.7 %); 7.6-аас дээш толгой өвдөж, 30-аас дээш амь насанд аюултай. O₂ дутахаас хамаагүй өмнө CO₂ хордуулна.<br>Шүүлтүүрийн шингээх хурд CO₂-ын хэмжээтэй пропорциональ тул тэнцвэрийн түвшин тогтоно: <b>p<sub>тэнцвэр</sub> ∝ багийн тоо / шүүлтүүрийн тоо</b>.<br>O₂-г усны электролизоор нөхнө (2H₂O → 2H₂ + O₂). Ургамал CO₂-ыг шингээж O₂ гаргах боловч нэг хүнд ~20 м² талбай хэрэгтэй.",
     safety: "Агаарыг төгс холилдсон гэж үзсэн (бодитоор сэнсгүй бол CO₂ орон нутагт хуримтлагдана). Шүүлтүүр, ургамлын бүтээмж ойролцоо; даралт, чийг, температурын зохицуулалтыг оруулаагүй. Хүний биеийн хариу урвалын босгууд ерөнхий утга.",
-    steps: ["Модулийн дотор нисэж систем бүр дээр дарж үүргийг нь унш.", "CO₂ шүүлтүүрийг «унтраалттай» болгож pCO₂-ын өсөлтийг ажигла; 3–4 цаг тутам «Хэмжилтийг бүртгэх».", "Багийн тоог өөрчилж өсөлтийн хурдыг харьцуул (хурд ∝ багийн тоо).", "Шүүлтүүрийг 1, 2 болгож тэнцвэрийн түвшнийг ол; LiOH сав тавьж үз.", "Эзлэхүүнийг 10 м³ капсул болгож «Аполлон-13»-ын нөхцөлийг туршаад, хүчилтөрөгч үүсгэгчийн чадлыг багт тааруул."],
+    steps: ["Модулийн дотор нисэж систем бүр дээр дарж үүргийг нь унш.", "CO₂ шүүлтүүрийг «унтраалттай» болгож pCO₂-ын өсөлтийг ажигла; 3–4 цаг тутам «Хэмжилтийг бүртгэх».", "Багийн тоог өөрчилж өсөлтийн хурдыг харьцуул (хурд ∝ багийн тоо).", "Шүүлтүүрийг 1, 2 болгож тэнцвэрийн түвшнийг ол; LiOH сав тавьж үз.", "Эзлэхүүнийг 10 м³ капсул болгож «Аполло-13»-ын нөхцөлийг туршаад, хүчилтөрөгч үүсгэгчийн чадлыг багт тааруул."],
     params: [
       { k: "crew", n: "Багийн тоо", u: "хүн", min: 1, max: 7, step: 1, v: 6 },
       { k: "scr", n: "CO₂ шүүлтүүр (CDRA)", opts: [[2, "2 ажиллаж байна"], [1, "1 ажиллаж байна"], [0, "Унтраалттай"]], v: 2 },
@@ -965,7 +968,7 @@ MODES.m10 = { title: "Сансрын станцын амьдрах орчин", 
     onAction(k) {
       if (k === "fresh") { fresh(); return; } if (k === "lioh") { lioh += 0.9; X.step(3); X.note("LiOH сав тавигдлаа: 0.9 кг CO₂ шингээх чадалтай (2LiOH + CO₂ → Li₂CO₃ + H₂O)."); return; }
       X.row([+tH.toFixed(1), nc(), Vm(), ns() + (lioh > 0 ? " + LiOH" : ""), +(pc / MMHG).toFixed(2), +rateM.toFixed(3), +(po / 1e3).toFixed(2), state()]); nrow++;
-      if (nrow >= 4 && noScr) { const per = noScr.r * MMHG * 24 / (RG * TK / (MC * noScr.V)) / noScr.n; X.result("Шүүлтүүргүй үед pCO₂ <b>" + noScr.r.toFixed(3) + " мм МУБ/ц</b> хурдаар өсөв (" + noScr.n + " хүн, " + noScr.V + " м³). Идеал хийн хуулиар энэ нь нэг хүнд хоногт <b>" + per.toFixed(2) + " кг CO₂</b> — лавлах утга 1.04 кг. Өсөлтийн хурд багийн тоонд шууд, эзлэхүүнд урвуу пропорциональ: 10 м³-ийн капсулд 3 хүн хязгаарт цаг хүрэхгүй хугацаанд хүрнэ («Аполлон-13»). Шүүлтүүр ажиллахад түвшин p ∝ баг / шүүлтүүр гэсэн тэнцвэрт тогтоно. O₂ өдөрт ердөө ~0.4 кПа-аар буурдаг тул битүү орчинд хамгийн түрүүнд <b>CO₂</b> аюул учруулна."); }
+      if (nrow >= 4 && noScr) { const per = noScr.r * MMHG * 24 / (RG * TK / (MC * noScr.V)) / noScr.n; X.result("Шүүлтүүргүй үед pCO₂ <b>" + noScr.r.toFixed(3) + " мм МУБ/ц</b> хурдаар өсөв (" + noScr.n + " хүн, " + noScr.V + " м³). Идеал хийн хуулиар энэ нь нэг хүнд хоногт <b>" + per.toFixed(2) + " кг CO₂</b> — лавлах утга 1.04 кг. Өсөлтийн хурд багийн тоонд шууд, эзлэхүүнд урвуу пропорциональ: 10 м³-ийн капсулд 3 хүн хязгаарт цаг хүрэхгүй хугацаанд хүрнэ («Аполло-13»). Шүүлтүүр ажиллахад түвшин p ∝ баг / шүүлтүүр гэсэн тэнцвэрт тогтоно. O₂ өдөрт ердөө ~0.4 кПа-аар буурдаг тул битүү орчинд хамгийн түрүүнд <b>CO₂</b> аюул учруулна."); }
     },
     tick(dt) {
       if (!dead) { let rem = dt * (+X.p.rate || 1); while (rem > 1e-9) { const d = Math.min(rem, 0.05); rem -= d; sim(d); if (dead) break; } }

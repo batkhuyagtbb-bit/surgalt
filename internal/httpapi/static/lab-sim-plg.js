@@ -535,7 +535,8 @@ MODES.m07 = { title: "Тэнхлэгийн хазайлт ба улирал", sc
   function spin() { const dir = +X.p.tilt > 90 ? -1 : 1, a = dir * wt * 0.35, ph = +X.p.lat * D2R; ura.spin(a); obs.pos[0] = RU * 1.008 * Math.cos(ph) * Math.cos(a); obs.pos[1] = RU * (1 - FLU) * 1.008 * Math.sin(ph); obs.pos[2] = -RU * 1.008 * Math.cos(ph) * Math.sin(a); obs.commit();
     MK.forEach((k, i) => { const aa = B[k].a / 1e3, f = i * 1.3 + (dir * wt * 30) / B[k].per / 6; moons[i].pos.set(aa * (e1.x * Math.cos(f)), aa * (e1.y * Math.cos(f)), aa * Math.sin(f)); }); }
   const stateOf = () => { const f = dayOf() / UR.rot; return f >= 1 ? "туйлын өдөр (Нар жаргахгүй)" : f <= 0 ? "туйлын шөнө (Нар мандахгүй)" : "өдөр, шөнө ээлжилнэ"; };
-  const jump = (y) => { year = y; X.setParam("year", Math.round(y * 4) / 4); lastPlot = -1e9; update(); };
+  const gap = (y) => { if (Math.abs(y - year) > 0.3) X.plot(0, NaN, NaN); };   // он үсрэхэд шугамыг тасална (буцах зураасгүй)
+  const jump = (y) => { gap(y); year = y; X.setParam("year", Math.round(y * 4) / 4); lastPlot = -1e9; update(); };
   S.clock.text = () => Math.floor(year) + " он";
   S.anim((dt) => { wt += dt; spin(); });
   return {
@@ -554,7 +555,7 @@ MODES.m07 = { title: "Тэнхлэгийн хазайлт ба улирал", sc
     chart: { x: "Он", y: "Өдрийн урт, ц (хоног = 17.24 ц)", type: "line", series: [{ n: "Сонгосон өргөрөгт", c: "#f59e0b" }] },
     cols: ["Он", "Нарны хазайлт δ, °", "φ, °", "Өдрийн урт, ц", "Үд дундын Нарны өндөр, °", "Төлөв"],
     reset() { year = 1986; wt = 0; lastPlot = -1e9; update(); spin(); S.view({ pos: [72, 52, 128], target: [0, 0, 0] }, 0); },
-    onParam(k, v) { if (k === "year") { year = +v; lastPlot = -1e9; } else if (k === "lat" || k === "tilt") { X.plotClear(); lastPlot = -1e9; X.step(k === "lat" ? 3 : 4); } update(); },
+    onParam(k, v) { if (k === "year") { gap(+v); year = +v; lastPlot = -1e9; } else if (k === "lat" || k === "tilt") { X.plotClear(); lastPlot = -1e9; X.step(k === "lat" ? 3 : 4); } update(); },
     onAction(k) {
       if (k === "sol") { jump(2030.25); return; } if (k === "eq") { jump(2008); return; }
       const d = st.d * R2D, h = 90 - Math.abs(+X.p.lat - d), dl = dayOf();
@@ -562,7 +563,7 @@ MODES.m07 = { title: "Тэнхлэгийн хазайлт ба улирал", sc
       if (X.rows && X.rows.length >= 4) { X.step(2); X.result("<b>Нарны хазайлт −82°-аас +82° хүртэл хэлбэлзэнэ</b> (Дэлхийд ±23.4°). Иймээс 60° өргөрөгт ч Нар хэдэн арван жил жаргахгүй, дараа нь хэдэн арван жил мандахгүй; туйлд өдөр, шөнө тус бүр 42 жил үргэлжилнэ. Экваторт л өдөр шөнө үргэлж тэнцүү (8.6 ц), гэхдээ туйлын зуны үед Нар тэнгэрийн хаяаг дагаж явна. 1986 онд «Вояжер-2» өмнөд туйлын зуныг, 2028–2030 онд бид хойд туйлын зуныг харж байна."); }
     },
     tick(dt) {
-      const rate = +X.p.rate || 0; if (rate <= 0) return; year += rate * dt; if (year > 2070) { year = 1986; X.plotClear(); lastPlot = -1e9; }
+      const rate = +X.p.rate || 0; if (rate <= 0) return; year += rate * dt; if (year > 2070) { year = 1986; X.plot(0, NaN, NaN); lastPlot = -1e9; }
       const q = Math.round(year * 4) / 4; if (q !== +X.p.year) X.setParam("year", q); update();
       if (Math.abs(year - lastPlot) >= 0.5) { lastPlot = year; X.plot(0, +year.toFixed(2), dayOf()); X.step(0); }
     },
@@ -812,7 +813,7 @@ MODES.m11 = { title: "Агаар мандал", scene: { unit: 1e3, sky: { mw: 0
     onAction(k) {
       if (k === "home") { home(1.2); return; } if (k === "run") { run = { z: 200 }; return; }
       const z = +X.p.z, n = ++nrec * 13, sb = X.p.band === "S", a = alpha(z) * (1 + 0.02 * nz(n)) + (sb ? 6e-7 : 2e-7) * nz(n + 1); if (a <= 1e-7) { X.note("Хугарал багажийн шуугианаас бага — цацрагийг доошлуул."); return; }
-      const la = Math.log(a * 1e3); X.row([z, sb ? "S" : "X", +(a * 1e3).toFixed(a > 1e-3 ? 3 : 4), +la.toFixed(3), +(10 * Math.log10(sig(a))).toFixed(1), +(1000 * Math.exp(-z / H)).toFixed(z > 100 ? 2 : 1)]); X.plot(0, z, la); pts.push([z, la]); X.step(1);
+      const la = Math.log(a * 1e3); X.row([z, sb ? "S" : "X", +(a * 1e3).toFixed(a > 1e-3 ? 3 : 4), +la.toFixed(3), +(10 * Math.log10(sig(a))).toFixed(1), +(1000 * Math.exp(-z / H)).toFixed(z > 100 ? 2 : 1)]); pts.push([z, la]); X.plotSet(0, pts.slice().sort((p, q) => p[0] - q[0])); X.step(1);
       const ft = pts.length >= 4 ? linfit(pts) : null; if (ft && ft.k < 0) { const Hm = -1 / ft.k, mu = (C.k * NA_.T) / (Hm * 1e3 * 1.66054e-27 * NA_.g), xhe = (mu - 2.016) / 1.987; X.step(2); X.step(4);
         X.result("<b>Налалт = " + ft.k.toFixed(4) + " км⁻¹ → H = " + Hm.toFixed(1) + " км.</b> T = 60 K, g = 11.15 м/с² гэвэл μ = kT/(H·m<sub>u</sub>·g) = <b>" + mu.toFixed(2) + "</b>. Энэ нь цэвэр устөрөгч (2.02)-өөс хүнд, гели (4.00)-ээс хөнгөн — H₂ ба He-ийн холимог, гелийн моль хувь ≈ " + Math.round(clamp(xhe, 0, 1) * 100) + " % («Вояжер-2»: 19 ± 3 %). Метан, азотын агаар мандал байсан бол H ердөө 2–3 км байж, цацраг хэдхэн км-т бүрэн унтрах байв. Харьцуулбал Дэлхийн H ≈ 8.5 км (μ = 29, T = 290 K)."); }
     },

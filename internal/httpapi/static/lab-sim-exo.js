@@ -130,7 +130,7 @@ MODES.m01 = { title: "Экзопланетын бүтэц", scene: { unit: 1e6, 
       { k: "env", n: "H₂/He бүрхүүл", u: "%", min: 0, max: 20, step: 0.1, v: 0 },
     ],
     actions: [{ k: "meas", n: "Масс, радиусыг хэмжих", pri: true, icon: "timer" }, { k: "rec", n: "Загварыг бүртгэх", pri: true, icon: "plus" }],
-    chart: { x: "lg (M / M⊕)", y: "R, R⊕", type: "line", series: [{ n: "Төмөр", c: "#64748b" }, { n: "Дэлхий шиг", c: "#c2562c" }, { n: "Ус", c: "#2f7fd0" }, ...STRUCT.map(() => ({ n: "", c: "#16a34a" }))] },
+    chart: { x: "lg (M / M⊕)", y: "R, R⊕", type: "line", series: [{ n: "Төмөр", c: "#64748b" }, { n: "Дэлхий шиг", c: "#c2562c" }, { n: "Ус", c: "#2f7fd0" }, ...Array.from({ length: 3 * STRUCT.length }, () => ({ n: "", c: "#16a34a" }))] },   // гариг бүрт ≤ 3 шийд (r/w/g) — цэг бүр нэг элементтэй цуваа (шугам зурахгүй)
     cols: ["Гариг", "M, M⊕", "R, R⊕", "ρ, г/см³", "g, м/с²", "Төмөр %", "Ус %", "H₂/He %", "Дүгнэлт"],
     reset() { done = new Set(); nPts = 0; for (let i = 0; i < STRUCT.length; i++) X.plotSet(3 + i, []); build(); curves(); },
     onParam(k) { if (k === "planet") { build(); X.step(0); } else { const r = model(); if (r.ok && measured) X.step(1); } },
@@ -140,7 +140,7 @@ MODES.m01 = { title: "Экзопланетын бүтэц", scene: { unit: 1e6, 
       const r = model(); if (!r.ok) { X.note("Загварын радиус хэмжсэнээс " + (r.dv * 100).toFixed(1) + " % зөрж байна — найрлагаа тохируул."); return; }
       const id = key + "/" + (X.p.env > 0.05 ? "g" : X.p.wf >= 10 ? "w" : "r"); if (done.has(id)) { X.note("Энэ шийд бүртгэгдсэн. Өөр найрлага эсвэл өөр гариг туршина уу."); return; } done.add(id);
       X.row([p.n, +p.m.toFixed(3), +p.r.toFixed(3), +rho(p.m, p.r).toFixed(2), +grav(p.m, p.r).toFixed(1), Math.round(X.p.cmf), Math.round(X.p.wf), +(+X.p.env).toFixed(1), kind()]);
-      if (nPts < STRUCT.length) X.plotSet(3 + nPts++, [[+Math.log10(p.m).toFixed(3), +p.r.toFixed(3)]]); X.step(3);
+      if (nPts < 3 * STRUCT.length) X.plotSet(3 + nPts++, [[+Math.log10(p.m).toFixed(3), +p.r.toFixed(3)]]); X.step(3);
       if (new Set([...done].map((s) => s.split("/")[0])).size >= 5) { X.step(4); X.result("Нягт нь найрлагыг илчилнэ: <b>GJ 367 b</b> (≈ 7 г/см³) — төмөр давамгайлсан «супер-Буд»; TRAPPIST-1 b, e ба Kepler-10 b — Дэлхий шиг чулуу; <b>LHS 1140 b</b>-д чулуунаас гадна ус хэрэгтэй; <b>GJ 1214 b, K2-18 b, GJ 436 b</b>-ийн том радиусыг массын ердөө 1–10 %-ийн H₂/He бүрхүүл тайлбарлана. Масс, радиус хоёр дангаараа найрлагыг нэг утгатай тогтоож чадахгүй."); }
     },
     tick(dt) { spin += dt * 0.05; if (pb) pb.spin(spin); },
@@ -351,7 +351,7 @@ MODES.m04 = { title: "Шууд дүрслэлийн арга", scene: { unit: C.
 void main(){ float r = length(vO.xy);
   float prof = smoothstep(0.84, 1.12, r) * (1.0 - smoothstep(uOut * 0.78, uOut * 1.14, r));
   float fall = pow(1.0 / max(r, 0.9), 1.6);
-  vec3 q = vec3(vO.xy * 2.2, 0.0); float n = fbm(q + 0.8 * fbm(q * 2.0 + 3.0));
+  vec3 q = vec3(vO.xy * 2.2, 0.0); float n = fbm(q + 0.8 * vnoise(q * 2.0 + 3.0));
   float rings = 0.93 + 0.07 * sin(r * 38.0 + 4.0 * vnoise(vec3(vO.xy * 1.7, 4.0)));
   float gr = 0.72 + 0.56 * vnoise(vec3(vO.xy * 70.0, 1.0));
   float I = prof * fall * (0.35 + 1.1 * n * n) * rings * gr;
@@ -794,7 +794,7 @@ MODES.m08 = { title: "Усны боломжит оршин тогтнол", scen
   }
   function finishRun() {
     const { Tk, P, s } = run, tb = P > WPT && P < WPC ? inv(psat, P, WTT, WTC) : NaN, id = key + "/" + Tk.toFixed(0) + "/" + (+X.p.lgP).toFixed(2); res = { Tk, P, s }; run = null;
-    if (!done.has(id)) { done.add(id); X.row([w.n, +(+X.p.alb).toFixed(2), +X.p.gh, Tk.toFixed(0) + " K (" + (Tk - 273.15).toFixed(0) + " °C)", fmt.sci(P, 2), WSN[s], Number.isFinite(tb) ? +(tb - 273.15).toFixed(1) : "—"]); X.plotSet(3 + (nPt++ % 12), [[+clamp(Tk, 150, 800).toFixed(1), +P.toPrecision(3)]]); }
+    if (!done.has(id)) { done.add(id); X.row([w.n, +(+X.p.alb).toFixed(2), +X.p.gh, Tk.toFixed(0) + " K (" + (Tk - 273.15).toFixed(0) + " °C)", fmt.sci(P, 2), WSN[s], Number.isFinite(tb) ? +(tb - 273.15).toFixed(1) : "—"]); X.plotSet(3 + (nPt++ % 30), [[+clamp(Tk, 150, 800).toFixed(1), +P.toPrecision(3)]]); }
     X.note(w.n + ": усны дээж " + fate(s, Tk) + "."); X.step(1); if (s === "liq") X.step(3);
     const ws = new Set([...done].map((q) => q.split("/")[0])); if (done.size >= 5 && ws.size >= 3) { X.step(4); X.result("Шингэн ус оршихын тулд <b>температур ба даралт хоёулаа</b> тохирох ёстой: T нь хайлах ба буцлах цэгийн хооронд, P нь гурвалсан цэгийн <b>611.7 Па</b>-аас дээш. Ангараг дээр дундаж даралт ≈ 636 Па тул ус бараг шууд хөлдөж, ууршина; Сугарын 92 бар даралтад ус 300 °C хүртэл шингэн байж чадах ч гадарга нь 464 °C — уур. TRAPPIST-1 e, Проксима b амьдрах боломжтой бүсэд боловч агаар мандалгүй бол хөлдүү: ≈ 40–50 K-ийн хүлэмжийн нөлөө, хангалттай даралт байж л далайтай байна. Амьдрах боломжтой бүс бол зөвхөн эхний нөхцөл."); }
     if (pendHeat) { pendHeat = false; startHeat(); }
@@ -814,7 +814,7 @@ MODES.m08 = { title: "Усны боломжит оршин тогтнол", scen
       { k: "lgP", n: "Даралт lg P (Па)", min: 0, max: 7.5, step: 0.05, v: 5 },
     ],
     actions: [{ k: "run", n: "Усны дээж гаргах", pri: true, icon: "drop" }, { k: "heat", n: "Буцлах цэгийг хэмжих", icon: "zap" }],
-    chart: { x: "Температур, K", y: "Даралт, Па", type: "line", logy: true, xr: [150, 800], yr: [1, 1e8], series: [{ n: "Хайлах", c: "#0ea5e9" }, { n: "Буцлах", c: "#e11d48" }, { n: "Сублимаци", c: "#64748b" }, ...Array.from({ length: 12 }, () => ({ n: "", c: "#16a34a" }))] },
+    chart: { x: "Температур, K", y: "Даралт, Па", type: "line", logy: true, xr: [150, 800], yr: [1, 1e8], series: [{ n: "Хайлах", c: "#0ea5e9" }, { n: "Буцлах", c: "#e11d48" }, { n: "Сублимаци", c: "#64748b" }, ...Array.from({ length: 30 }, () => ({ n: "", c: "#16a34a" }))] },
     cols: ["Ертөнц", "A", "ΔT, K", "Гадаргын T", "P, Па", "Усны төлөв", "Буцлах цэг, °C"],
     reset() { done = new Set(); nPt = 0; for (let i = 0; i < 12; i++) X.plotSet(3 + i, []); world(); curves(); S.frame({ center: [0, 1.2, 0.2], w: 9.5, h: 5.6, dir: [0.42, 0.2, 0.88] }, 0); },
     onParam(k) { if (k === "world") { world(); X.step(0); } else { run = heat = null; res = null; heater.material.color.set("#3a1a10"); if (k === "lgP") sky(); lid.position.y = Y0 + HC; show("liq", 0, false); status(); card(); X.step(3); } },
@@ -828,7 +828,7 @@ MODES.m08 = { title: "Усны боломжит оршин тогтнол", scen
       else if (heat) { heat.t += dt; const k = clamp(heat.t / 3, 0, 1), Tn = lerp(heat.T0, heat.tgt, k); heater.material.color.setRGB(0.25 + 0.75 * k, 0.1 + 0.15 * k, 0.06); mk.set("Халааж байна: T = " + Tn.toFixed(1) + " K");
         show(heat.liq ? "liq" : "subl", heat.liq ? 0 : 0.2 + 0.5 * k, k > 0.85);
         if (k >= 1) { const hh = heat; heat = null; res = { hold: hh.liq ? "liq" : "subl" }; mk.set((hh.liq ? "Буцлах цэг: " : "Сублимацийн цэг: ") + hh.tgt.toFixed(1) + " K (" + (hh.tgt - 273.15).toFixed(1) + " °C) · P = " + fmt.sci(hh.P, 2) + " Па"); const id = "h/" + hh.P.toPrecision(3);
-          if (!done.has(id)) { done.add(id); X.row([w.n + " (халаалт)", "—", "—", hh.tgt.toFixed(1) + " K", fmt.sci(hh.P, 2), hh.liq ? "буцлах цэг" : "сублимацийн цэг", hh.liq ? +(hh.tgt - 273.15).toFixed(1) : "—"]); X.plotSet(3 + (nPt++ % 12), [[+hh.tgt.toFixed(1), +hh.P.toPrecision(3)]]); } X.step(2); } }
+          if (!done.has(id)) { done.add(id); X.row([w.n + " (халаалт)", "—", "—", hh.tgt.toFixed(1) + " K", fmt.sci(hh.P, 2), hh.liq ? "буцлах цэг" : "сублимацийн цэг", hh.liq ? +(hh.tgt - 273.15).toFixed(1) : "—"]); X.plotSet(3 + (nPt++ % 30), [[+hh.tgt.toFixed(1), +hh.P.toPrecision(3)]]); } X.step(2); } }
       else if (res) { if (res.hold) show(res.hold, res.hold === "liq" ? 0 : 0.7, true); else show(res.s === "vap" && res.Tk < WTT ? "subl" : res.s, 1, false); }
       if (sunB) sunB.spin(tt * 0.01);
     },

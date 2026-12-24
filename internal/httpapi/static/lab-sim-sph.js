@@ -152,7 +152,7 @@ function nightGround(S, o = {}) {
   { const fz = S.noise3(sd + 41), hs = (i) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
     ridge(0.55, 0, -0.004, sd + 5, new T.Color("#030405"), -390, 1440, 1, (i, ca, sa) => { const f = fz(ca * 2.6 + 3, sa * 2.6, 0.7, 3), cell = Math.floor(i / 4), ph = (i % 4) / 4; return f > 0.5 ? 0.0045 + (0.008 + 0.011 * hs(cell)) * (1 - Math.abs(2 * ph - 1)) * Math.min(1, (f - 0.5) * 12) : 0; }); }
   // хаяаны гэрэлтэлт: агаарын өөрийн гэрэл (airglow) + алсын суурингийн бүдэг туяа (o.town = [азимут рад, өргөн рад, хүч])
-  if (o.glow !== false) { const gc = new T.Color(o.glow || "#1c2c48"), cg = new T.CylinderGeometry(800, 800, 150, 96, 8, true), p = cg.attributes.position, cs = [], tw = o.town;
+  if (o.glow !== false) { const gc = new T.Color(o.glow || "#27406a"), cg = new T.CylinderGeometry(800, 800, 150, 96, 8, true), p = cg.attributes.position, cs = [], tw = o.town;
     for (let i = 0; i < p.count; i++) { const yy = (p.getY(i) + 75) / 150, k = Math.pow(1 - yy, 2.4); let r = gc.r * k, g = gc.g * k, b = gc.b * k;
       if (tw) { let da = Math.abs(Math.atan2(p.getZ(i), p.getX(i)) - tw[0]); if (da > PI) da = TAU - da; const tk = Math.exp(-(da * da) / (2 * tw[1] * tw[1])) * Math.pow(1 - yy, 3.4) * tw[2]; r += tk; g += 0.6 * tk; b += 0.3 * tk; } cs.push(r, g, b); }
     cg.setAttribute("color", new T.Float32BufferAttribute(cs, 3)); const gm = new T.Mesh(cg, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); gm.position.y = 73; gm.renderOrder = -890; gm.frustumCulled = false; S.root.add(gm); }
@@ -351,16 +351,16 @@ MODES.m02 = { title: "Сар хиртэлт", scene: { unit: 1e6, clock: { show:
    IMO (International Meteor Organization) Meteor Shower Calendar: радиант (α, δ), v∞, ZHR, популяцийн индекс r — эх сурвалж: IMO 2026 Meteor Shower Calendar, 5-р хүснэгт (ZHR жилээс жилд хэлбэлзэнэ).
    Харагдах тоо: N = ZHR · sin h_R · r^(lm − 6.5) (h_R — радиантын өндөр, lm — нүдэнд харагдах хязгаарын одны хэмжээ). Спорадик дэвсгэр ≈ 10 ц⁻¹ (r ≈ 3.0). */
 const SHOWERS = [
-  { k: "per", n: "Персейд (8-р сарын 12–13)", con: "Персей", md: [8, 13], ra: 48, dec: 58, v: 59, zhr: 100, r: 2.2, par: "109P/Свифт–Туттл сүүлт од" },
+  { k: "per", n: "Персейд (8-р сарын 12–13)", con: "Персей", md: [8, 13], ra: 48, dec: 58, v: 59, zhr: 100, r: 2.2, par: "109P/Свифт–Туттль сүүлт од" },
   { k: "gem", n: "Геминид (12-р сарын 14)", con: "Ихэр", md: [12, 14], ra: 112, dec: 33, v: 35, zhr: 150, r: 2.6, par: "(3200) Фаэтон астероид" },
   { k: "qua", n: "Квадрантид (1-р сарын 3–4)", con: "Үхэрчин", md: [1, 4], ra: 230, dec: 49, v: 41, zhr: 80, r: 2.1, par: "2003 EH1 астероид" },
   { k: "lyr", n: "Лирид (4-р сарын 22)", con: "Ятга", md: [4, 22], ra: 271, dec: 34, v: 49, zhr: 18, r: 2.1, par: "C/1861 G1 Тэтчер сүүлт од" },
   { k: "eta", n: "Эта-Акварид (5-р сарын 6)", con: "Хумх", md: [5, 6], ra: 338, dec: -1, v: 66, zhr: 50, r: 2.4, par: "1P/Галлей сүүлт од" },
-  { k: "leo", n: "Леонид (11-р сарын 18)", con: "Арслан", md: [11, 18], ra: 152, dec: 22, v: 71, zhr: 15, r: 2.5, par: "55P/Темпель–Туттл сүүлт од" },
+  { k: "leo", n: "Леонид (11-р сарын 18)", con: "Арслан", md: [11, 18], ra: 152, dec: 22, v: 71, zhr: 15, r: 2.5, par: "55P/Темпель–Туттль сүүлт од" },
 ];
 MODES.m03 = { title: "Солирын бороо", scene: { unit: 1000, clock: { show: true, rate: 0 }, sky: { mw: 0.9, limit: 6.5 }, sun: false, nearMax: 0.002, extent: 1200, fov: 62, fly: { k: 0.6 } }, make(S, X) {
   const T = S.T, LAT = 47.9 * D2R, LON = 106.9 * D2R, NM = S.lo ? 40 : 64, rnd = SP.rng(8129), PIV = [0, 0.004, 0];
-  const gr = nightGround(S, { c1: "#141c18", c2: "#222b22", hillR: 55, seed: 31, town: [-0.5, 0.42, 0.05] }), sf = skyFrame(S); nightProps(S);
+  const gr = nightGround(S, { c1: "#141c18", c2: "#222b22", hillR: 55, seed: 31, town: [-0.5, 0.42, 0.075] }), sf = skyFrame(S); nightProps(S);
   ger(S, -0.016, -0.026, 0.6); ger(S, 0.03, -0.034, -0.4);
   // бүх тэнгэрийн камер (тоологч багаж) — навигацийн тулгуур биет
   S.body({ k: "cam", n: "Бүх тэнгэрийн камер", r: 0.00013, pos: [0.0045, 0.0017, -0.006], color: "#3b424c", flat: true, label: false });
@@ -460,13 +460,15 @@ MODES.m04 = { title: "Сүүлт одны үзэгдэл", scene: { unit: 1e9, c
   const lnR = S.line([[0, 0, 0], [1, 0, 0]], { color: "#fbbf24", opacity: 0.55 }), lnD = S.line([[0, 0, 0], [1, 0, 0]], { color: "#60a5fa", opacity: 0.6 });
   const mR = S.mark(() => mid1, "r", { color: "#fde68a" }), mD = S.mark(() => mid2, "Δ", { color: "#93c5fd" }), mP = S.mark(() => peri, "Перигелий", { color: "#7dd3fc" });
   let cm = COMETS[0], el = null, orb = null, fromEarth = false, pts = [], lastJd = 0, tR = "", tD = "";
+  /* Өмнөх сүүлт одны цэгүүд саарал цуваанд үлдэнэ (хүснэгттэй адил хуримтлагдана); тохируулга зөвхөн сонгосон сүүлт одных. */
+  function park() { for (const p of pts) X.plot(1, +p[0].toFixed(4), +p[1].toFixed(3)); pts = []; X.plotSet(0, []); }
   const cur = { r: 1, D: 1, m: 0, mh: 0, elong: 0, v: 0 };
   const posAt = (jd, out) => { cometPos(el, jd, p3); return out.set(p3[0] * AUu, p3[2] * AUu, -p3[1] * AUu); };
   function setComet() {
     cm = COMETS.find((q) => q.k === X.p.comet) || COMETS[0]; el = { q: cm.q, e: cm.e, i: cm.i * D2R, node: cm.node * D2R, w: cm.w * D2R, T: cm.T };
     S.rename(com, cm.n); if (orb) orb.remove(); const SPAN = cm.span * 1.6;
     orb = S.orbit({ n: S.lo ? 200 : 320, closed: false, color: "#7dd3fc", opacity: 0.6, at: (s) => { const x = 2 * s - 1; return posAt(cm.T + SPAN * Math.sign(x) * Math.pow(Math.abs(x), 2.2), v1); } });
-    posAt(cm.T, peri); mP.set("Перигелий · q = " + cm.q.toFixed(2) + " а.н."); S.clock.jd = cm.T - cm.lead; pts = []; X.plotClear(); upd(true); card(); view(0);
+    posAt(cm.T, peri); mP.set("Перигелий · q = " + cm.q.toFixed(2) + " а.н."); S.clock.jd = cm.T - cm.lead; park(); upd(true); card(); view(0);
   }
   function upd(force) {
     const jd = S.clock.jd; if (!force && jd === lastJd) return; lastJd = jd; sys.update(jd); posAt(jd, com.pos); posAt(jd + 0.05, v0); com.vel.copy(v0).sub(com.pos);
@@ -495,9 +497,9 @@ MODES.m04 = { title: "Сүүлт одны үзэгдэл", scene: { unit: 1e9, c
       { k: "orbits", n: "Тойрог замын шугам", bool: true, v: true },
     ],
     actions: [{ k: "rec", n: "Фотометрээр хэмжих", pri: true, icon: "plus" }, { k: "view", n: "Дэлхийгээс / дээрээс харах", icon: "eye" }, { k: "again", n: "Ойртох үеэс эхлүүлэх", icon: "reset" }],
-    chart: { x: "lg r (r — Нарнаас зай, а.н.)", y: "m − 5 lg Δ", type: "scatter", fit: true, series: [{ n: "Хэмжилт", c: "#0ea5e9" }] },
+    chart: { x: "lg r (r — Нарнаас зай, а.н.)", y: "m − 5 lg Δ", type: "scatter", fit: true, series: [{ n: "Сонгосон сүүлт од", c: "#0ea5e9" }, { n: "Өмнөх сүүлт одод", c: "#94a3b8" }] },
     cols: ["Огноо", "r, а.н.", "Δ, а.н.", "m (хэмжсэн)", "Элонгаци, °", "m − 5 lg Δ", "Харагдах байдал"],
-    reset() { fromEarth = false; S.clock.rate = +X.p.speed; setComet(); for (const k of Object.keys(sys.orbits)) sys.orbits[k].show(X.p.orbits !== false); orb.show(X.p.orbits !== false); },
+    reset() { fromEarth = false; pts = []; S.clock.rate = +X.p.speed; setComet(); for (const k of Object.keys(sys.orbits)) sys.orbits[k].show(X.p.orbits !== false); orb.show(X.p.orbits !== false); },
     onParam(k, v) { if (k === "speed") S.clock.rate = +v; else if (k === "comet") { setComet(); X.step(4); } else if (k === "orbits") { for (const q of Object.keys(sys.orbits)) sys.orbits[q].show(!!v); orb.show(!!v); } },
     onAction(k) {
       if (k === "view") { fromEarth = !fromEarth; view(0.9); X.step(3); return; }
@@ -616,13 +618,13 @@ vec2 wcell(vec3 p){ vec3 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0;
     hh = 0.5 + 0.42 * sin(uTime * 0.05 * (0.5 + hh.yzx) + 6.2831 * hh); vec3 r = g + hh - f; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
   return vec2(sqrt(d1), sqrt(d2)); }
 void main(){ vec3 o = normalize(vO); float mu = max(dot(normalize(vN), normalize(-vP)), 0.0);
-  vec3 q = o * 2.4 + 0.55 * (vec3(fbm(o * 2.3 + 3.0), fbm(o * 2.3 + 17.0), fbm(o * 2.3 + 41.0)) - 0.5);
-  vec2 w = wcell(q); float cell = smoothstep(0.03, 0.55, w.y - w.x) * (1.0 - 0.4 * w.x);
-  float mid = fbm(o * 8.0 + vec3(uTime * 0.01, 0.0, 5.0)), fine = fbm(o * 30.0 - vec3(0.0, uTime * 0.02, 0.0));
-  float Tm = clamp(0.16 + 0.7 * cell + 0.34 * (mid - 0.5) + 0.2 * (fine - 0.5), 0.0, 1.0);
-  float k = mix(1.0, 0.34 + 1.02 * Tm, uConv); vec3 tint = mix(vec3(1.0), mix(vec3(0.8, 0.4, 0.2), vec3(1.12, 1.0, 0.84), smoothstep(0.15, 0.9, Tm)), uConv);
-  float ld = 1.0 - uLimb * (1.0 - pow(mu, 0.6)); vec3 col = uCol * k * tint * ld; col = mix(col, col * vec3(1.0, 0.6, 0.36), (1.0 - mu) * 0.6 * uLimb);
-  gl_FragColor = vec4(col * uGain * (1.0 - 0.45 * uConv), 1.0);${SP.GLSL.END}}`;
+  vec3 q = o * 1.7 + 0.85 * (vec3(fbm(o * 2.3 + 3.0), fbm(o * 2.3 + 17.0), fbm(o * 2.3 + 41.0)) - 0.5);
+  vec2 w = wcell(q); float cell = smoothstep(0.0, 0.6, w.y - w.x) * (1.0 - 0.35 * w.x);
+  float mid = fbm(o * 6.0 + vec3(uTime * 0.01, 0.0, 5.0)), fine = fbm(o * 30.0 - vec3(0.0, uTime * 0.02, 0.0));
+  float Tm = clamp(0.24 + 0.52 * cell + 0.55 * (mid - 0.5) + 0.26 * (fine - 0.5), 0.0, 1.0);
+  float k = mix(1.0, 0.42 + 0.9 * Tm, uConv); vec3 tint = mix(vec3(1.0), mix(vec3(0.8, 0.42, 0.22), vec3(1.08, 0.94, 0.72), smoothstep(0.15, 0.9, Tm)), uConv);
+  float lim = uLimb * mix(0.4, 1.0, uConv), ld = 1.0 - lim * (1.0 - pow(mu, 0.6)); vec3 col = uCol * k * tint * ld; col = mix(col, col * vec3(1.0, 0.6, 0.36), (1.0 - mu) * 0.6 * lim);
+  gl_FragColor = vec4(col * uGain * (1.0 - 0.5 * uConv), 1.0);${SP.GLSL.END}}`;
 function giantSurf(S, star, conv) {
   const u = { uCol: star.u.uCol, uTime: star.u.uTime, uGain: star.u.uGain, uLimb: star.u.uLimb || { value: 0.6 }, uConv: { value: conv } }, old = star.mesh.material;
   star.mesh.material = new S.T.ShaderMaterial({ vertexShader: VS_SURF, fragmentShader: FS_GIANT, uniforms: u, defines: { OCT: S.lo ? 3 : 4 } }); S.onDispose(() => { try { old.dispose(); } catch {} }); return u;
@@ -708,11 +710,12 @@ void main(){ float u = vS / uLen; float te = uT - vS / uV;
   float fall = (0.35 + 0.65 * exp(-u / 0.6)) * (1.0 - smoothstep(0.86, 1.0, u)) * smoothstep(0.0, 0.015, u);
   float I = (act * knots * tur + hd) * fall * pow(vNV, uCore);
   gl_FragColor = vec4(uCol * I * uGain, 1.0);${SP.GLSL.END}}`;
+const VS_COC = "uniform float uTime; varying vec3 vN; varying vec3 vP; varying vec3 vO; void main(){ vO = position; float a = atan(position.z, position.x); vec3 p = position * (1.0 + 0.16 * sin(position.y * 6.0 + uTime * 0.7) * sin(a * 3.0 + 1.0) + 0.09 * sin(position.y * 11.0 - uTime + a * 2.0)); vec4 mv = modelViewMatrix * vec4(p, 1.0); vP = mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }";
 const FS_COC = `uniform vec3 uCol; uniform float uK; uniform float uTime; varying vec3 vN; varying vec3 vP; varying vec3 vO;
 ${SP.GLSL.NOISE}
 void main(){ float nv = abs(dot(normalize(vN), normalize(-vP))); vec3 o = normalize(vO);
   float n = fbm(o * 3.2 + vec3(0.0, -uTime * 0.35, 0.0)), n2 = fbm(o * 9.0 + vec3(2.0, -uTime * 0.6, 0.0));
-  float I = (0.06 + 0.94 * pow(1.0 - nv, 2.4)) * (0.3 + 1.2 * n) * (0.65 + 0.7 * n2) * (1.0 - 0.55 * smoothstep(-0.6, 1.0, o.y));
+  float I = pow(nv, 1.6) * (0.2 + 1.4 * n) * (0.55 + 0.9 * n2) * (1.0 - 0.8 * smoothstep(-0.8, 1.0, o.y));
   gl_FragColor = vec4(mix(uCol, vec3(1.0, 0.82, 0.6), n * n2) * I * uK, 1.0);${SP.GLSL.END}}`;
 MODES.m07 = { title: "Гамма цацрагийн тэсрэлт", scene: { unit: C.Rsun || 6.957e8, clock: { show: true, rate: 0 }, sky: { mw: 0.6 }, ambient: 0.03, bloom: 0.9 }, make(S, X) {
   const T = S.T, NJ = S.lo ? 2600 : 7000, CU = 299792458 / 6.957e8, NB = 200, AEFF = 1000, BG = 6000, EPH = 3.2e-7, MPC = 3.0857e24;
@@ -733,12 +736,12 @@ MODES.m07 = { title: "Гамма цацрагийн тэсрэлт", scene: { un
   { const jcg = new T.CylinderGeometry(1, 1, 1, 40, 56, true); jcg.translate(0, 0.5, 0);
     const jetMat = (w, core, col, gain) => new T.ShaderMaterial({ uniforms: { uT: ju.uT, uLen: ju.uLen, uTan: ju.uTan, uV: ju.uV, uS0: ju.uS0, uDur: ju.uDur, uProf: ju.uProf, uAft: ju.uAft, uW: { value: w }, uCore: { value: core }, uCol: { value: new T.Vector3(col[0], col[1], col[2]) }, uGain: { value: gain } },
       vertexShader: VS_JET, fragmentShader: FS_JET, defines: { OCT: 3 }, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
-    for (const mt of [jetMat(1, 1.5, [0.46, 0.34, 1.0], 0.2), jetMat(0.42, 0.9, [0.72, 0.88, 1.0], 0.32)]) for (const sg of [1, -1]) { const c = new T.Mesh(jcg, mt); c.scale.y = sg; c.frustumCulled = false; c.renderOrder = 7; S.root.add(c); }
+    for (const mt of [jetMat(2.3, 2.4, [0.36, 0.28, 0.9], 0.13), jetMat(1, 1.5, [0.46, 0.34, 1.0], 0.42), jetMat(0.42, 0.9, [0.72, 0.88, 1.0], 0.75)]) for (const sg of [1, -1]) { const c = new T.Mesh(jcg, mt); c.scale.y = sg; c.frustumCulled = false; c.renderOrder = 7; S.root.add(c); }
     const cocU = { uCol: { value: new T.Vector3(1.0, 0.5, 0.26) }, uK: { value: 0 }, uTime: { value: 0 } }, csg = new T.SphereGeometry(1, 40, 28);
-    const cocM = new T.ShaderMaterial({ uniforms: cocU, vertexShader: VS_SURF, fragmentShader: FS_COC, defines: { OCT: 3 }, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const cocM = new T.ShaderMaterial({ uniforms: cocU, vertexShader: VS_COC, fragmentShader: FS_COC, defines: { OCT: 3 }, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
     const cocs = [1, -1].map((sg) => { const ms = new T.Mesh(csg, cocM); ms.frustumCulled = false; ms.renderOrder = 6; ms.visible = false; ms.userData.sg = sg; S.root.add(ms); return ms; });
     S.anim(() => { const tt = ju.uT.value, Lj = ju.uLen.value, s0 = ju.uS0.value, on = (st === "burst" || st === "after") && tt > 0, lc = on ? clamp(0.42 * ju.uV.value * tt, 0.01, 0.46 * Lj) : 0;
-      cocU.uK.value = on ? (S.lo ? 0.5 : 0.38) * clamp(lc / (0.06 * Lj), 0, 1) * (st === "after" ? ju.uAft.value : 1) : 0; cocU.uTime.value = tReal;
+      cocU.uK.value = on ? (S.lo ? 0.34 : 0.24) * clamp(lc / (0.06 * Lj), 0, 1) * (st === "after" ? ju.uAft.value : 1) : 0; cocU.uTime.value = tReal;
       for (const ms of cocs) { ms.visible = cocU.uK.value > 0.003; if (!ms.visible) continue; const a = 0.26 * lc + 0.55 * s0, sg = ms.userData.sg; ms.scale.set(a, sg * (lc * 0.5 + s0 * 0.3), a); ms.position.set(0, sg * (s0 * 0.75 + lc * 0.5), 0); } }); }
   S.onRender((c, r) => { ju.uPx.value = S.F.px * (r?.getPixelRatio ? r.getPixelRatio() : 1); });
   const cone = S.line(Array.from({ length: 16 }, () => [0, 0, 0]), { color: "#a78bfa", opacity: 0.45, segments: true }), obsLn = S.line([[0, 0, 0], [0, 1, 0]], { color: "#4ade80", opacity: 0.85 });
@@ -903,7 +906,7 @@ const FIG_POSE = {
   stand: { hip: [0.04, -0.03], knee: [0.06, 0.02], sh: [0.1, -0.06], ab: 0.13, el: [0.28, 0.2] },
   relax: { hip: [0.22, 0.12], knee: [0.38, 0.25], sh: [0.4, 0.3], ab: 0.2, el: [0.95, 0.8] },
   float: { hip: [0.6, 0.45], knee: [0.95, 0.75], sh: [0.8, 0.65], ab: 0.3, el: [1.2, 1.0] },
-  squat: { hip: [2.0, 2.0], knee: [2.4, 2.4], sh: [1.0, 1.0], ab: 0.12, el: [1.5, 1.5] },
+  squat: { hip: [2.0, 2.0], knee: [2.4, 2.4], sh: [0.5, 0.55], ab: 0.14, el: [1.05, 0.95] },
   swim: { hip: [-0.12, 0.3], knee: [0.12, 0.4], sh: [0.55, 0.35], ab: 0.25, el: [0.5, 0.7] },
   run: { hip: [0.55, -0.3], knee: [0.35, 0.75], sh: [-0.45, 0.55], ab: 0.12, el: [1.35, 1.3] },
   eva: { hip: [0.1, 0.06], knee: [0.16, 0.1], sh: [0.4, 0.34], ab: 0.36, el: [0.75, 0.65] },
@@ -1021,7 +1024,9 @@ MODES.m09 = { title: "Гравитацийн долгион", scene: { unit: 1, 
       for (let i = 0; i < 5; i++) cars.setMatrixAt(i, tm.compose(tp.set(-31 + (i % 2) * 6.5, -0.35, -3 + i * 3.4), tq.setFromEuler(te.set(0, (i % 2) * PI + 0.04 * i, 0)), tsc.set(1, 1, 1))); R.add(cars); }
     // гэрлийн шон: шон, толгой, чийдэн, туяа (billboard), газар дээрх гэрлийн толбо
     const LP = [[27, 7.4], [45, 7.4], [63, 12.9], [7.4, -27], [7.4, -45], [12.9, -63], [-19, 16], [-33, -4]], n = LP.length, pole = new T.InstancedMesh(new T.CylinderGeometry(0.07, 0.09, 6.5, 6), steel, n), head = new T.InstancedMesh(new T.BoxGeometry(0.9, 0.12, 0.34), dark, n), bulb = new T.InstancedMesh(new T.SphereGeometry(0.17, 8, 6), lit, n);
-    const pool = new T.InstancedMesh(new T.CircleGeometry(7, 24), new T.MeshBasicMaterial({ color: new T.Color("#ffb060"), transparent: true, opacity: 0.1, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n);
+    const pool = new T.InstancedMesh(new T.CircleGeometry(8, 24), new T.ShaderMaterial({ uniforms: { uCol: { value: new T.Vector3(1.0, 0.62, 0.3) }, uK: { value: S.lo ? 0.16 : 0.1 } }, transparent: true, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }",
+      fragmentShader: "uniform vec3 uCol; uniform float uK; varying vec2 vUv; void main(){ float rr = length(vUv - 0.5) * 2.0; float I = pow(max(1.0 - rr, 0.0), 1.7); gl_FragColor = vec4(uCol * I * uK, 1.0);" + SP.GLSL.END + "}" }), n);
     const halo = new T.InstancedMesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { uSize: { value: 2.4 }, uCol: { value: new T.Vector3(1.0, 0.66, 0.34) }, uK: { value: S.lo ? 0.7 : 0.45 } }, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
       vertexShader: "uniform float uSize; varying vec2 vQ; void main(){ vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * uSize; vQ = position.xy; gl_Position = projectionMatrix * c; }",
       fragmentShader: "uniform vec3 uCol; uniform float uK; varying vec2 vQ; void main(){ float rr = length(vQ); float I = pow(max(1.0 - rr, 0.0), 2.6); gl_FragColor = vec4(uCol * I * uK, 1.0);" + SP.GLSL.END + "}" }), n);

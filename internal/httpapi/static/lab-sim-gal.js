@@ -121,7 +121,7 @@ MODES.m01 = { title: "Сүүн зам галактик", scene: { unit: KPC, sky
     onAction(k) {
       if (k === "next") { let i = sel.gi; for (let j = 1; j <= N; j++) { const q = (sel.gi + j) % N; if (!done.has(q)) { i = q; break; } } pick(gcs[i]); if (X.p.view !== "sun") S.goto(sel, { sec: 1.6 }); return; }
       if (k === "cen") { const c = showCentre(); replot(); if (!c) { X.note("Дор хаяж 3 бөөгнөрөл хэмжинэ үү (зай нь хязгаараас бага)."); return; } X.step(3);
-        X.result("<b>" + c.n + " бөөгнөрлийн дундаж байрлал:</b> X = " + fmt.num(c.X, 3) + " кпк, Y = " + fmt.num(c.Y, 2) + " кпк, Z = " + fmt.num(c.Z, 2) + " кпк → Нар галактикийн төвөөс <b>≈ " + fmt.num(c.R, 3) + " кпк</b> (" + fmt.num(c.R * 3.2616, 3) + " мянган гэрлийн жил) зайд, төв нь l ≈ " + fmt.num(((Math.atan2(c.Y, c.X) * R2D) + 360) % 360, 3) + "° чиглэлд (Нумын орд) байна. Орчин үеийн утга 8.2 кпк. " + (X.p.dust ? "Бөөгнөрөл олон байх тусам дундаж нарийсна." : "Тоосны шингээлтийг засаагүй тул зай хэтэрсэн — Шепли 1918 онд яг ийм шалтгаанаар ≈ 15 кпк гэж гаргасан."));
+        X.result("<b>" + c.n + " бөөгнөрлийн дундаж байрлал:</b> X = " + fmt.num(c.X, 3) + " кпк, Y = " + fmt.num(c.Y, 2) + " кпк, Z = " + fmt.num(c.Z, 2) + " кпк → Нар галактикийн төвөөс <b>≈ " + fmt.num(c.R, 3) + " кпк</b> (" + fmt.num(c.R * 3.2616, 3) + " мянган гэрлийн жил) зайд, төв нь l ≈ " + fmt.num(((Math.atan2(c.Y, c.X) * R2D) + 360) % 360, 3) + "° чиглэлд " + (Math.abs(Math.atan2(c.Y, c.X) * R2D) <= 20 ? "(Нумын орд) байна." : "байна — жинхэнэ төв Нумын ордонд (l = 0°); бөөгнөрөл цөөн тул дундаж чиглэл " + fmt.num(Math.abs(Math.atan2(c.Y, c.X) * R2D), 2) + "° зөрсөн, илүү олон бөөгнөрөл хэмж.") + " Орчин үеийн утга 8.2 кпк. " + (X.p.dust ? "Бөөгнөрөл олон байх тусам дундаж нарийсна." : "Тоосны шингээлтийг засаагүй тул зай хэтэрсэн — Шепли 1918 онд яг ийм шалтгаанаар ≈ 15 кпк гэж гаргасан."));
         return; }
       const m = measure(sel); done.set(sel.gi, m); X.clearRows(); for (const q of done.values()) X.row([q.n, +q.l.toFixed(1), +q.b.toFixed(1), +q.m.toFixed(2), +q.d.toFixed(2), +q.X.toFixed(2), +q.Z.toFixed(2)]);
       if (cenOn) showCentre(); replot(); card(); X.step(1); if (done.size >= 10) X.step(2);
@@ -159,6 +159,7 @@ MODES.m02 = { title: "Галактикийн бүтэц", scene: { unit: KPC, sk
   const axR = S.line([[0, 0, 0], [-22, 0, 0]], { color: "#7dd3fc", opacity: 0.55 }), axZ = S.line([[0, -6, 0], [0, 6, 0]], { color: "#7dd3fc", opacity: 0.55 });
   const pMark = S.mark(() => probe.position, "", { color: "#7dd3fc" });
   let data = [], scan = null, cur = { R: 8.2, z: 0 }, last = null;
+  const PS = [new Map(), new Map()], put = (i, x, y) => { PS[i].set(x, y); X.plotSet(i, [...PS[i]].sort((a, b) => a[0] - b[0])); };   // x-ээр эрэмбэлсэн цуваа — гар хэмжилт ба скан холилдож зигзаг үүсгэхгүй
   const vis = () => COMP.filter((c) => X.p[c[0]]).map((c) => c[0]);
   function sample(R, z) {
     const d = mwRho(R, z); let rho = 0, top = "—", tv = 0; for (const k of vis()) { rho += d[k]; if (d[k] > tv) { tv = d[k]; top = COMP.find((c) => c[0] === k)[1]; } }
@@ -168,7 +169,7 @@ MODES.m02 = { title: "Галактикийн бүтэц", scene: { unit: KPC, sk
   function place(R, z) { cur.R = R; cur.z = z; probe.position.set(-R, z, 0); axZ.position.x = -R; const s = sample(R, z); pMark.set("R = " + fmt.num(R, 3) + ", z = " + fmt.num(z, 2) + " кпк · " + fmt.num(s.N, 3) + " од"); S.V.wake(); }
   function record(R, z) {
     const s = sample(R, z); last = s; data.push(s); X.row([+R.toFixed(2), +z.toFixed(2), s.N, s.N ? +s.rho.toPrecision(3) : 0, s.top, +s.dm.toPrecision(3)]);
-    if (s.N > 0) { if (scan ? scan.ax === "z" : false) X.plot(1, +Math.abs(z).toFixed(2), s.rho); else if (scan || Math.abs(z) < 0.15) X.plot(0, +R.toFixed(2), s.rho); else X.plot(1, +Math.abs(z).toFixed(2), s.rho); }
+    if (s.N > 0) { if (scan ? scan.ax === "z" : false) put(1, +Math.abs(z).toFixed(2), s.rho); else if (scan || Math.abs(z) < 0.15) put(0, +R.toFixed(2), s.rho); else put(1, +Math.abs(z).toFixed(2), s.rho); }
     X.step(1);
   }
   const RS = [0.5, 1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20], ZS = [0, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5];
@@ -191,12 +192,12 @@ MODES.m02 = { title: "Галактикийн бүтэц", scene: { unit: KPC, sk
     actions: [{ k: "meas", n: "Оддыг тоолох", pri: true, icon: "plus" }, { k: "scan", n: "Скан хийх", icon: "play" }, { k: "fit", n: "Масштабыг тооцоолох", icon: "check" }],
     chart: { x: "R эсвэл |z|, кпк", y: "Оддын нягт, M☉/пк³", type: "both", logy: true, series: [{ n: "R дагуу", c: "#2563eb" }, { n: "|z| дагуу", c: "#e11d48" }] },
     cols: ["R, кпк", "z, кпк", "N од", "ρ, M☉/пк³", "Давамгай хэсэг", "ρ харанхуй"],
-    reset() { data = []; scan = null; last = null; show(); place(+X.p.R, +X.p.z); S.frame({ center: [0, 0, 0], w: 40, h: 14, dir: [0.25, 0.13, 1] }, 0); },
+    reset() { data = []; scan = null; last = null; PS[0].clear(); PS[1].clear(); show(); place(+X.p.R, +X.p.z); S.frame({ center: [0, 0, 0], w: 40, h: 14, dir: [0.25, 0.13, 1] }, 0); },
     onParam(k) { if (k === "R" || k === "z") { if (!scan) place(+X.p.R, +X.p.z); } else if (k !== "ax") { show(); place(cur.R, cur.z); X.step(0); } },
     onAction(k) {
       if (scan) { X.note("Скан явагдаж байна…"); return; }
       if (k === "meas") { record(cur.R, cur.z); return; }
-      if (k === "scan") { scan = { ax: X.p.ax === "z" ? "z" : "R", i: 0, w: 0, R: +X.p.R, z: +X.p.z }; X.plotSet(scan.ax === "z" ? 1 : 0, []); X.step(scan.ax === "z" ? 3 : 2); return; }
+      if (k === "scan") { scan = { ax: X.p.ax === "z" ? "z" : "R", i: 0, w: 0, R: +X.p.R, z: +X.p.z }; PS[scan.ax === "z" ? 1 : 0].clear(); X.plotSet(scan.ax === "z" ? 1 : 0, []); X.step(scan.ax === "z" ? 3 : 2); return; }
       const f = fitAll(); if (!f.hR && !f.hz1 && !f.hz2) { X.note("Эхлээд R ба z тэнхлэгийн дагуу скан хийнэ үү."); return; } X.step(4);
       X.result("<b>Хэмжилтээс:</b> " + (f.hR ? "дискний радиусын масштаб h<sub>R</sub> ≈ <b>" + fmt.num(f.hR, 3) + " кпк</b> (3–16 кпк, z ≈ 0); " : "") + (f.hz1 ? "хавтгайн ойр (|z| ≤ 0.5 кпк) h<sub>z</sub> ≈ <b>" + fmt.num(f.hz1 * 1e3, 3) + " пк</b>; " : "") + (f.hz2 ? "өндөрт (1.5–4 кпк) h<sub>z</sub> ≈ <b>" + fmt.num(f.hz2 * 1e3, 3) + " пк</b>. " : "") + "Диск нь радиусаасаа ≈ 10 дахин нимгэн «хуушуур» бөгөөд хоёр давхаргатай: нимгэн (≈ 300 пк) ба зузаан (≈ 900 пк). Хүрээний оддын нягт Нарны орчмын дискнийхээс ≈ 1000 дахин бага, гэтэл харанхуй материйн нягт тэндээ ч бараг буурдаггүй.");
     },
@@ -258,7 +259,7 @@ MODES.m03 = { title: "Спираль галактик", scene: { unit: KPC, sky:
     chart: { x: "Хугацаа, сая жил", y: "Налалтын өнцөг i, °", type: "line", series: [{ n: "Материаллаг гар", c: "#e11d48" }, { n: "Нягтын долгион", c: "#2563eb" }] },
     cols: ["Загвар", "t, сая жил", "Одны тойролт", "i, °", "Гарын ороолт", "Харагдах анги"],
     reset() { sig = ""; build(); restart(); S.frame({ center: [0, 0, 0], w: 36, h: 30, dir: [0.15, 0.8, 0.6] }, 0); },
-    onParam(k) { if (k === "speed") return; if (k === "arms" || k === "i0") { build(); restart(); X.plotClear(); } else if (k === "model") { restart(); } else if (k === "omp") { X.step(4); } apply(); },
+    onParam(k) { if (k === "speed") return; if (k === "arms" || k === "i0") { build(); restart(); X.plotClear(); } else if (k === "model") { restart(); X.plotSet(X.p.model === "wave" ? 1 : 0, []); } else if (k === "omp") { X.step(4); } apply(); },
     onAction(k) {
       if (k === "zero") { restart(); X.plotSet(X.p.model === "wave" ? 1 : 0, []); return; }
       if (k === "run") { run = !run; X.act("run", { n: run ? "Зогсоох" : "Үргэлжлүүлэх" }); return; }

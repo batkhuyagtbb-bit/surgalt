@@ -175,7 +175,9 @@ MODES.m02 = { title: "Гаригийн дамжин өнгөрөлт", scene: { 
   const blank = () => Array.from({ length: NP }, () => [0, 0, 0]), lA = onTop(S.line(blank(), { color: "#fbbf24", opacity: 0.85 }), 8), lB = onTop(S.line(blank(), { color: "#22d3ee", opacity: 0.85 }), 8);
   const pA = new T.Vector3(), pB = new T.Vector3(), qA = new T.Vector3(), qB = new T.Vector3(), mA = S.mark(() => qA, "A", { color: "#fde68a" }), mB = S.mark(() => qB, "B", { color: "#67e8f9" });
   const sE = new T.Vector3(), ex = new T.Vector3(), ey = new T.Vector3(0, 1, 0), tv = new T.Vector3(), rA = new T.Vector3(), rB = new T.Vector3();
-  let ev = TRANSITS[0], sa = SITES[0], sb = SITES[1], tau = 0, Re = 1, Dp = 0.29, w = 0.0668, ux = -1, uy = 0, nx = 0, ny = 1, prel = 21.8, DC = 3, kS = 1, durA = 0, durB = 0, recs = [], oA = [0, 0], oB = [0, 0];
+  let ev = TRANSITS[0], sa = SITES[0], sb = SITES[1], tau = 0, Re = 1, Dp = 0.29, w = 0.0668, ux = -1, uy = 0, nx = 0, ny = 1, prel = 21.8, DC = 3, kS = 1, durA = 0, durB = 0, recs = [], oA = [0, 0], oB = [0, 0], cp = [];
+  /* Өмнөх өнгөрөлтийн цэгүүд саарал цуваанд үлдэнэ (хүснэгттэй адил); тохируулга зөвхөн сонгосон өнгөрөлтийнх. */
+  function park() { for (const p of cp) X.plot(1, p[0], p[1]); cp = []; X.plotSet(0, []); }
   const half = () => ev.T14 / 2 + 1200;
   function rho(site, t, out) { const v = SP.eq2three(SP.gmst(ev.jd + t / 86400) + site[3] * D2R, site[2] * D2R); return out.set(v[0], v[1], v[2]); }
   function topo(site, t, o, r) { rho(site, t, r); o[0] = nx * ev.sep + ux * w * t - prel * r.dot(ex); o[1] = ny * ev.sep + uy * w * t - prel * r.dot(ey); return o; }
@@ -195,7 +197,7 @@ MODES.m02 = { title: "Гаригийн дамжин өнгөрөлт", scene: { 
     tv.copy(sE).multiplyScalar(-1); dA.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), sE); dB.quaternion.copy(dA.quaternion);
     { const sn = Math.hypot(nx, ny) || 1, ax = nx / sn, ay = ny / sn, SPT = [[-0.34, -0.3, 0.05], [-0.24, 0.36, 0.036], [-0.56, -0.5, 0.03], [-0.6, 0.08, 0.022]];   // (замын эсрэг тал руу, замын дагуу, өнцгийн радиус рад) — Нарны дискийн нэгжээр
       SPT.forEach((q, i) => { const X1 = ax * q[0] - ay * q[1], Y1 = ay * q[0] + ax * q[1], Z1 = Math.sqrt(Math.max(0, 1 - X1 * X1 - Y1 * Y1)); tv.copy(ex).multiplyScalar(X1).addScaledVector(ey, Y1).addScaledVector(sE, Z1).normalize(); su.uSpot.value[i].set(tv.x, tv.y, tv.z, q[2]); }); }
-    if (full) { tau = -0.22 * ev.T14; recs = []; X.plotClear(); tv.crossVectors(ey, sE).normalize().multiplyScalar(0.3); S.view({ pos: [sE.x * DC, sE.y * DC, sE.z * DC], target: [tv.x, tv.y, tv.z] }, 0); }
+    if (full) { tau = -0.22 * ev.T14; recs = []; park(); tv.crossVectors(ey, sE).normalize().multiplyScalar(0.3); S.view({ pos: [sE.x * DC, sE.y * DC, sE.z * DC], target: [tv.x, tv.y, tv.z] }, 0); }
     mA.set("A · " + sa[1].split(" (")[0]); mB.set("B · " + sb[1].split(" (")[0]); tracks(); card(); upd();
   }
   function upd() { place(topo(sa, tau, oA, rA), pA); place(topo(sb, tau, oB, rB), pB); dA.position.copy(pA); dB.position.copy(pB); const off = Math.max(ev.rp * kS * 2.2, 0.02) + 0.045; qA.copy(pA).addScaledVector(ey, off); qB.copy(pB).addScaledVector(ey, -off); S.V.wake(); }
@@ -204,7 +206,7 @@ MODES.m02 = { title: "Гаригийн дамжин өнгөрөлт", scene: { 
   return {
     goal: "Гариг Нарны дискээр өнгөрөх үед Дэлхийн өөр өөр цэгээс харахад гариг <b>арай өөр байрлалд</b> харагдана (параллакс). Хоёр станцын зэрэг авсан зургийн зөрүүг хэмжиж <b>Нар хүртэлх зай — 1 а.н.-ийг километрээр</b> тодорхойлно. 1761, 1769 онд дэлхийн эрдэмтэд яг энэ аргаар Нарны аймгийн хэмжээг анх тогтоосон.",
     kit: ["Нарны дуран (цагаан гэрлийн шүүлтүүртэй), CCD камер — хоёр станцад", "Цаг тулгасан зэрэг зураг авалт (GPS цаг)", "Станцын координат, Дэлхийн эргэлтийн тооцоо", "Бодит 3 үзэгдэл: Сугар 2012, 2004; Буд 2019"],
-    theory: "Кеплерийн 3-р хуулиар гаригуудын зайн <b>харьцаа</b> мэдэгдэнэ (Сугар 0.723 а.н.), харин а.н. хэдэн км болохыг нэг шууд хэмжилт өгөх ёстой.<br>Дэлхийн төвөөс ρ зайд (Дэлхийн радиусаар) байгаа ажиглагчид Δ а.н. зайтай биет <b>π = π☉/Δ</b> өнцгөөр шилжиж харагдана. Нар өөрөө мөн шилждэг тул гариг Нартай <b>харьцангуй</b> шилжих нь <b>π<sub>г</sub> − π<sub>☉</sub> = π☉·(1/Δ<sub>г</sub> − 1/R)</b>.<br>Хоёр станцын зургийн зөрүү: <b>s = π☉·(1/Δ<sub>г</sub> − 1/R)·B<sub>⊥</sub>/R<sub>E</sub></b>, B<sub>⊥</sub> — станц хоорондын зайн харах шугамд перпендикуляр хэсэг.<br>Эндээс π☉ (1 а.н. зайнаас Дэлхийн радиус харагдах өнцөг), улмаар <b>1 а.н. = R<sub>E</sub> / π☉ = 6378 км × 206 265″ / π☉</b>.<br>Халлейн арга (1716): хоёр станцад дискийг туулах хугацааны зөрүү ΔT-ээс мөн адил параллаксыг гаргана.",
+    theory: "Кеплерийн 3-р хуулиар гаригуудын зайн <b>харьцаа</b> мэдэгдэнэ (Сугар 0.723 а.н.), харин а.н. хэдэн км болохыг нэг шууд хэмжилт өгөх ёстой.<br>Дэлхийн төвөөс ρ зайд (Дэлхийн радиусаар) байгаа ажиглагчид Δ а.н. зайтай биет <b>π = π☉/Δ</b> өнцгөөр шилжиж харагдана. Нар өөрөө мөн шилждэг тул гариг Нартай <b>харьцангуй</b> шилжих нь <b>π<sub>г</sub> − π<sub>☉</sub> = π☉·(1/Δ<sub>г</sub> − 1/R)</b>.<br>Хоёр станцын зургийн зөрүү: <b>s = π☉·(1/Δ<sub>г</sub> − 1/R)·B<sub>⊥</sub>/R<sub>E</sub></b>, B<sub>⊥</sub> — станц хоорондын зайн харах шугамд перпендикуляр хэсэг.<br>Эндээс π☉ (1 а.н. зайнаас Дэлхийн радиус харагдах өнцөг), улмаар <b>1 а.н. = R<sub>E</sub> / π☉ = 6378 км × 206 265″ / π☉</b>.<br>Галлейн арга (1716): хоёр станцад дискийг туулах хугацааны зөрүү ΔT-ээс мөн адил параллаксыг гаргана.",
     safety: "Нарыг шүүлтүүргүй дурангаар ХЭЗЭЭ Ч бүү хар. Энд гаригийн дүрсийг Нарны урд өнцгийн хэмжээ, байрлалыг нь хадгалан байрлуулсан (дурангийн дүрс); жинхэнэ Сугар, Дэлхий камерын ард үнэн зайдаа байгаа. Гаригийн замыг шулуун, жигд хурдтай гэж авсан; агаар мандлын хугарал, «хар дусал»-ын эффектийг тооцоогүй. Зургийн хэмжилтийн алдаа ±0.3″.",
     steps: ["Хар дугуй (A) ба цэнхэр цагираг (B) хоёрын зөрүүг ажигла — энэ бол параллакс.", "«Хоёр станцаас зэрэг зураг авах» дарж зөрүү s-ийг бүртгэ (4-өөс доошгүй удаа, өөр өөр цагт).", "Графикт s нь B⊥-ээс шугаман хамаарахыг хар; үр дүнгийн 1 а.н.-ийг 149.6 сая км-тэй харьцуул.", "Станцуудыг соль: аль хос хамгийн урт суурь өгөх вэ? Нар хаяанаас доош бол зураг авагдахгүй.", "Будын 2019 оны өнгөрөлтийг сонго (станц: Вашингтон, Сантьяго): алдаа яагаад их болов?"],
     params: [
@@ -214,9 +216,9 @@ MODES.m02 = { title: "Гаригийн дамжин өнгөрөлт", scene: { 
       { k: "speed", n: "Өнгөрөлтийн хурд", opts: [[40, "Бүтэн өнгөрөлт ≈ 40 с"], [12, "≈ 12 с"], [160, "≈ 2.5 мин"]], v: 40 },
     ],
     actions: [{ k: "shot", n: "Хоёр станцаас зэрэг зураг авах", pri: true, icon: "plus" }, { k: "start", n: "Өнгөрөлтийн эхлэл рүү", icon: "reset" }],
-    chart: { x: "Суурийн проекц B⊥, км", y: "Зургийн зөрүү s, ″", type: "scatter", fit: true, series: [{ n: "Зэрэг авсан зураг", c: "#f59e0b" }] },
+    chart: { x: "Суурийн проекц B⊥, км", y: "Зургийн зөрүү s, ″", type: "scatter", fit: true, series: [{ n: "Зэрэг авсан зураг", c: "#f59e0b" }, { n: "Өмнөх өнгөрөлт", c: "#94a3b8" }] },
     cols: ["UT", "Станцууд", "s, ″", "B⊥, км", "π☉, ″", "1 а.н., сая км"],
-    reset() { setEv(true); },
+    reset() { cp = []; setEv(true); },
     onParam(k) { if (k === "ev") { const e = TRANSITS.find((q) => q.k === X.p.ev) || TRANSITS[0]; X.setParam("sa", e.A); X.setParam("sb", e.Bs); setEv(true); X.step(4); } else if (k === "sa" || k === "sb") { setEv(false); X.step(3); } },
     onAction(k) {
       if (k === "start") { tau = -ev.T14 / 2 - 500; upd(); return; }
@@ -227,9 +229,9 @@ MODES.m02 = { title: "Гаригийн дамжин өнгөрөлт", scene: { 
       const sx = oA[0] - oB[0] + 0.3 * SP.gauss(rnd), sy = oA[1] - oB[1] + 0.3 * SP.gauss(rnd), s = Math.hypot(sx, sy), bp = RE * Math.hypot(rA.dot(ex) - rB.dot(ex), rA.dot(ey) - rB.dot(ey));
       if (bp < 300) { X.note("Суурийн проекц хэт богино байна."); return; }
       const pi1 = s / (bp / RE) / (1 / Dp - 1 / Re), au = (RE * 206264.8) / pi1 / 1e6; recs.push(au);
-      X.row([hmsUT(utSec()), sa[1].split(" (")[0] + " – " + sb[1].split(" (")[0], +s.toFixed(2), Math.round(bp), +pi1.toFixed(3), +au.toFixed(1)]); X.plot(0, Math.round(bp), +s.toFixed(2)); X.step(1);
+      X.row([hmsUT(utSec()), sa[1].split(" (")[0] + " – " + sb[1].split(" (")[0], +s.toFixed(2), Math.round(bp), +pi1.toFixed(3), +au.toFixed(1)]); X.plot(0, Math.round(bp), +s.toFixed(2)); cp.push([Math.round(bp), +s.toFixed(2)]); X.step(1);
       if (recs.length >= 4) { const m = recs.reduce((a, b) => a + b, 0) / recs.length, sd = Math.sqrt(recs.reduce((a, b) => a + (b - m) ** 2, 0) / (recs.length - 1)); X.step(2);
-        X.result("<b>" + recs.length + " хэмжилтийн дундаж: 1 а.н. ≈ " + m.toFixed(1) + " ± " + sd.toFixed(1) + " сая км</b> (орчин үеийн утга 149.598 сая км; π☉ = 8.794″). " + (ev.pl === "mercury" ? "Буд Дэлхийгээс хол (" + Dp.toFixed(2) + " а.н.) тул харьцангуй параллакс ердөө " + prel.toFixed(1) + "″ — зургийн ±0.3″ алдаа үр дүнд хүчтэй нөлөөлнө. Тийм учраас түүхэнд Сугарын өнгөрөлтийг сонгосон." : "Сугар Дэлхийд ойр (" + Dp.toFixed(3) + " а.н.) тул харьцангуй параллакс " + prel.toFixed(1) + "″ хүрч, хэдэн мянган км-ийн суурь хангалттай. Энэ станцуудад дискийг туулах хугацаа " + (durA / 60).toFixed(1) + " ба " + (durB / 60).toFixed(1) + " мин — Халлейн аргын ΔT = " + Math.abs(durA - durB).toFixed(0) + " с.") + " Сугарын дараагийн өнгөрөлт 2117 онд болно."); }
+        X.result("<b>" + recs.length + " хэмжилтийн дундаж: 1 а.н. ≈ " + m.toFixed(1) + " ± " + sd.toFixed(1) + " сая км</b> (орчин үеийн утга 149.598 сая км; π☉ = 8.794″). " + (ev.pl === "mercury" ? "Буд Дэлхийгээс хол (" + Dp.toFixed(2) + " а.н.) тул харьцангуй параллакс ердөө " + prel.toFixed(1) + "″ — зургийн ±0.3″ алдаа үр дүнд хүчтэй нөлөөлнө. Тийм учраас түүхэнд Сугарын өнгөрөлтийг сонгосон." : "Сугар Дэлхийд ойр (" + Dp.toFixed(3) + " а.н.) тул харьцангуй параллакс " + prel.toFixed(1) + "″ хүрч, хэдэн мянган км-ийн суурь хангалттай. Энэ станцуудад дискийг туулах хугацаа " + (durA / 60).toFixed(1) + " ба " + (durB / 60).toFixed(1) + " мин — Галлейн аргын ΔT = " + Math.abs(durA - durB).toFixed(0) + " с.") + " Сугарын дараагийн өнгөрөлт 2117 онд болно."); }
     },
     tick(dt) { const sp = +X.p.speed || 40; tau += (dt * 2 * half()) / sp; if (tau > half()) tau = -half(); upd(); },
     read() { const s = Math.hypot(oA[0] - oB[0], oA[1] - oB[1]); return [["Цаг (UT)", hmsUT(utSec())], ["Нарны өндөр · A", alt(sa, tau).toFixed(0), "°"], ["Нарны өндөр · B", alt(sb, tau).toFixed(0), "°"], ["Одоогийн зөрүү s", s.toFixed(1), "″"], ["Харьцангуй параллакс", prel.toFixed(2), "″/R_E"], ["Туулах хугацаа A / B", durA && durB ? (durA / 60).toFixed(1) + " / " + (durB / 60).toFixed(1) : "—", "мин"]]; },
@@ -503,7 +505,7 @@ MODES.m06 = { title: "Квазар", scene: { unit: C.PC * 1e3, clock: { show: t
     cur = sw > 0 ? sl / sw + 0.15 * st * SP.gauss(rm) : best; X.setParam("lam", Math.round(cur / 10) * 10); cursor(); X.step(1); }
   function record() {
     const ln = QL.find((o) => o[0] === X.p.id) || QL[0], zi = cur / ln[2] - 1; recs = recs.filter((r) => r.id !== ln[0]); recs.push({ id: ln[0], z: zi }); X.row([ln[1], ln[2].toFixed(1), +cur.toFixed(0), +zi.toFixed(4), zi < -0.01 ? "утгагүй (z < 0)" : fmt.num(299792 * zi, 3)]); X.step(2);
-    if (recs.length < 2) return; const zs = recs.map((r) => r.z), zm = zs.reduce((a, b) => a + b, 0) / zs.length, sp = Math.max(...zs) - Math.min(...zs);
+    if (recs.length < 2) { X.note("Дүгнэлт гаргахад өөр нэг шугамыг (шугамын нэрийг сольж) бүртгэ — бүх шугам ижил z өгөх ёстой."); return; } const zs = recs.map((r) => r.z), zm = zs.reduce((a, b) => a + b, 0) / zs.length, sp = Math.max(...zs) - Math.min(...zs);
     if (sp > 0.006 * (1 + zm) || zm < -0.005) { zOK = 0; card(); X.result("<b>Шугамууд өөр өөр z өгч байна</b> (" + zs.map((v) => v.toFixed(3)).join(", ") + ") — таних ажил буруу. Нэг биетийн бүх шугам <b>ижил</b> (1 + z) дахин сунах ёстой: λ<sub>аж</sub>/λ₀ харьцаа бүх шугамд тэнцүү болтол шугамын нэрийг өөрчилж үз. Заавар: оргилуудын долгионы уртын <b>харьцаа</b> улаан шилжилтээс хамаарахгүй (жишээ нь Hα/Hβ = 1.350, C IV/Lyα = 1.274, Mg II/C III] = 1.466)."); return; }
     zOK = zm; card(); const c = cosmo(zm), Mabs = q.m - 5 * lg(c.dL * 1e5) + 1.4 * lg(1 + zm), Lv = Math.pow(10, 0.4 * (4.83 - Mabs)), Lbol = 10 * Lv * 3.828e33, mEdd = Lbol / 1.26e38, mdot = (Lbol / (0.1 * 8.988e20) / 1.989e33) * 3.156e7; X.step(3);
     X.result("<b>" + recs.length + " шугам нэгэн дуугаар z = " + zm.toFixed(3) + "</b> гэж байна: гэрлийн долгион " + (1 + zm).toFixed(2) + " дахин сунасан. Гэрэлтэлтийн зай ≈ " + fmt.num(c.dL, 3) + " Мпк, гэрэл " + c.tl.toFixed(2) + " тэрбум жил аялсан. Харагдах хэмжээ " + q.m + "-аас үнэмлэхүй хэмжээ <b>M ≈ " + Mabs.toFixed(1) + "</b> — ≈ " + fmt.sci(Lv, 2) + " L☉ буюу Сүүн замын бүх одноос ≈ " + fmt.num(Lv / 2.5e10, 2) + " дахин тод (ойролцоо). Ийм гэрэлтэлтийг Эддингтоны хязгаарт барихын тулд төвийн хар нүх <b>≥ " + fmt.sci(mEdd, 2) + " M☉</b> байх ёстой бөгөөд жилд ≈ " + fmt.num(mdot, 2) + " M☉ бодис залгина." + (zm > 6 ? " Lyα-аас богино долгионд гэрэл огт алга (Ганн–Петерсоны хонхор): тэр үед орчлон саармаг устөрөгчөөр дүүрэн байв." : ""));
@@ -617,14 +619,14 @@ const AGNS = [
 ];
 MODES.m08 = { title: "Галактикийн идэвхтэй цөм", scene: { unit: 18 * 2.59e13, clock: { show: true, rate: 0 }, sky: { mw: 0.3 }, sun: false, ambient: 0.05, bloom: 0.8 }, make(S, X) {
   const T = S.T, NC = S.lo ? 600 : 1500, rnd = SP.rng(5548), rm = SP.rng(4151), LD = 2.59e13;
-  const bh = S.blackHole({ k: "bh", n: "Хэт их масстай хар нүх ба диск (томруулсан)", rs: 0.03, ro: 19, disk: { in: 3, out: 14 }, gain: S.lo ? 0.6 : 0.9, hot: "#ffe2b4", cool: "#ff4a10" });
-  const src = S.glow([0, 0, 0], { size: 0.62, color: "#cfe0ff", k: 0.5, fall: 2.8, order: 59 }), cl = dots(S, NC, { min: 2.6, max: 12, gain: S.lo ? 1.3 : 1.8, order: 58 });
+  const bh = S.blackHole({ k: "bh", n: "Хэт их масстай хар нүх ба диск (томруулсан)", rs: 0.045, ro: 19, disk: { in: 3, out: 11 }, gain: S.lo ? 0.6 : 0.9, hot: "#ffe2b4", cool: "#ff4a10" });
+  const src = S.glow([0, 0, 0], { size: 0.8, color: "#cfe0ff", k: 0.5, fall: 2.8, order: 59 }), cl = dots(S, NC, { min: 2.6, max: 12, gain: S.lo ? 1.3 : 1.8, order: 58 });
   S.puffs({ n: S.lo ? 70 : 150, seed: 88, gain: S.lo ? 0.17 : 0.11, at: (i, r) => { const a = r() * TAU, d = 2.9 + 1.2 * r(); return { p: [Math.cos(a) * d, SP.gauss(r) * 0.28, Math.sin(a) * d], s: 0.5 + 0.35 * r(), c: [0.55, 0.22, 0.08], a: 0.24 }; } });
   S.target({ k: "tor", n: "Тоост торус (≈ 3–4 R)", pos: [3.6, 0, 0], r: 0.8 }); S.circle(1, { color: "#7f9cc4", opacity: 0.3, n: 120 });
   // гэрлийн фронт — тэлж буй зөөлөн тунгалаг бөмбөлөг (ирмэг рүүгээ тодрох Френелийн гэрэлтэлт; өмнө нь торон бөмбөрцөг байсан)
   const fu = { uCol: { value: new T.Color("#9fd0ff") }, uK: { value: 0 } }, front = new T.Mesh(new T.SphereGeometry(1, 64, 32), new T.ShaderMaterial({ uniforms: fu, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
     vertexShader: "varying vec3 vN; varying vec3 vP; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }",
-    fragmentShader: "uniform vec3 uCol; uniform float uK; varying vec3 vN; varying vec3 vP; void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(-vP))); gl_FragColor = vec4(uCol * uK * (0.07 + 0.93 * pow(f, 3.0)), 1.0);" + SP.GLSL.END + "}" })); front.renderOrder = 57; front.visible = false; S.root.add(front);
+    fragmentShader: "uniform vec3 uCol; uniform float uK; varying vec3 vN; varying vec3 vP; void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(-vP))); gl_FragColor = vec4(uCol * uK * (0.03 + 0.97 * pow(f, 3.0)), 1.0);" + SP.GLSL.END + "}" })); front.renderOrder = 57; front.visible = false; S.root.add(front);
   const arr = S.arrow([0, 0, 2.3], [0, 0, 3.1], { color: "#5eead4", width: 0.02 }), pE = new T.Vector3(), mE = S.mark(() => pE, "Дэлхий рүү", { color: "#99f6e4" }), mB = S.mark(new T.Vector3(0.75, 0.75, 0), "Өргөн шугамын бүсийн үүлс", { color: "#cbd5e1" });
   const cr = new Float32Array(NC), cps = new Float32Array(NC * 3), cvl = new Float32Array(NC), ctau = new Float32Array(NC), seedA = [], cv = document.createElement("canvas"); cv.width = 452; cv.height = 150; const cx = cv.getContext("2d");
   for (let i = 0; i < NC; i++) seedA.push([clamp(Math.exp(0.3 * SP.gauss(rnd)), 0.45, 2.1), rnd(), rnd(), rnd(), SP.gauss(rnd)]);
@@ -681,7 +683,7 @@ MODES.m08 = { title: "Галактикийн идэвхтэй цөм", scene: { 
     tick(dt) {
       ts += dt / 2.5; if (ts > nextP) { pulses.push([ts + 0.3, 0.15 + 0.3 * rnd(), 0.08 + 0.08 * rnd()]); nextP = ts + 0.7 + 0.9 * rnd(); if (pulses.length > 10) pulses.shift(); }
       src.material.uniforms.uK.value = (S.lo ? 0.2 : 0.5) * Cof(ts); paint();
-      if (camp) { const rf = ts - camp.tf; front.visible = rf > 0 && rf < 3; if (front.visible) { front.scale.setScalar(Math.max(rf, 0.02)); fu.uK.value = (S.q === "hi" ? 0.6 : 1.0) * clamp(1.2 - rf / 3, 0.15, 1); }
+      if (camp) { const rf = ts - camp.tf; front.visible = rf > 0 && rf < 3; if (front.visible) { front.scale.setScalar(Math.max(rf, 0.02)); fu.uK.value = (S.q === "hi" ? 0.36 : 0.5) * clamp(1.2 - rf / 3, 0.15, 1); }
         while (camp && camp.t0 + camp.n * camp.dt <= ts) { const tt = camp.t0 + camp.n * camp.dt, c = Cof(tt) * (1 + 0.015 * SP.gauss(rm)), l = Lof(tt) * (1 + 0.015 * SP.gauss(rm)), d = +(camp.n * camp.dt * ob.R).toPrecision(4); camp.C.push(c); camp.L.push(l); X.plot(0, d, +c.toFixed(3)); X.plot(1, d, +l.toFixed(3)); camp.n++;
           if (camp.n * camp.dt > 3.0) { last = camp; camp = null; front.visible = false; X.act("fl", { n: "Дөл үүсгэж ажиглах", disabled: false }); if (pend) record(); } } }
     },

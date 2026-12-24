@@ -298,7 +298,10 @@ MODES.m03 = { title: "Дэлхийтэй төстэй гариг", scene: { unit
     body(); uni(); S.frame({ center: [pb.r * 0.5, 0, 0], w: pb.r * 4.6, h: pb.r * 3.0, dir: [-0.3, 0.28, 0.9] }, 0);
   }
   function card() { const tl = tlock(); S.card("<h5>" + esc(p.n) + "</h5><table><tr><td>Од</td><td>" + esc(p.sn) + ", " + fmt.num(p.Ts, 4) + " K</td></tr><tr><td>Одны урсгал</td><td>" + Sx().toFixed(2) + " S⊕</td></tr><tr><td>Одны харагдах диаметр</td><td>" + (2 * Math.atan(p.Rs * RSUN / (p.a * AUK)) * R2D).toFixed(2) + "° (Нар: 0.53°)</td></tr><tr><td>Түгжигдэх хугацаа</td><td>≈ " + fmt.sci(tl, 2) + " жил</td></tr><tr><td>Од доорх цэг</td><td>" + Tk(lock() ? 0 : 90).toFixed(0) + " K</td></tr><tr><td>" + (lock() ? "Шөнийн тал" : "Туйл") + "</td><td>" + Tk(lock() ? 180 : 0).toFixed(0) + " K</td></tr></table><small>" + (lock() ? "Гариг одондоо үргэлж нэг талаараа харна: мөнхийн өдөр, мөнхийн шөнө." : "Хурдан эргэдэг гариг: температур өргөргөөр бүсчилнэ.") + " Шар цагираг — хэмжих цэг.</small>"); }
-  function plot() { const m = meas[cfg()]; X.plotSet(0, m ? [...m.entries()].sort((a, b) => a[0] - b[0]).map(([a, b]) => [a, +(b - 273.15).toFixed(1)]) : []); }
+  /* 0 — одоогийн тохиргоо; 1 — бусад хэмжсэн тохиргоо бүр тусдаа муруй (NaN цэгээр тасалсан), хүснэгттэй адил хуримтлагдана. */
+  function plot() { const srt = (m) => [...m.entries()].sort((a, b) => a[0] - b[0]).map(([a, b]) => [a, +(b - 273.15).toFixed(1)]), c = cfg(), m = meas[c], o = [];
+    for (const k of Object.keys(meas)) if (k !== c && meas[k].size) { if (o.length) o.push([NaN, NaN]); o.push(...srt(meas[k])); }
+    X.plotSet(0, m ? srt(m) : []); X.plotSet(1, o); }
   function measure() {
     const th = +X.p.th, t = Tk(th) + (rnd() - 0.5), id = cfg() + "|" + th, m = meas[cfg()] = meas[cfg()] || new Map(); m.set(th, t); plot();
     if (!done.has(id)) { done.add(id); X.row([p.n, ATM[atm()][0], th, +t.toFixed(1), +(t - 273.15).toFixed(1), state(t)]); } X.step(1); if (m.size >= 5) X.step(2);
@@ -328,7 +331,7 @@ MODES.m03 = { title: "Дэлхийтэй төстэй гариг", scene: { unit
       { k: "lock", n: "Түрлэгийн түгжээ", bool: true, v: true },
     ],
     actions: [{ k: "meas", n: "Температурыг хэмжих", pri: true, icon: "plus" }, { k: "zone", n: "Шингэн усны зурвасыг тооцох", icon: "check" }],
-    chart: { x: "θ, °", y: "T, °C", type: "both", series: [{ n: "Хэмжсэн температур", c: "#e11d48" }], lines: [{ y: 0, n: "0 °C", c: "#2563eb" }, { y: 100, n: "100 °C", c: "#d97706" }] },
+    chart: { x: "θ, °", y: "T, °C", type: "both", series: [{ n: "Одоогийн тохиргоо", c: "#e11d48" }, { n: "Өмнөх тохиргоонууд", c: "#94a3b8" }], lines: [{ y: 0, n: "0 °C", c: "#2563eb" }, { y: 100, n: "100 °C", c: "#d97706" }] },
     cols: ["Гариг", "Агаар мандал", "θ, °", "T, K", "T, °C", "Төлөв"],
     reset() { meas = {}; done = new Set(); zones = new Set(); rnd = SP.rng(23); build(); },
     onParam(k) { if (k === "planet") { X.setParam("lock", EYE[X.p.planet] ? X.p.planet !== "earth" : true); build(); X.step(0); } else if (k === "atm") { body(); uni(); } else if (k === "th") probe(); else uni(); },

@@ -2438,8 +2438,7 @@ const SF = {
 // Бэлэн болоогүй хөдөлгүүр («sim») эсвэл туршилт («sim.mode»): каталогт бичигдсэн ч жагсаалтад гарахгүй.
 // Лабораторийн id нь каталогийн мөрийн дугаараар тогтдог тул нуусан мөр бусдын id-г хөдөлгөхгүй.
 const PENDING = new Set([
-  // Сансар судлалын 15 салбар, 246 лаборатори: хөдөлгүүр бэлэн болох тусам эндээс хасна
-  "ssy", "ssz", "sun", "sux", "plt", "plg", "emn", "emx", "str", "stx", "gal", "gax", "bhn", "bhx", "sph", "spy", "neb", "nex", "sfl", "sfx", "asp", "asx", "exo", "exx", "ain", "aix", "adt", "adx", "ahi", "ahx",
+  // Сансар судлалын 15 салбар, 246 лаборатори: нээгдсэн (2026-12-24) — ssy ssz sun sux plt plg emn emx str stx gal gax bhn bhx sph spy neb nex sfl sfx asp asx exo exx ain aix adt adx ahi ahx
   // Уурхайн техник (2 салбар, 14 лаб, 30 загвар): нээгдсэн (2026-12-23) — mtk msh mhx mdz mwd mgr mdr mwt ulh utk ujm ubt usp uut
   // Химийн 15 салбар, 140 лаборатори: нээгдсэн (2026-12-23) — chg cin cis cor cox spx can cax cph cpt csl ckn cbi cbx cpl cms cev cfd
   "cdr", // эмийн химийн 7 туршилт — хөдөлгүүр бичигдээгүй
@@ -2552,6 +2551,7 @@ const fmt = (v, d) => {
 const decOf = (step) => step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step) - 1e-9));
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 function linfit(pts) {
+  pts = pts.filter((p) => p && p[0] != null && p[1] != null && Number.isFinite(+p[0]) && Number.isFinite(+p[1])); // тасархай цэгүүдийг алгасна
   const n = pts.length; if (n < 2) return null;
   let sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0;
   for (const [x, y] of pts) { sx += x; sy += y; sxx += x * x; sxy += x * y; syy += y * y; }
@@ -4333,7 +4333,7 @@ function refreshReads() {
 function renderTable() {
   const box = $side.querySelector(".lab-tbl"); if (!box || !exp) return;
   const cols = exp.inst.cols || [];
-  box.innerHTML = exp.rows.length ? `<table><thead><tr><th>#</th>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${exp.rows.map((r, i) => `<tr><td>${i + 1}</td>${r.map((c) => `<td>${esc(typeof c === "number" ? fmt(c) : c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+  box.innerHTML = exp.rows.length ? `<table><thead><tr><th>#</th>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${exp.rows.map((r, i) => `<tr><td>${i + 1}</td>${r.map((c) => typeof c === "number" ? `<td>${esc(Number.isInteger(c) && Math.abs(c) < 1e6 ? String(c) : fmt(c))}</td>` : `<td${String(c).length > 24 ? ' class="long"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
     : `<p class="lab-muted">Хэмжилт бүртгэгдээгүй байна — «Бүртгэх» товчоор нэмнэ.</p>`;
   box.scrollTop = box.scrollHeight;
 }
@@ -4360,32 +4360,33 @@ function drawChart(c, x0, y0, w, h, cfg, ser, bars) {
     const vals = bars.map((b) => +b[1]).concat((cfg.lines || []).filter((l) => l.y != null).map((l) => l.y)), ny = nice(cfg.yr?.[0] ?? Math.min(0, ...vals), cfg.yr?.[1] ?? Math.max(...vals, 0) * 1.08);
     const Y = (v) => Tt + ph - (v - ny.lo) / (ny.hi - ny.lo) * ph;
     c.strokeStyle = "#e5e7eb"; c.fillStyle = "#64748b"; c.textAlign = "right";
-    for (let v = ny.lo; v <= ny.hi + ny.st / 2; v += ny.st) { c.beginPath(); c.moveTo(L, Y(v)); c.lineTo(L + pw, Y(v)); c.stroke(); c.fillText(fmtAx(v, ny.st), L - 5, Y(v)); }
+    for (let i = 0, v = ny.lo; v <= ny.hi + ny.st / 2; v = ny.lo + ++i * ny.st) { c.beginPath(); c.moveTo(L, Y(v)); c.lineTo(L + pw, Y(v)); c.stroke(); c.fillText(fmtAx(v, ny.st), L - 5, Y(v)); }
     const bw = pw / bars.length;
     bars.forEach(([n, v, cc], i) => { c.fillStyle = cc || PAL[i % PAL.length]; const y = Y(Math.max(+v, ny.lo)), y0b = Y(Math.max(0, ny.lo)); c.fillRect(L + bw * i + bw * 0.16, Math.min(y, y0b), bw * 0.68, Math.abs(y0b - y));
       c.fillStyle = "#334155"; c.textAlign = "center"; c.fillText(String(n).slice(0, Math.max(3, Math.floor(bw / 6))), L + bw * (i + 0.5), Tt + ph + 12); });
     (cfg.lines || []).forEach((l) => { if (l.y == null) return; c.strokeStyle = l.c || "#e11d48"; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(L, Y(l.y)); c.lineTo(L + pw, Y(l.y)); c.stroke(); c.setLineDash([]); if (l.n) { c.fillStyle = l.c || "#e11d48"; c.textAlign = "right"; c.fillText(l.n, L + pw - 2, Y(l.y) - 7); } });
     axisTitles(); c.restore(); return;
   }
-  const all = ser.flatMap((s) => s.pts);
+  const all = ser.flatMap((s) => s.pts).filter((p) => p && p[0] != null && p[1] != null && Number.isFinite(+p[0]) && Number.isFinite(+p[1]));
   const ty = cfg.logy ? (v) => Math.log10(Math.max(v, 1e-12)) : (v) => v;
   let xa = cfg.xr?.[0], xb = cfg.xr?.[1], ya = cfg.yr?.[0], yb = cfg.yr?.[1];
   if (xa == null || xb == null) { const xs = all.map((p) => p[0]); xa ??= xs.length ? Math.min(...xs) : 0; xb ??= xs.length ? Math.max(...xs) : 1; }
   if (ya == null || yb == null) { const ys = all.map((p) => ty(p[1])).concat((cfg.lines || []).filter((l) => l.y != null).map((l) => ty(l.y))); ya ??= ys.length ? Math.min(...ys) : 0; yb ??= ys.length ? Math.max(...ys) : 1; }
   else if (cfg.logy) { ya = ty(ya); yb = ty(yb); }
   const nx = nice(xa, xb, Math.max(3, Math.round(pw / 70))), ny = nice(ya, yb, Math.max(3, Math.round(ph / 38)));
+  if (cfg.logy && ny.st < 1) { ny.st = 1; ny.lo = Math.floor(ny.lo + 1e-9); ny.hi = Math.ceil(ny.hi - 1e-9); if (ny.hi <= ny.lo) ny.hi = ny.lo + 1; } // log тэнхлэг: зөвхөн бүхэл зэрэг (10ⁿ давхардахгүй)
   const X = (v) => L + (v - nx.lo) / (nx.hi - nx.lo) * pw, Y = (v) => Tt + ph - (ty(v) - ny.lo) / (ny.hi - ny.lo) * ph, Yr = (v) => Tt + ph - (v - ny.lo) / (ny.hi - ny.lo) * ph;
   c.strokeStyle = "#e9edf3"; c.lineWidth = 1; c.fillStyle = "#64748b";
-  c.textAlign = "right"; for (let v = ny.lo; v <= ny.hi + ny.st / 2; v += ny.st) { c.beginPath(); c.moveTo(L, Yr(v)); c.lineTo(L + pw, Yr(v)); c.stroke(); c.fillText(cfg.logy ? "10^" + Math.round(v) : fmtAx(v, ny.st), L - 5, Yr(v)); }
-  c.textAlign = "center"; for (let v = nx.lo; v <= nx.hi + nx.st / 2; v += nx.st) { c.beginPath(); c.moveTo(X(v), Tt); c.lineTo(X(v), Tt + ph); c.stroke(); c.fillText(fmtAx(v, nx.st), X(v), Tt + ph + 12); }
+  c.textAlign = "right"; for (let i = 0, v = ny.lo; v <= ny.hi + ny.st / 2; v = ny.lo + ++i * ny.st) { c.beginPath(); c.moveTo(L, Yr(v)); c.lineTo(L + pw, Yr(v)); c.stroke(); c.fillText(cfg.logy ? pow10(Math.round(v)) : fmtAx(v, ny.st), L - 5, Yr(v)); }
+  c.textAlign = "center"; for (let i = 0, v = nx.lo; v <= nx.hi + nx.st / 2; v = nx.lo + ++i * nx.st) { c.beginPath(); c.moveTo(X(v), Tt); c.lineTo(X(v), Tt + ph); c.stroke(); c.fillText(fmtAx(v, nx.st), X(v), Tt + ph + 12); }
   c.strokeStyle = "#94a3b8"; c.strokeRect(L, Tt, pw, ph);
   c.save(); c.beginPath(); c.rect(L, Tt, pw, ph); c.clip();
   (cfg.lines || []).forEach((l) => { c.strokeStyle = l.c || "#e11d48"; c.setLineDash([5, 4]); c.lineWidth = 1.4; c.beginPath(); if (l.y != null) { c.moveTo(L, Y(l.y)); c.lineTo(L + pw, Y(l.y)); } else { c.moveTo(X(l.x), Tt); c.lineTo(X(l.x), Tt + ph); } c.stroke(); c.setLineDash([]);
     if (l.n) { c.fillStyle = l.c || "#e11d48"; c.textAlign = l.y != null ? "right" : "left"; c.fillText(l.n, l.y != null ? L + pw - 3 : X(l.x) + 4, l.y != null ? Y(l.y) - 7 : Tt + 9); } });
   ser.forEach((s) => {
     const type = s.type || cfg.type || "line"; c.strokeStyle = s.c; c.fillStyle = s.c; c.lineWidth = 2.2; c.lineJoin = "round";
-    if (type !== "scatter" && s.pts.length > 1) { c.beginPath(); s.pts.forEach(([x, y], i) => (i ? c.lineTo(X(x), Y(y)) : c.moveTo(X(x), Y(y)))); c.stroke(); }
-    if (type !== "line" || s.pts.length === 1) s.pts.forEach(([x, y]) => { c.beginPath(); c.arc(X(x), Y(y), 3.4, 0, 7); c.fill(); });
+    if (type !== "scatter" && s.pts.length > 1) { c.beginPath(); let pen = false; s.pts.forEach((p) => { if (!p || p[0] == null || p[1] == null || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1])) { pen = false; return; } if (pen) c.lineTo(X(p[0]), Y(p[1])); else { c.moveTo(X(p[0]), Y(p[1])); pen = true; } }); c.stroke(); }
+    if (type !== "line" || s.pts.length === 1) s.pts.forEach((p) => { if (!p || p[0] == null || p[1] == null || !Number.isFinite(+p[0]) || !Number.isFinite(+p[1])) return; const [x, y] = p; c.beginPath(); c.arc(X(x), Y(y), 3.4, 0, 7); c.fill(); });
   });
   if (cfg.fit && ser[0]?.pts.length >= 2) { const f = linfit(ser[0].pts.map(([x, y]) => [x, ty(y)])); if (f) { c.strokeStyle = "#0f172a"; c.setLineDash([6, 4]); c.lineWidth = 1.3; c.beginPath(); c.moveTo(X(nx.lo), Yr(f.a * nx.lo + f.b)); c.lineTo(X(nx.hi), Yr(f.a * nx.hi + f.b)); c.stroke(); c.setLineDash([]);
     c.fillStyle = "#0f172a"; c.textAlign = "left"; c.font = "700 11px Manrope, system-ui, sans-serif"; c.fillText(`y = ${fmt(f.a)}·x ${f.b < 0 ? "−" : "+"} ${fmt(Math.abs(f.b))}  R² = ${f.r2.toFixed(4)}`, L + 6, Tt + 10); } }
@@ -4396,7 +4397,8 @@ function drawChart(c, x0, y0, w, h, cfg, ser, bars) {
   if (!all.length) { c.fillStyle = "#94a3b8"; c.textAlign = "center"; c.font = "600 12px Manrope, system-ui, sans-serif"; c.fillText("Туршилтаа эхлүүлэхэд график энд зурагдана", L + pw / 2, Tt + ph / 2); }
   axisTitles(); c.restore();
 }
-const fmtAx = (v, st) => { const a = Math.abs(v); if (a !== 0 && (a >= 1e5 || a < 1e-3)) return v.toExponential(0).replace("e+", "e"); return (+v.toFixed(Math.max(0, decOf(st)))).toString(); };
+const pow10 = (k) => "10" + String(k).replace(/[-0-9]/g, (d) => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(d)]);
+const fmtAx = (v, st) => { if (Math.abs(v) < Math.abs(st) * 1e-6) v = 0; const a = Math.abs(v); if (a !== 0 && (a >= 1e5 || a < 1e-3)) return v.toExponential(0).replace("e+", "e"); return (+v.toFixed(Math.max(0, decOf(st)))).toString(); };
 
 /* ---------- үйл явдал ---------- */
 let holdBtn = null;

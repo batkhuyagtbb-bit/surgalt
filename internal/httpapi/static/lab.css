@@ -165,7 +165,7 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab-btn.hold{border-color:#93c5fd;background:#eff6ff}
 .lab-btn.on{background:#eaa02e;border-color:#eaa02e;color:#1f1300;box-shadow:0 0 0 3px rgba(234,160,46,.25)}
 .lab-btn.ghost{border-style:dashed;color:var(--l-muted);background:transparent}
-.lab-reads{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px}
+.lab-reads{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:6px}
 .lab-rd{padding:8px 10px;border-radius:12px;background:#0f172a;color:#e2e8f0;min-width:0}
 .lab-rd small{display:block;font-size:11px;font-weight:700;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lab-rd b{display:block;font:800 17px/1.25 ui-monospace,Menlo,Consolas,monospace;color:#7dffb2;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -180,6 +180,7 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
 .lab-tbl table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 .lab-tbl th{position:sticky;top:0;background:#f1f5f9;text-align:left;padding:6px 8px;font-weight:800;color:var(--l-text2);white-space:nowrap}
 .lab-tbl td{padding:5px 8px;border-top:1px solid #f1f5f9;white-space:nowrap}
+.lab-tbl td.long{white-space:normal;min-width:11em;max-width:20em}
 .lab-muted{margin:0;padding:10px 12px;color:var(--l-muted);font-size:12.5px}
 .lab-det{border:1px solid var(--l-line);border-radius:12px;padding:0 12px}
 .lab-det summary{cursor:pointer;padding:10px 0;font-weight:800;font-size:13.2px}
@@ -238,6 +239,7 @@ html.lab-on,html.lab-on body{overflow:hidden!important}
   .lab-side{border-left:0;border-top:1px solid var(--l-line)}
 }
 @media (max-width:640px){
+  .lab-toast{bottom:76px}
   .lab-top{min-height:52px;padding:6px 8px;gap:6px}
   .lab-ttl small,.lab-logo,.lab-pill span,.lab-peers span,.lab-hint{display:none}
   /* утас: дээд мөр хоёр эгнээ — гарчиг, доор нь бүтэн өргөнтэй хайлт */

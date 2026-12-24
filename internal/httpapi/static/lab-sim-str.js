@@ -113,8 +113,8 @@ MODES.m01 = { title: "Оддын үүсэл", scene: { unit: C.Rsun, sky: { mw: 
   }
   function card(extra) { const s = pmsAt(M, R); hc = cardCv(S, "<h5>Эх од: " + fmt.num(M, 3) + " M☉</h5><table><tr><td>Эхний радиус R₀</td><td>" + fmt.num(R0, 3) + " R☉</td></tr><tr><td>Зорилтот радиус</td><td>" + fmt.num(Rs, 3) + " R☉</td></tr><tr><td>T<sub>c</sub> асах босго</td><td>≈ 3 сая K</td></tr>" + (extra || "") + "</table><small>Г–Р диаграмм: улбар шар — Хаяшийн мөр (конвекц, T ≈ тогтмол), шар — Хеньегийн мөр (цацрагийн цөм).</small>", HW, HH); hr(); }
   function shape() {
-    st = pmsAt(M, R); star.setR(R); star.setTemp(st.Te); { const c = SP.tempRGB(st.Te), mx = Math.max(c[0], c[1], c[2]) || 1, sat = st.Te < 7000 ? 1.7 : 1; star.u.uCol.value.setRGB(Math.pow(c[0] / mx, sat), Math.pow(c[1] / mx, sat), Math.pow(c[2] / mx, sat)); }   // хүйтэн одны өнгийг ханасан болгоно (тод өнгөн дээр цайрдаг)
-    star.u.uGain.value = (st.Te < 5000 ? 0.55 : st.Te < 7000 ? 0.7 : 0.9) * (S.q === "hi" ? 0.9 : 1); const on = !!X.p.disk, k = Math.exp(-t / 3e6) * (ph >= 2 ? 0.6 : 1);
+    st = pmsAt(M, R); star.setR(R); star.setTemp(st.Te); // өнгийг kit v2 өөрөө ханасан болгодог (setTemp) — давхар ханалт хийхгүй
+    star.u.uGain.value = (st.Te < 5000 ? 0.85 : st.Te < 7000 ? 0.9 : 1.0) * (S.q === "hi" ? 0.9 : 1); const on = !!X.p.disk, k = Math.exp(-t / 3e6) * (ph >= 2 ? 0.6 : 1);
     sysG.visible = on && k > 0.02; disk.u.uOp.value = k; jets.u.uGain.value = (S.q === "hi" ? 0.07 : 0.15) * k * (ph >= 2 ? 0 : 1); S.V.wake();
   }
   function cam(sec) { const w = 6.4 * Math.pow(R, 0.75) * Math.pow(R0, 0.25), d = S.fit(w, 0.62 * w); if (sec == null) { if (S.nav.mode === "fly" || S.nav.go || S.nav.moved) return; S.view({ pos: [DIR[0] / dn * d, DIR[1] / dn * d, DIR[2] / dn * d], target: [0, 0, 0] }, 0, true); } else S.frame({ center: [0, 0, 0], w, h: 0.62 * w, dir: DIR }, sec); }
@@ -237,7 +237,7 @@ MODES.m02 = { title: "Оддын хувьсал", scene: { unit: 1e9, sky: { mw:
     reset() { u = 0; play = false; snT = -1; recs = []; seen = new Set(); lastProg = 0; kind = ""; shell.u.uGain.value = 0; apply(true); cam(0); X.act("play", { n: "Хувьслыг эхлүүлэх", icon: "play" }); },
     onParam(k, v) {
       if (k === "spd") return; play = false; snT = -1; X.act("play", { n: "Хувьслыг эхлүүлэх", icon: "play" });
-      if (k === "m") { u = 0; recs = []; seen = new Set(); X.plotClear(); X.setParam("prog", 0); lastProg = 0; X.step(0); } else { u = clamp(+v / 100, 0, 1) * (NK() - 1); lastProg = Math.round(+v); }
+      if (k === "m") { u = 0; recs = []; seen = new Set(); X.plotClear(); X.result(""); X.setParam("prog", 0); lastProg = 0; X.step(0); } else { u = clamp(+v / 100, 0, 1) * (NK() - 1); lastProg = Math.round(+v); }
       apply(true); cam(0.6);
     },
     onAction(k) {
@@ -414,7 +414,9 @@ MODES.m05 = { title: "Оддын гэрэлтэлт", scene: { unit: C.LY, sky: 
     const f = linfit(pts), sp = Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0])); if (pts.length >= 2) X.step(2); if (X.rows && new Set(X.rows.map((r) => r[0])).size >= 3) X.step(4);
     if (f && pts.length >= 3 && sp >= 0.4) { X.step(3); X.result("Нэг одыг өөр өөр зайнаас хэмжихэд урсгал <b>F ∝ d<sup>" + f.a.toFixed(2) + "</sup></b> — <b>урвуу квадратын хууль</b> (F = L / 4πd²): 2 дахин холдоход 4 дахин бүдгэрч, харагдах хэмжээ 1.5-аар өснө. Харин 4πd²·F үржвэр — <b>гэрэлтэлт L</b> — хаанаас ч хэмжсэн ижил: энэ бол одны өөрийнх нь шинж. Тиймээс тэнгэрт тод харагдах од (Сириус, m = −1.46) жинхэнэдээ хүчтэй гэсэн үг биш: Ригель 5 000 дахин илүү гэрэлтэлттэй ч 100 дахин хол. Оддыг шударга харьцуулахын тулд бүгдийг 10 пк зайд «тавьж» <b>үнэмлэхүй хэмжээ M</b>-ээр жишдэг: Нар M = +4.83, Сириус +1.4, Ригель ≈ −7."); }
   }
-  S.nav.onSelect = (b) => { const o = b && objs.find((q) => q.b === b); if (o && X.p.star !== o.s.k) { X.setParam("star", o.s.k); pts = []; X.plotClear(); sel(); } };
+  S.nav.onSelect = (b) => { const o = b && objs.find((q) => q.b === b); if (o && X.p.star !== o.s.k) { X.setParam("star", o.s.k); park(); sel(); } };
+  /* Өмнөх одны цэгүүд саарал цуваанд үлдэнэ (хүснэгттэй адил хуримтлагдана); тохируулга (fit) зөвхөн сонгосон одных. */
+  function park() { for (const p of pts) X.plot(1, +p[0].toFixed(3), +p[1].toFixed(3)); pts = []; X.plotSet(0, []); }
   const home = (sec) => S.view({ pos: HOME, target: [0, 0, 0] }, sec);
   return {
     goal: "Тэнгэрт тод харагдах од үнэхээр хүчтэй юу, эсвэл зүгээр л ойрхон уу? Нарны орчмын бодит оддын 3D зураглал дундуур нисэж, фотометрээр <b>гэрлийн урсгал F</b> ба <b>харагдах хэмжээ m</b>-ийг өөр өөр зайнаас хэмжин <b>урвуу квадратын хуулийг</b> шалгаж, одны жинхэнэ <b>гэрэлтэлт L</b>, <b>үнэмлэхүй хэмжээ M</b>-ийг тодорхойлно.",
@@ -424,10 +426,10 @@ MODES.m05 = { title: "Оддын гэрэлтэлт", scene: { unit: C.LY, sky: 
     steps: ["Жагсаалтаас од сонго (эсвэл шошгон дээр нь дар). «Нарнаас харах» товчоор Дэлхийгээс харагдах байдлыг үз.", "«Хэмжих» товчоор тухайн зайн m, F-ийг бүртгэ.", "«10 пк зайнаас харах» руу шилжиж дахин хэмж: m одоо үнэмлэхүй хэмжээ M-тэй тэнцэнэ.", "Чөлөөт нислэгээр (W A S D) ойртож холдон 3-аас доошгүй зайнаас хэмжиж lg F – lg d графикийн налууг ол.", "Өөр 2–3 одыг хэмжиж гэрэлтэлтийг нь харьцуул: хамгийн тод харагдах нь хамгийн хүчтэй юу?"],
     params: [{ k: "star", n: "Хэмжих од", opts: NBOPT, v: "sirius" }],
     actions: [{ k: "rec", n: "Хэмжих", pri: true, icon: "plus" }, { k: "earth", n: "Нарнаас харах", icon: "eye" }, { k: "tenpc", n: "10 пк зайнаас харах", icon: "arrow" }, { k: "home", n: "Ойр орчмыг харах", icon: "reset" }],
-    chart: { x: "lg d (г.ж.)", y: "lg F (Вт/м²)", type: "scatter", fit: true, series: [{ n: "Сонгосон од", c: "#e11d48" }] },
+    chart: { x: "lg d (г.ж.)", y: "lg F (Вт/м²)", type: "scatter", fit: true, series: [{ n: "Сонгосон од", c: "#e11d48" }, { n: "Өмнөх одод", c: "#94a3b8" }] },
     cols: ["Од", "d, г.ж.", "d, пк", "m", "F, Вт/м²", "L = 4πd²F, L☉", "M"],
     reset() { pts = []; seen = new Set(); nm = 0; sel(); home(0); },
-    onParam(k) { if (k === "star") { pts = []; X.plotClear(); sel(); X.step(0); } },
+    onParam(k) { if (k === "star") { park(); sel(); X.step(0); } },
     onAction(k) {
       const o = cur(), p = o.b.pos;
       if (k === "rec") measure(); else if (k === "home") home(1.2);
@@ -515,7 +517,7 @@ function besj1(x) {
 MODES.m07 = { title: "Оддын радиус", scene: { unit: 1e9, sky: { mw: 0.5 }, sun: false, bloom: 0.8, ambient: 0.03 }, make(S, X) {
   const T = S.T, bd = {}, RU = C.Rsun / 1e9; let x = 0, prev = 0;
   for (const k of ROW7) { const s = ST(k), r = s.R * RU; x += prev ? r + 0.3 * (prev + r) + 1.5 : 0; prev = r; bd[k] = S.star({ k, n: s.n, r, pos: [x, 0, 0], temp: s.T, light: false, gain: sG(s.T), spots: s.R > 20 ? 0.6 : 0.3, gran: s.R > 100 ? 3 : 9, corona: { size: 1.7, k: 0.1, rays: 0.4 }, seed: x }); x += r; }
-  const bx = bd.betelgeuse.pos.x; for (const [n, r, c] of ORB.slice(2)) { const ln = S.circle(r, { normal: [0, 0, 1], center: [bx, 0, 0], color: c, opacity: 0.85, n: 160 }); ln.material.depthTest = false; ln.renderOrder = 9; S.mark(new T.Vector3(bx - r * 0.7071, r * 0.7071, 0), n + " тойрог зам", { color: c }); }   // одны дээгүүр зурагдана: Дэлхий, Ангарагийн тойрог зам Бетельгейзийн «дотор»
+  const bx = bd.betelgeuse.pos.x; for (const [n, r, c] of ORB.slice(2)) { const ln = S.circle(r, { normal: [0, 0, 1], center: [bx, 0, 0], color: c, opacity: 0.85, n: 160 }); ln.material.depthTest = false; ln.renderOrder = 9; S.mark(new T.Vector3(bx - r * 0.7071, r * 0.7071, 0), n + " тойрог зам", { color: c }); }   // одны дээгүүр зурагдана: Дэлхий, Ангарагийн тойрог зам Бетельгейзегийн «дотор»
   let scan = null, nm = 0, found = {}, lastCard = "";
   const cur = () => ST(X.p.star) || ST("arcturus"), lam = () => +X.p.lam, dpc = (s) => s.d / LY_PC, theta = (s) => 2 * s.R * RS_AU / dpc(s) * 1000;   // мас
   const visOf = (s, Bm) => { const xx = Math.PI * Bm * theta(s) * MAS / (lam() * 1e-9); return xx < 1e-6 ? 1 : Math.abs(2 * besj1(xx) / xx); };
@@ -532,7 +534,7 @@ MODES.m07 = { title: "Оддын радиус", scene: { unit: 1e9, sky: { mw: 0
     nm++; const th = 1.2197 * lam() * 1e-9 / Bm / MAS, R = th / 1000 * dpc(s) / 2 / RS_AU, Rsb = radSB(s.L, s.T);
     X.row([s.n, lam(), +Bm.toFixed(1), V.toFixed(3), isNull ? +th.toFixed(2) : "—", isNull ? +R.toPrecision(3) : "—", isNull ? +Rsb.toPrecision(3) : "—"]); X.plot(0, +Bm.toFixed(1), +V.toFixed(3)); X.step(1);
     if (isNull) { found[s.k + lam()] = { th, R }; X.step(2); X.step(3); const n = new Set(Object.keys(found).map((q) => q.replace(/\d+$/, ""))).size;
-      if (n >= 3) { X.step(4); X.result("Хоёр дурангийн хоорондох зайг (суурь B) ихэсгэхэд интерференцийн зураас бүдгэрч, <b>B₀ = 1.22·λ / θ</b> үед бүрэн алга болно — энэ мөчид одны <b>өнцгийн диаметр θ</b> шууд олдоно. Зайг (параллакс) мэдвэл <b>R = θ·d / 2</b>. Майкельсон 1920 онд яг ингэж Бетельгейзийг хэмжсэн (B₀ ≈ 3 м). Үр дүн нь Стефан–Больцманы хуулиар L, T-ээс тооцсон R = √L·(T☉/T)²-тай таарч байна: улаан хэт аваргууд Нарнаас 700 гаруй дахин том (Ангарагийн тойрог замаас давна), харин Сириус, Вега ердөө 2 орчим дахин том. Жижиг өнцөг хэмжихэд урт суурь хэрэгтэй — орчин үеийн CHARA интерферометр 330 м хүрдэг."); } }
+      if (n >= 3) { X.step(4); X.result("Хоёр дурангийн хоорондох зайг (суурь B) ихэсгэхэд интерференцийн зураас бүдгэрч, <b>B₀ = 1.22·λ / θ</b> үед бүрэн алга болно — энэ мөчид одны <b>өнцгийн диаметр θ</b> шууд олдоно. Зайг (параллакс) мэдвэл <b>R = θ·d / 2</b>. Майкельсон 1920 онд яг ингэж Бетельгейзег хэмжсэн (B₀ ≈ 3 м). Үр дүн нь Стефан–Больцманы хуулиар L, T-ээс тооцсон R = √L·(T☉/T)²-тай таарч байна: улаан хэт аваргууд Нарнаас 700 гаруй дахин том (Ангарагийн тойрог замаас давна), харин Сириус, Вега ердөө 2 орчим дахин том. Жижиг өнцөг хэмжихэд урт суурь хэрэгтэй — орчин үеийн CHARA интерферометр 330 м хүрдэг."); } }
     card(true);
   }
   S.nav.onSelect = (b) => { if (b && IFS.includes(b.k) && X.p.star !== b.k) { X.setParam("star", b.k); pick(false); } };
@@ -605,7 +607,7 @@ MODES.m08 = { title: "Оддын нягт", scene: { unit: 1e9, sky: { mw: 0.5 }
     goal: "Од гэдэг «хийн бөмбөлөг» хэр нягт вэ? Масс ба радиусаас <b>дундаж нягт ρ = M / V</b>-ийг улаан хэт аваргаас цагаан одой хүртэл тооцож харьцуулна. Лугшдаг оддын <b>лугшилтын үеийг</b> хэмжиж, үе нь нягтаас хэрхэн хамаардгийг (P·√ρ ≈ тогтмол) нээнэ.",
     kit: ["Одны 3D загвар бодит масштабаар (1 нэгж = 1 сая км); харьцуулах Нар эсвэл Дэлхий, 1 а.н.-ийн цагираг", "Лугшилтын цаг хэмжигч (радиусын хоёр дараалсан максимумын хооронд)", "Масс (хос одны тойрог замаас), радиус (интерферометрээс) — каталогийн утга", "Нягтын тооцоолуур"],
     theory: "<b>Дундаж нягт:</b> ρ = M / (4/3·π·R³). Нарны нэгжээр ρ / ρ☉ = (M / M☉) / (R / R☉)³, ρ☉ = 1 410 кг/м³.<br>Жишээ: Бетельгейзе M = 16.5, R = 764 → ρ = 16.5 / 764³ × 1 410 ≈ 5×10⁻⁵ кг/м³.<br><b>Лугшилт:</b> од агшихад дотоод даралт өсөж буцааж тэлүүлнэ — «пүрш» мэт хэлбэлзэнэ. Дууны долгион одыг нэвтлэх хугацаа ~ 1/√(G·ρ) тул<br><b>P·√(ρ / ρ☉) = Q ≈ 0.04–0.08 хоног</b> (үе–дундаж нягтын хамаарал).<br>Нягт их → үе богино. Цефеид, RR Лирын од, Мира төрлийн хувьсах одод бүгд энэ хуульд захирагдана.",
-    safety: "Радиусын хэлбэлзлийн далайцыг харагдахуйц болгож бага зэрэг томруулсан (Алтан гадасын бодит далайц < 1 %). Q «тогтмол» нь одны дотоод бүтцээс хамаарч 2 дахин хүртэл хэлбэлздэг тул налуу яг −0.5 биш. Масс, радиус ойролцоо утга; Мира, Бетельгейзийн радиус ±15 %-ийн тодорхойгүй. Дундаж нягт нь төвийн нягтаас олон дахин бага (Нарны төвд 150 000 кг/м³).",
+    safety: "Радиусын хэлбэлзлийн далайцыг харагдахуйц болгож бага зэрэг томруулсан (Алтан гадасны бодит далайц < 1 %). Q «тогтмол» нь одны дотоод бүтцээс хамаарч 2 дахин хүртэл хэлбэлздэг тул налуу яг −0.5 биш. Масс, радиус ойролцоо утга; Мира, Бетельгейзегийн радиус ±15 %-ийн тодорхойгүй. Дундаж нягт нь төвийн нягтаас олон дахин бага (Нарны төвд 150 000 кг/м³).",
     steps: ["Одоо сонго: Нар эсвэл Дэлхийтэй харьцуулсан хэмжээг нь хар. Картаас ρ-г унш.", "«Нягтыг бүртгэх» товчоор хүснэгтэд оруул. Цагаан одой ба улаан хэт аваргыг заавал харьцуул.", "Лугшдаг од (эхний 5) сонгож «Лугшилтын үеийг хэмжих» товчийг дар: хоёр максимумын хоорондох хугацаа хэмжигдэнэ.", "P·√(ρ/ρ☉) үржвэр одод хооронд ойролцоо байгааг хүснэгтээс шалга.", "3-аас доошгүй лугшдаг одыг хэмжиж lg P – lg ρ графикийн налууг ол."],
     params: [{ k: "star", n: "Од", opts: DEN.map((q) => [q[0], q[1] + (q[5] ? " — лугшдаг" : "")]), v: "dcep" }, { k: "spd", n: "Цагийн хурд", opts: SPEEDS, v: 1 }],
     actions: [{ k: "per", n: "Лугшилтын үеийг хэмжих", pri: true, icon: "timer" }, { k: "rec", n: "Нягтыг бүртгэх", pri: true, icon: "plus" }],

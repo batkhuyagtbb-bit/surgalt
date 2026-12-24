@@ -41,15 +41,16 @@ function groundSky(S, o = {}) {
       "void main(){ vec2 p = vW.xy; float d = length(vP); float rr = length(p) / uR; float n = fbm(vec3(p * 0.0011 * uK, 1.0)); float n2 = fbm(vec3(p * 0.021 * uK, 5.0)); float n3 = vnoise(vec3(p * 1.7, 9.0)); float n4 = fbm(vec3(p * 0.00006 * uK, 3.0));\n" +
       "  vec3 c = mix(uC1, uC2, smoothstep(0.3, 0.7, n * 0.6 + n4 * 0.5)) * (0.72 + 0.56 * n2) * (0.88 + 0.24 * n3 * (1.0 - smoothstep(6.0, 80.0, d)));\n" +
       "  if (uSite > 0.0) { vec2 q = vec2(p.x, -p.y) / uSite; float ql = length(q), nearK = 1.0 - smoothstep(uSite * 6.0, uSite * 45.0, d), ew = 0.004 + d / uSite * 0.0025, tt;\n" +
-      "    float sc = smoothstep(0.5, 0.68, fbm(vec3(p * 0.045, 2.0))); c = mix(c, c * vec3(0.5, 0.66, 0.42), sc * 0.7 * (1.0 - smoothstep(200.0, 2500.0, d)));\n" +
-      "    float bush = smoothstep(0.6, 0.82, vnoise(vec3(p * 0.42, 4.0))); c = mix(c, vec3(0.035, 0.06, 0.028), bush * (0.35 + 0.65 * sc) * 0.8 * (1.0 - smoothstep(40.0, 420.0, d)));\n" +
+      "    float sd = dot(q, vec2(-0.62, -0.78)) - 5.6 + 1.5 * (n - 0.5) + 0.2 * (n2 - 0.5);\n" +
+      "    if (sd < 0.05 && ql > 0.85 && d < 2500.0) { float sc = smoothstep(0.48, 0.7, fbm(vec3(p * 0.07, 2.0))); c = mix(c, c * vec3(0.5, 0.66, 0.42), sc * 0.5 * (1.0 - smoothstep(200.0, 2500.0, d)));\n" +
+      "      if (d < 420.0) { float bush = smoothstep(0.6, 0.82, vnoise(vec3(p * 0.42, 4.0))); c = mix(c, vec3(0.035, 0.06, 0.028), bush * (0.35 + 0.65 * sc) * 0.8 * (1.0 - smoothstep(40.0, 420.0, d))); } }\n" +
       "    vec3 sand = vec3(0.36, 0.31, 0.22) * (0.8 + 0.4 * n2); c = mix(c, sand, (1.0 - smoothstep(0.9, 1.3 + 0.3 * n2, ql)) * 0.9);\n" +
       "    float dc = dseg(q, vec2(-0.56, 0.455), vec2(-3.75, 3.03), tt); c = mix(c, vec3(0.30, 0.27, 0.21) * (0.8 + 0.4 * n2), (1.0 - smoothstep(0.15, 0.15 + ew * 2.0, dc)) * (0.3 + 0.7 * smoothstep(0.03, 0.05, dc)) * 0.95);\n" +
       "    float da = min(abs(ql - 1.13), min(dseg(q, vec2(0.6, 0.957), vec2(2.6, 9.5), tt), dseg(q, vec2(0.98, -0.56), vec2(6.2, -2.0), tt)));\n" +
-      "    c = mix(c, vec3(0.045) * (0.85 + 0.3 * n3), 1.0 - smoothstep(0.042, 0.042 + ew, da)); c = mix(c, vec3(0.5), (1.0 - smoothstep(0.0025, 0.0025 + ew * 0.5, da)) * nearK * 0.8);\n" +
-      "    float sd = dot(q, vec2(-0.62, -0.78)) - 5.6 + 1.5 * (n - 0.5) + 0.2 * (n2 - 0.5); c = mix(c, vec3(0.42, 0.37, 0.27) * (0.85 + 0.3 * n2), smoothstep(-0.8, -0.2, sd));\n" +
-      "    vec3 sea = mix(vec3(0.03, 0.14, 0.15), vec3(0.008, 0.04, 0.085), smoothstep(0.0, 3.0, sd)) * (0.85 + 0.3 * fbm(vec3(p * 0.02, 7.0))); c = mix(c, sea, smoothstep(-0.03, 0.04, sd));\n" +
-      "    float foam = smoothstep(-0.02, 0.03, sd) * (1.0 - smoothstep(0.05, 0.22, sd)) * (0.4 + 0.6 * n2); c = mix(c, vec3(0.75), foam * 0.6 * (1.0 - smoothstep(uSite * 20.0, uSite * 90.0, d))); }\n" +
+      "    c = mix(c, vec3(0.045) * (0.85 + 0.3 * n3), 1.0 - smoothstep(0.042, 0.042 + ew, da)); c = mix(c, vec3(0.5), (1.0 - smoothstep(0.0012, 0.0012 + ew * 0.22, da)) * nearK * 0.6);\n" +
+      "    c = mix(c, vec3(0.42, 0.37, 0.27) * (0.85 + 0.3 * n2), smoothstep(-0.8, -0.2, sd));\n" +
+      "    if (sd > -0.04) { vec3 sea = mix(vec3(0.03, 0.14, 0.15), vec3(0.008, 0.04, 0.085), smoothstep(0.0, 3.0, sd)) * (0.85 + 0.3 * fbm(vec3(p * 0.02, 7.0))); c = mix(c, sea, smoothstep(-0.03, 0.04, sd));\n" +
+      "      float foam = smoothstep(-0.02, 0.03, sd) * (1.0 - smoothstep(0.05, 0.22, sd)) * (0.4 + 0.6 * n2); c = mix(c, vec3(0.75), foam * 0.6 * (1.0 - smoothstep(uSite * 20.0, uSite * 90.0, d))); } }\n" +
       "  c *= uL; float fog = max(smoothstep(uF * 0.04, uF, d), smoothstep(0.3, 0.95, rr)); c = mix(c, uFog, fog * 0.92);\n" +
       "  gl_FragColor = vec4(c, 1.0 - smoothstep(0.9, 1.0, rr));" + GL.END + "}" });
   const gd = flag(new T.Mesh(new T.CircleGeometry(RR * 0.98, 96), gm)); gd.rotation.x = -Math.PI / 2; gd.position.y = o.y ?? -0.05; gd.renderOrder = -400; g.add(gd);
@@ -61,7 +62,7 @@ const FIG_POSE = {
   stand: { hip: [0.04, -0.03], knee: [0.06, 0.02], sh: [0.1, -0.06], ab: 0.13, el: [0.28, 0.2] },
   relax: { hip: [0.22, 0.12], knee: [0.38, 0.25], sh: [0.4, 0.3], ab: 0.2, el: [0.95, 0.8] },
   float: { hip: [0.6, 0.45], knee: [0.95, 0.75], sh: [0.8, 0.65], ab: 0.3, el: [1.2, 1.0] },
-  squat: { hip: [2.0, 2.0], knee: [2.4, 2.4], sh: [1.0, 1.0], ab: 0.12, el: [1.5, 1.5] },
+  squat: { hip: [2.0, 2.0], knee: [2.4, 2.4], sh: [0.5, 0.55], ab: 0.14, el: [1.05, 0.95] },
   swim: { hip: [-0.12, 0.3], knee: [0.12, 0.4], sh: [0.55, 0.35], ab: 0.25, el: [0.5, 0.7] },
   run: { hip: [0.55, -0.3], knee: [0.35, 0.75], sh: [-0.45, 0.55], ab: 0.12, el: [1.35, 1.3] },
   eva: { hip: [0.1, 0.06], knee: [0.16, 0.1], sh: [0.4, 0.34], ab: 0.36, el: [0.75, 0.65] },
@@ -187,7 +188,7 @@ function buildRocket(S, sp) {
     const sla = put(top, h.cyl(r0, 8.5, shellM, { r2: 1.95, open: true })); info(sla, "Сарны модулийн хайрцаг (SLA)", "Конус адаптер. Дотор нь Сарны буух модуль (LM) эвхэгдэж байрлана.");
     pay = new T.Group(); pay.position.y = 8.5; top.add(pay); reg(pay, [0, gap * 0.3, 0]);
     put(pay, h.cyl(1.95, 4.0, h.M.silver)); put(pay, h.nozzle(0.3, 1.2, 2.6), 0, 0, 0); put(pay, h.cone(1.95, 3.3, h.M.silver), 0, 4.0, 0); for (let k = 0; k < 4; k++) put(pay, h.box(0.35, 0.35, 0.25, h.M.steel), Math.cos(k * TAU / 4) * 1.98, 2.4, Math.sin(k * TAU / 4) * 1.98);
-    info(pay, "«Аполлон» хөлөг (удирдлагын ба үйлчилгээний модуль)", "Конус хэсэгт 3 сансрын нисэгч сууна; цилиндр үйлчилгээний модульд түлш, хөдөлгүүр, цахилгаан, хүчилтөрөгч байрлана. Масс ≈ 28.8 т.");
+    info(pay, "«Аполло» хөлөг (удирдлагын ба үйлчилгээний модуль)", "Конус хэсэгт 3 сансрын нисэгч сууна; цилиндр үйлчилгээний модульд түлш, хөдөлгүүр, цахилгаан, хүчилтөрөгч байрлана. Масс ≈ 28.8 т.");
     const les = new T.Group(); les.position.y = 15.8; top.add(les); reg(les, [0, gap * 0.6, 0]); put(les, h.truss(3.0, 1.1, h.M.steel, 3)); put(les, h.cyl(0.33, 4.6, shellM), 0, 3.0, 0); put(les, h.cone(0.33, 1.2, shellM), 0, 7.6, 0); for (let k = 0; k < 4; k++) put(les, h.nozzle(0.06, 0.16, 0.5), Math.cos(k * TAU / 4) * 0.36, 3.5, Math.sin(k * TAU / 4) * 0.36, 0, 0, 0);
     info(les, "Аврах систем (LES)", "Хөөргөлтийн үед осол гарвал хатуу түлшит хөдөлгүүр нь бүхээгийг пуужингаас 1–2 км холдуулна. Хэвийн нислэгт ~90 км-т хаягдана.");
   }
@@ -266,7 +267,7 @@ function buildPad(S, H, r) {
   for (let i = 0; i < 3; i++) K.box("steel", H * 0.022, H * 0.013, H * 0.022, bx - H * 0.06 + i * H * 0.05, H * 0.076, bz - H * 0.02);
   { const vx = H * 0.18, vz = H * 0.44; K.box("white", 6.2, 2.3, 2.4, vx, 0.9, vz); K.box("yel", 2.1, 2.1, 2.3, vx + 4.3, 0.6, vz); for (const [dx, dz] of [[-2, 1.1], [-2, -1.1], [4.2, 1.1], [4.2, -1.1]]) K.cyl("dark", 0.5, 0.35, vx + dx, 0.5, vz + dz - 0.175, Math.PI / 2, 0, 0, undefined, 12); }
   // прожекторын шонгууд
-  for (const ad of [62, 152, 208, 300]) { const a = ad * D2R, x = Math.cos(a) * H * 0.7, z = Math.sin(a) * H * 0.7, fh = H * 0.42; K.add("steel", tr(fh, H * 0.018, 10), x, 0, z); K.box("dark", H * 0.06, H * 0.03, H * 0.012, x, fh, z, 0, Math.PI / 2 - a, 0); K.box("pipe", H * 0.054, H * 0.024, 0.06, x - Math.cos(a) * H * 0.0065, fh + H * 0.003, z - Math.sin(a) * H * 0.0065, 0, Math.PI / 2 - a, 0); }
+  for (const ad of [62, 152, 208, 300]) { const a = ad * D2R, x = Math.cos(a) * H * 0.7, z = Math.sin(a) * H * 0.7, fh = H * 0.42; K.add("steel", tr(fh, H * 0.018, 10), x, 0, z); K.box("roof", H * 0.044, H * 0.022, H * 0.008, x, fh, z, 0, Math.PI / 2 - a, 0); K.box("pipe", H * 0.04, H * 0.018, 0.06, x - Math.cos(a) * H * 0.0045, fh + H * 0.002, z - Math.sin(a) * H * 0.0045, 0, Math.PI / 2 - a, 0); }
   K.build(g, M);
   // алсын барилгууд (сүүдрийн хүрээнд тооцохгүй): угсралтын ангар (чиргүүл замын төгсгөлд), хөрш хөөргөх талбай
   const ax = -4.2 * H, az = 3.4 * H, ar = 0.682;
@@ -344,14 +345,14 @@ MODES.m02 = { title: "Пуужингийн хөдөлгөөний физик", s
   const NC = S.lo ? 40 : 110, clouds = S.puffs({ n: NC, parent: world, gain: 0.5, at: (i, r) => { const a = r() * TAU, d = 500 + r() * 9000; return { p: [Math.cos(a) * d, 1200 + r() * 9000, Math.sin(a) * d], s: 500 + r() * 1400, c: [0.9, 0.93, 1], a: 0.25 + r() * 0.3, rot: r() * 6 }; } });
   let st = "pad", t = 0, hh = 0, v = 0, m = 0, vid = 0, acc = 0, Lp = null, lastP = -1, qmax = 0, bo = null, rowsN = 0;
   // хөөрөх үеийн утаа, уурын үүл (галын сувгаар +X тийш, ширээг тойрч тэлнэ) ба пуужингийн ард үлдэх утааны багана
-  const NSM = S.lo ? 36 : 80, NSG = Math.floor(NSM * 0.55), sq = [], smk = S.puffs({ n: NSM, parent: world, gain: S.lo ? 0.55 : 0.4, at: () => ({ p: [0, -80, 0], s: 0.01, c: [0.93, 0.92, 0.9], a: 0 }) }); { const r = SP.rng(77); for (let i = 0; i < NSM; i++) sq.push([r(), r(), r(), r()]); }
+  const NSM = S.lo ? 36 : 80, NSG = Math.floor(NSM * 0.55), sq = [], smk = S.puffs({ n: NSM, parent: world, gain: S.lo ? 0.22 : 0.2, at: () => ({ p: [0, -80, 0], s: 0.01, c: [0.93, 0.92, 0.9], a: 0 }) }); { const r = SP.rng(77); for (let i = 0; i < NSM; i++) sq.push([r(), r(), r(), r()]); }
   let smOn = false;
   function smoke() { const on = st !== "pad" && hh < 40000; if (!on && !smOn) return; smOn = on;
     for (let i = 0; i < NSM; i++) { const q = sq[i];
       if (i < NSG) { const tt = Math.max(0, t - q[3] * 3), grow = 1 - Math.exp(-tt / 9), ax = q[0] < 0.6, ang = ax ? (q[1] - 0.5) * 0.7 : q[1] * TAU, dist = (ax ? 30 + 150 * q[2] : 12 + 60 * q[2]) * grow, fade = on ? clamp(tt / 1.5, 0, 1) * Math.exp(-tt / 70) : 0;
-        smk.set(i, { p: [Math.cos(ang) * dist + (ax ? 20 : 0), 4 + (10 + 45 * q[3]) * grow * (0.4 + q[2]), Math.sin(ang) * dist], s: 9 + (30 + 40 * q[2]) * grow, c: [0.93, 0.92, 0.9], a: fade * (0.35 + 0.3 * q[1]) }); }
+        smk.set(i, { p: [Math.cos(ang) * dist + (ax ? 20 : 0), 4 + (10 + 45 * q[3]) * grow * (0.4 + q[2]), Math.sin(ang) * dist], s: 9 + (30 + 40 * q[2]) * grow, c: [0.86, 0.85, 0.83], a: fade * (0.22 + 0.2 * q[1]) }); }
       else { const yi = 30 + Math.pow((i - NSG) / (NSM - NSG), 1.6) * 5200, passed = hh - yi, on2 = on && passed > 0, age = on2 ? passed / Math.max(v, 30) : 0;
-        smk.set(i, { p: [(q[0] - 0.5) * 14 + age * 2.5 * (q[1] - 0.3), yi, (q[2] - 0.5) * 14], s: 7 + 10 * Math.sqrt(yi / 300) + age * 3, c: [0.95, 0.94, 0.92], a: on2 ? 0.5 * clamp(passed / 40, 0, 1) * Math.exp(-age / 60) : 0 }); } }
+        smk.set(i, { p: [(q[0] - 0.5) * 14 + age * 2.5 * (q[1] - 0.3), yi, (q[2] - 0.5) * 14], s: 7 + 10 * Math.sqrt(yi / 300) + age * 3, c: [0.9, 0.89, 0.87], a: on2 ? 0.34 * clamp(passed / 40, 0, 1) * Math.exp(-age / 60) : 0 }); } }
     smk.commit(); }
   S.clock.text = () => (st === "pad" ? "Хөөргөхөд бэлэн" : "T+ " + fmt.num(t, 3) + " с") + (st !== "pad" ? "<small>" + (st === "burn" ? "хөдөлгүүр ажиллаж байна" : st === "coast" ? "инерцээр нисэж байна" : "нислэг дууссан") + "</small>" : "");
   const P = () => ({ F: +X.p.F * 1e3, ve: +X.p.ve * 1e3, md: +X.p.md * 1e3, mp: +X.p.mp * 1e3, drag: !!X.p.drag });
@@ -446,7 +447,9 @@ MODES.m03 = { title: "Сансрын хөлгийн бүтэц", scene: { unit: 
   const aSun = S.arrow([0, 0, 0], [0, 1, 0], { color: "#ffd166", parent: R, width: 0.07 }), aN = S.arrow([0, 0, 0], [0, 1, 0], { color: "#38bdf8", parent: R, width: 0.07 });
   S.mark(() => va.copy(sunD).multiplyScalar(12.6), "Нар руу", { color: "#ffd166" }); const mN = S.mark(() => vb.set(0, -1, 0).applyQuaternion(craft.quaternion).multiplyScalar(10.4), "", { color: "#7dd3fc" });
   let dl = null, dl0 = 3; S.V.scene.traverse((o) => { if (o.isDirectionalLight && !dl) dl = o; }); if (dl) dl0 = dl.intensity;
-  let th = 0, exk = 0, exT = 0, batt = BATT, done = new Set(), nrow = 0, sunGo = false;
+  let th = 0, exk = 0, exT = 0, batt = BATT, done = new Set(), nrow = 0, sunGo = false, PZ = {};
+  /* P(θ) — зай бүрийн цэгийг θ-ээр эрэмбэлнэ; 1 а.н. = цуваа 0, бусад зай тус бүр цуваа 1-д NaN-аар тусгаарласан тусдаа муруй (зигзаггүй). */
+  function plotP() { const srt = (m) => [...m].sort((a, b) => a[0] - b[0]), o = []; for (const d of Object.keys(PZ).map(Number).sort((a, b) => a - b)) if (d !== 1) { if (o.length) o.push([NaN, NaN]); o.push(...srt(PZ[d])); } X.plotSet(0, PZ[1] ? srt(PZ[1]) : []); X.plotSet(1, o); }
   const dAU = () => +X.p.d || 1, flux = () => S0 / (dAU() * dAU()), Pgen = () => (AREA * EFF * flux() * Math.max(0, Math.cos(th * D2R))) / 1e3, need = () => 3.5 + 0.95 * (+X.p.crew || 4);
   function orient() { qt.setFromAxisAngle(ax, th * D2R); craft.quaternion.copy(qt).multiply(q0); aSun.set(va.copy(sunD).multiplyScalar(8.5), vb.copy(sunD).multiplyScalar(12)); vb.set(0, -1, 0).applyQuaternion(craft.quaternion); aN.set(va.copy(vb).multiplyScalar(4.2), vb.multiplyScalar(9.8)); mN.set("нормаль, θ = " + th.toFixed(0) + "°"); }
   function lines() { X.chartCfg({ lines: [{ y: +need().toFixed(2), n: "Хэрэглээ", c: "#e11d48" }] }); if (dl) dl.intensity = clamp(dl0 / (dAU() * dAU()), 0.12, dl0 * 2.2); }
@@ -466,13 +469,13 @@ MODES.m03 = { title: "Сансрын хөлгийн бүтэц", scene: { unit: 
     actions: [{ k: "rec", n: "Чадлыг бүртгэх", pri: true, icon: "plus" }, { k: "sun", n: "Нар руу чиглүүлэх", icon: "zap" }, { k: "ex", n: "Задлах / угсрах", icon: "shuffle" }],
     chart: { x: "Хазайлт θ, °", y: "Чадал P, кВт", type: "both", series: [{ n: "Хэмжилт (1 а.н.)", c: "#2563eb" }, { n: "Өөр зайд", c: "#f59e0b" }] },
     cols: ["d, а.н.", "S, Вт/м²", "θ, °", "cos θ", "P, кВт", "Хэрэглээ, кВт", "Тэнцэл, кВт"],
-    reset() { done = new Set(); nrow = 0; th = +X.p.th || 0; exk = exT = 0; batt = BATT; sunGo = false; orient(); lines(); cm.position.y = ad.position.y = 0; S.card(null); S.frame({ center: [0, 0.3, 0], w: 20, h: 14, dir: [0.9, 0.3, -0.3] }, 0); },
+    reset() { done = new Set(); PZ = {}; nrow = 0; th = +X.p.th || 0; exk = exT = 0; batt = BATT; sunGo = false; orient(); lines(); cm.position.y = ad.position.y = 0; S.card(null); S.frame({ center: [0, 0.3, 0], w: 20, h: 14, dir: [0.9, 0.3, -0.3] }, 0); },
     onParam(k) { if (k === "d" || k === "crew") lines(); if (k === "th") sunGo = false; },
     onAction(k) {
       if (k === "ex") { exT = exT > 0.5 ? 0 : 1; X.step(0); return; }
       if (k === "sun") { sunGo = true; X.setParam("th", 0); return; }
       const tt = Math.round(th), id = dAU() + "/" + tt; if (Math.abs(th - (+X.p.th || 0)) > 0.6) { X.note("Хөлөг эргэж дуустал хүлээнэ үү."); return; } if (done.has(id)) { X.note("Энэ өнцөг, зайд хэмжсэн — өөр утга сонго."); return; } done.add(id);
-      const P = Pgen() * (1 + 0.012 * (S.rnd() - 0.5)), nd = need(); X.row([dAU(), Math.round(flux()), tt, +Math.cos(tt * D2R).toFixed(3), +P.toFixed(2), +nd.toFixed(2), +(P - nd).toFixed(2)]); X.plot(dAU() === 1 ? 0 : 1, tt, +P.toFixed(2)); nrow++; X.step(1);
+      const P = Pgen() * (1 + 0.012 * (S.rnd() - 0.5)), nd = need(); X.row([dAU(), Math.round(flux()), tt, +Math.cos(tt * D2R).toFixed(3), +P.toFixed(2), +nd.toFixed(2), +(P - nd).toFixed(2)]); (PZ[dAU()] = PZ[dAU()] || new Map()).set(tt, +P.toFixed(2)); plotP(); nrow++; X.step(1);
       if (dAU() !== 1) X.step(3); if (nrow >= 5) { X.step(2); const P0 = (AREA * EFF * S0) / 1e3, tc = Math.acos(clamp(nd / P0, 0, 1)) * R2D;
         X.result("Чадал өнцгөөс <b>P = P₀·cos θ</b> хуулиар хамаарна: 1 а.н.-д P₀ = η·A·S = " + P0.toFixed(1) + " кВт, 60°-т яг хагас нь. " + (+X.p.crew) + " хүний хэрэглээ " + nd.toFixed(1) + " кВт тул хөлөг Нарнаас <b>" + tc.toFixed(0) + "°</b>-аас их хазайвал батарейгаа идэж эхэлнэ. Зайнаас <b>1/d²</b>-аар буурна: Ангарагийн орчимд " + (P0 / 1.52 / 1.52).toFixed(1) + " кВт, Бархасбадийн орчимд ердөө " + (P0 / 27.04).toFixed(2) + " кВт — тиймээс алсын хөлгүүд асар том нарны зай эсвэл цөмийн үүсгүүр (RTG) ашигладаг."); }
     },

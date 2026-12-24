@@ -472,7 +472,7 @@ MODES.m07 = { title: "Оортын үүл", scene: { unit: C.AU, clock: { jd: SP
   const MK = [[S.mark(new T.Vector3(0, 0, 40), "Койперийн бүс 30–50 а.н."), 20, 900], [S.mark(new T.Vector3(0, 120, 0), "Гелиопауз ≈ 120 а.н.", { color: "#7dd3fc" }), 150, 5000], [S.mark(v1p, "«Вояжер-1» ≈ 170 а.н. (2026, ойролцоо)", { color: "#a7f3d0" }), 150, 6000],
     [S.mark(sedA, "Седна: афелий ≈ 936 а.н.", { color: "#f9a8d4" }), 600, 30000], [S.mark(new T.Vector3(0, -26000, 0), "Оортын дотоод үүл 2 000 – 20 000 а.н.", { color: "#bfdbfe" }), 8000, 9e5], [S.mark(new T.Vector3(0, 62000, 0), "Оортын гадаад үүл 20 000 – 100 000 а.н.", { color: "#bfdbfe" }), 60000, 9e6],
     [S.mark(new T.Vector3(cd[0] * 262000, cd[1] * 262000, cd[2] * 262000), "4.37 гэрлийн жил = 276 000 а.н.", { color: "#fde68a" }), 1e5, 9e6]];
-  const cv = new T.Vector3(); let orbs = [], cnt = { long: 0, jfc: 0, htc: 0 }, retro = { long: 0, jfc: 0, htc: 0 }, rnd = SP.rng(77), camD = 1;
+  const cv = new T.Vector3(); let nObs = 0, orbs = [], cnt = { long: 0, jfc: 0, htc: 0 }, retro = { long: 0, jfc: 0, htc: 0 }, rnd = SP.rng(77), camD = 1;
   const FR = { oort: 2.7e5, helio: 2600, planets: 115 };
   const frame = (sec) => { const w = FR[X.p.scale] || FR.oort; S.frame({ center: [0, 0, 0], w, h: w * 0.62, dir: [0.2, 0.45, 0.87] }, sec); };
   function observe() {
@@ -484,7 +484,7 @@ MODES.m07 = { title: "Оортын үүл", scene: { unit: C.AU, clock: { jd: SP
     const el = { a, e: 1 - q / a, i: inc, node: rnd() * TAU, w: rnd() * TAU }, pw = P[2];
     orbs.push(S.orbit({ n: 220, color: P[1], opacity: 0.8, at: (u) => { const uu = u - Math.floor(u), s = 2 * uu - 1, p = SP.orbitPoint(el, Math.PI * Math.sign(s) * Math.pow(Math.abs(s), pw)); return [p[0], p[2], -p[1]]; } }));
     const Q = 2 * a - q, id = inc * R2D; cnt[pop]++; if (id > 90) retro[pop]++;
-    X.row([orbs.length, P[0], +q.toFixed(2), Q < 1000 ? +Q.toFixed(1) : fmt.num(Q, 3), +id.toFixed(1), fmt.num(Math.pow(a, 1.5), 3), id > 90 ? "буцах" : "шууд"]);
+    X.row([String(++nObs), P[0], +q.toFixed(2), Q < 1000 ? +Q.toFixed(1) : fmt.num(Q, 3), +id.toFixed(1), fmt.num(Math.pow(a, 1.5), 3), id > 90 ? "буцах" : "шууд"]);
     X.plot(pop === "long" ? 0 : pop === "jfc" ? 1 : 2, +Math.log10(Q).toFixed(3), +id.toFixed(1)); X.step(1);
     if (cnt.long >= 6 && cnt.jfc >= 6) { X.step(3); X.result(`<b>Урт үет</b> сүүлт одууд (${cnt.long}-ийн ${retro.long} нь буцах хөдөлгөөнтэй) <b>бүх чиглэлээс</b>, хазайлт 0–180°-т жигд тархан ирнэ, афелий нь 20 000 – 100 000 а.н. Энэ нь Нарыг тойрсон <b>бөмбөрцөг хэлбэрийн</b> асар том нөөц — Оортын үүл байгааг харуулна (Ян Оорт, 1950). <b>Богино үет</b> сүүлт одууд (${cnt.jfc}-ийн ${retro.jfc} нь буцах) гаригуудын хавтгайд, афелий нь Бархасбадийн орчим — тэдний эх үүсвэр нь хавтгай Койперийн бүс, тархсан диск. Оортын үүлийн зах хамгийн ойрын од хүртэлх замын гуравны нэгд хүрнэ.`); }
   }
@@ -501,7 +501,7 @@ MODES.m07 = { title: "Оортын үүл", scene: { unit: C.AU, clock: { jd: SP
     actions: [{ k: "obs", n: "Сүүлт од ажиглах", pri: true, icon: "plus" }, { k: "clr", n: "Арилгах", icon: "reset" }, { k: "obs5", n: "5 сүүлт од ажиглах", icon: "shuffle" }],
     chart: { x: "lg Q (афелий, а.н.)", y: "Хазайлт i, °", type: "scatter", yr: [0, 180], series: [{ n: "Урт үет", c: "#0284c7" }, { n: "Богино үет", c: "#d97706" }, { n: "Галлейн төрөл", c: "#db2777" }], lines: [{ y: 90, n: "90°-аас дээш — буцах хөдөлгөөн", c: "#64748b" }] },
     cols: ["№", "Төрөл", "q, а.н.", "Q, а.н.", "i, °", "T, жил", "Чиглэл"],
-    reset() { for (const o of orbs) o.remove(); orbs = []; cnt = { long: 0, jfc: 0, htc: 0 }; retro = { long: 0, jfc: 0, htc: 0 }; rnd = SP.rng(77); frame(0); S.card(null); },
+    reset() { for (const o of orbs) o.remove(); orbs = []; nObs = 0; cnt = { long: 0, jfc: 0, htc: 0 }; retro = { long: 0, jfc: 0, htc: 0 }; rnd = SP.rng(77); frame(0); S.card(null); },
     onParam(k) { if (k === "scale") { frame(2.2); X.step(0); } else if (k === "pop") X.step(2); },
     onAction(k) { if (k === "clr") { for (const o of orbs) o.remove(); orbs = []; X.note("Тойрог замын шугамуудыг арилгалаа (бүртгэл хэвээр)."); return; } const n = k === "obs5" ? 5 : 1; for (let i = 0; i < n; i++) observe(); },
     tick() {

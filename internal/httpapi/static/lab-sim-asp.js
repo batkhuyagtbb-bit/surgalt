@@ -596,7 +596,7 @@ MODES.m06 = { title: "Хар биеийн цацрал", scene: { unit: 1e6, sun
 // starSurf(S, од) — одны гадаргыг өөрийн шэйдерээр солино: ирмэгийн бараанжилт, ирмэг рүү улайх өнгө, грануляц (масштаб — kit-ийн uGran). kit-ийн од gain > 1.2 үед
 // lo чанарт ямар ч температурт «цөцгийн өнгөтэй хавтгай диск» болж, Вийн хуулийн гол санаа (өнгө ↔ температур) харагддаггүй байсан. → материал (устгахдаа dispose хийнэ)
 function starSurf(S, b) {
-  const old = b.mesh.material, mat = b.mesh.material = new S.T.ShaderMaterial({ uniforms: { uCol: b.u.uCol, uGain: { value: S.q === "hi" ? 0.82 : 0.92 }, uGran: b.u.uGran, uTime: b.u.uTime }, defines: { OCT: S.lo ? 3 : 4 },
+  const old = b.mesh.material, mat = b.mesh.material = new S.T.ShaderMaterial({ uniforms: { uCol: b.u.uCol, uGain: { value: S.q === "hi" ? 1.12 : 1.28 }, uGran: b.u.uGran, uTime: b.u.uTime }, defines: { OCT: S.lo ? 3 : 4 },
     vertexShader: "varying vec3 vN; varying vec3 vP; varying vec3 vO; void main(){ vO = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }",
     fragmentShader: `uniform vec3 uCol; uniform float uGain; uniform float uGran; uniform float uTime; varying vec3 vN; varying vec3 vP; varying vec3 vO;
     ${SP.GLSL.NOISE}
@@ -604,7 +604,7 @@ function starSurf(S, b) {
       float ld = pow(1.0 - 0.58 * q - 0.2 * q * q, 1.3);
       float g1 = fbm(o * uGran * 1.6 + vec3(0.0, uTime * 0.015, 0.0)), g2 = fbm(o * uGran * 5.0 + 7.0);
       float cells = 0.92 + 0.36 * (g1 - 0.5) + 0.2 * (g2 - 0.5);
-      vec3 c = mix(uCol, uCol * uCol, 0.65) * cells * ld; c = mix(c, c * vec3(1.0, 0.64, 0.4), q * 0.55);
+      vec3 c = mix(uCol, uCol * uCol, 0.55) * cells * ld; c = mix(c, c * vec3(1.0, 0.64, 0.4), q * 0.55);
       gl_FragColor = vec4(c * uGain, 1.0);${SP.GLSL.END}}` });
   try { old.dispose(); } catch {} return mat;
 }

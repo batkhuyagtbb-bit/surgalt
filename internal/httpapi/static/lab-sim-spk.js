@@ -11,7 +11,12 @@
      · физик өгөгдөл — тогтмолууд, гариг/дагуул/одны хүснэгт, Кеплерийн тэгшитгэл, цаг (JD), монгол нэгжийн форматлагч.
    API-ийн бүрэн тайлбар — доорх «SGSpace.scene» ба хэсэг бүрийн толгойд; хөдөлгүүрийн жишээ — lab-sim-ssy.js.
    Координат: three-ийн Y тэнхлэг = эклиптикийн хойд туйл; эклиптик (x, y, z) → three (x, z, −y); X — хаврын тэнцлийн цэг.
-   Санамсаргүй тоо — зөвхөн seed-тэй (SGSpace.rng): хамтрагчид ижил үзэгдэл харна. */
+   Санамсаргүй тоо — зөвхөн seed-тэй (SGSpace.rng): хамтрагчид ижил үзэгдэл харна.
+   v2 (2026-12-24, бодит харагдацын шинэчлэл; API хэвээр): одны гадаргуу lo/hi-д ижил ханасан өнгө + ирмэгийн харанхуйлал + хэмжээнд
+     тохирсон грануляц (S.star: sat, look: "classic"); бүх цэгэн sprite дугуй зөөлөн; lo-д нэмэгдэх гэрэлтэлт «screen» нийлүүлэлтээр
+     (S.ADD) ханана; гариг/дагуул — ойрын ширхэг (uGrain), DEM-ийн налуугийн зураг (moon_nrm, mars_nrm), hi-д 4k зураг (залхуу ачаалал);
+     техник — хагас гялгар будаг, дүүргэгч гэрэл (fill, env); S.arrow-ийн дэлгэцийн бүдүүний хязгаар, S.mark-ийн халхлалт/зайлалт,
+     S.card-ийн жижиг дэлгэцийн горим, HUD-ийн жинхэнэ зай; үзүүлэн (demos) зөвхөн ?labdev-тэй. */
 (() => {
 "use strict";
 if (window.SGSpace) return;
@@ -302,8 +307,20 @@ float vnoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * 
 float fbm(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < OCT; i++) { s += a * vnoise(p); p = p * 2.03 + vec3(17.1, 3.7, 9.2); a *= 0.5; } return s / (1.0 - a * 2.0); }
 `;
 const GL_END = "\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n";
-const VS_BODY = `varying vec3 vN; varying vec3 vP; varying vec2 vUv; varying vec3 vO;
-void main(){ vUv = uv; vO = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }`;
+// Дэлгэцийн шугаман өнгө d (0…1) → hi чанарт HDR буферт бичих утга (дараа нь ACES-ээр яг d болж гарна); lo-д материал toneMapped:false тул шууд d.
+const GL_DISP = `
+float sgFit(float v){ return clamp((v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081), 0.0, 1.0); }
+#ifdef SG_HDR
+vec3 sgOut(vec3 d){ const mat3 OI = mat3(vec3(0.64304, 0.05927, 0.00596), vec3(0.31119, 0.93144, 0.06393), vec3(0.04578, 0.00929, 0.93012));
+  const mat3 II = mat3(vec3(1.76474, -0.14703, -0.03634), vec3(-0.67578, 1.16025, -0.16244), vec3(-0.08896, -0.01322, 1.19877));
+  vec3 x = clamp(OI * d, 0.0, 0.985); vec3 A = 0.983729 * x - 1.0, B = 0.432951 * x - 0.0245786, Cq = 0.238081 * x + 0.000090537;
+  vec3 v = (-B - sqrt(max(B * B - 4.0 * A * Cq, 0.0))) / (2.0 * A); return max(II * v, 0.0) * 0.6; }
+#else
+vec3 sgOut(vec3 d){ return d; }
+#endif
+`;
+const VS_BODY = `varying vec3 vN; varying vec3 vP; varying vec2 vUv; varying vec3 vO; varying vec3 vAx;
+void main(){ vUv = uv; vO = position; vAx = normalMatrix * vec3(0.0, 1.0, 0.0); vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = mv.xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }`;
 // Хиртэлт (бөмбөрцөг халхлагч, хагас сүүдэртэй) ба цагирагийн сүүдэр
 const GL_SHADOW = `
 uniform vec4 uOcc[4]; uniform int uOccN; uniform float uSunR;
@@ -325,7 +342,19 @@ uniform vec3 uAtm; uniform float uAtmK; uniform float uTime; uniform vec3 uSeed;
 uniform sampler2D uMap; uniform sampler2D uNight; uniform sampler2D uCloud; uniform sampler2D uTopo;
 uniform float uMapK; uniform float uNightK; uniform float uCloudK; uniform float uTopoK; uniform float uCloudU; uniform float uSpec; uniform float uLunar; uniform float uBump;
 uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3; uniform vec3 uC4; uniform vec4 uPp; uniform float uEmis; uniform float uGain;
-varying vec3 vN; varying vec3 vP; varying vec2 vUv; varying vec3 vO;
+#ifdef SG_TEX
+uniform vec2 uTexSz; uniform vec2 uTopoSz;
+#endif
+#ifdef SG_FX
+uniform vec2 uDet; uniform sampler2D uGrain;
+#endif
+#ifdef SG_NRM
+uniform sampler2D uNrm; uniform float uNrmK;
+#endif
+#if defined(SG_FX) || defined(SG_NRM)
+uniform float uFx;
+#endif
+varying vec3 vN; varying vec3 vP; varying vec2 vUv; varying vec3 vO; varying vec3 vAx;
 ${GL_NOISE}${GL_SHADOW}
 #if PROC == 1 && OCT > 3
 float crater(vec3 p, float sc){ vec3 q = p * sc, i = floor(q), f = fract(q); float d = 9.0;
@@ -364,18 +393,77 @@ void proc(vec3 o, out vec3 alb, out float H, out float ocean, out float cloud, o
   alb = mix(uC1, uC2, b * 0.55 + t * 0.45);
 #endif
 }
+// Зургийн сүлжээг C1 тасралтгүй болгож уншина (өндрийн зургийн уламжлал — bump — томруулахад шаталж харагдахгүй)
+vec2 sgSmUv(vec2 uv, vec2 sz){ vec2 p = uv * sz + 0.5; vec2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return (i + f - 0.5) / sz; }
+#if OCT > 3 && defined(SG_TEX)
+// B-spline бикубик уншилт (4 билинеар уншилтаар): томорсон зураг дөрвөлжин текселгүй, зөөлөн гарна
+vec3 sgCubic(sampler2D t, vec2 uv, vec2 sz){ vec2 p = uv * sz - 0.5; vec2 i = floor(p), f = p - i, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 g0 = w0 + w1, g1 = w2 + w3, h0 = (i - 0.5 + w1 / g0) / sz, h1 = (i + 1.5 + w3 / g1) / sz;
+  h0.y = clamp(h0.y, 0.0, 1.0); h1.y = clamp(h1.y, 0.0, 1.0);
+  return g0.y * (g0.x * textureLod(t, vec2(h0.x, h0.y), 0.0).rgb + g1.x * textureLod(t, vec2(h1.x, h0.y), 0.0).rgb) + g1.y * (g0.x * textureLod(t, vec2(h0.x, h1.y), 0.0).rgb + g1.x * textureLod(t, vec2(h1.x, h1.y), 0.0).rgb); }
+#endif
 void main(){
   vec3 o = normalize(vO); vec3 alb; float H; float ocean; float cloud; vec3 emis;
   if (uMapK < 0.999) proc(o, alb, H, ocean, cloud, emis); else { alb = vec3(0.0); H = 0.0; ocean = 0.0; cloud = 0.0; emis = vec3(0.0); }
+  float Hd = 0.0, bk = uBump;
   if (uMapK > 0.001) {
-    vec3 tx = texture2D(uMap, vUv).rgb; alb = mix(alb, tx, uMapK); emis *= 1.0 - uMapK; cloud *= 1.0 - uMapK;
+    vec3 tx = texture2D(uMap, vUv).rgb;
+ #if OCT > 3 && defined(SG_TEX)
+    { float tq = fwidth(vUv.y) * uTexSz.y; if (tq < 0.55 && uTexSz.y > 2.0) tx = mix(sgCubic(uMap, vUv, uTexSz), tx, smoothstep(0.3, 0.55, tq)); }
+ #endif
+    alb = mix(alb, tx, uMapK); emis *= 1.0 - uMapK; cloud *= 1.0 - uMapK;
+    // зураг томорсон хэмжээ: tpp = нэг пикселд ногдох тексел (өргөргийн дагуу — туйл, залгаасанд тогтвортой)
+#ifdef SG_TEX
+    float tpp = fwidth(vUv.y) * uTexSz.y;
+    if (uTopoK > 0.0) H = texture2D(uTopo, sgSmUv(vUv, uTopoSz)).r * uTopoK; else { H = dot(tx, vec3(0.33)) * 0.6; bk *= smoothstep(0.3, 0.9, tpp); }
+#else
     if (uTopoK > 0.0) H = texture2D(uTopo, vUv).r * uTopoK; else H = dot(tx, vec3(0.33)) * 0.6;
-    if (uSpec > 0.0) ocean = clamp((tx.b - max(tx.r, tx.g) * 1.05) * 18.0, 0.0, 1.0) * step(dot(tx, vec3(0.33)), 0.12);
+#endif
+    if (uSpec > 0.0) {
+ #if OCT > 3
+      vec3 tb = texture2D(uMap, vUv, 1.5).rgb;
+ #else
+      vec3 tb = tx;
+ #endif
+      ocean = smoothstep(0.004, 0.04, tb.b - max(tb.r, tb.g) * 1.05) * smoothstep(0.15, 0.09, dot(tb, vec3(0.33))); }
     if (uCloudK > 0.0) { float cl = texture2D(uCloud, vec2(vUv.x + uCloudU, vUv.y)).r; cloud = cl * sqrt(cl) * 0.9 * uCloudK; }
+    if (uTopoK <= 0.0) bk *= 1.0 - clamp(cloud, 0.0, 1.0); // үүлэн дор өнгөнөөс гаргасан рельеф хэрэггүй
+    // ойртоход зураг бүдгэрэх тул процедурын нарийн ширхэг нэмнэ (дэлгэцэд ≈ 6 px хэмжээтэй, тасралтгүй LOD; зураг хангалттай нягт бол унтарна)
+    // uFx (0…1): lo чанарт төхөөрөмж чөлөөтэй зурж байвал л асна (S.perf); hi-д үргэлж 1. Uniform салаалалт тул доторх уламжлалууд зөв.
+#ifdef SG_FX
+    if (uFx > 0.0) {
+    float mg = (1.0 - smoothstep(0.2, 0.65, tpp)) * uDet.x * uMapK * (1.0 - ocean) * (1.0 - clamp(cloud, 0.0, 1.0)) * uFx;
+    vec3 dox = dFdx(o), doy = dFdy(o); float fpo = length(abs(dox) + abs(doy)), fpm = length(cross(dox, doy)) / max(fpo, 1e-9);
+    // ширхгийн координат: шоо проекц (туйлд сунахгүй); градиентыг дотоод салаалалтын гадна тооцно (textureGrad — салаалалт жинхэнээрээ алгасагдана)
+    vec3 ao = abs(o); vec2 gu = (ao.x > ao.y && ao.x > ao.z ? o.yz : (ao.y > ao.z ? o.zx : o.xy)) * 80.0; vec2 ggx = dFdx(gu) * 0.125, ggy = dFdy(gu) * 0.125;
+    if (mg > 0.004 && uTexSz.y > 2.0) { // uGrain-ийн mip түвшин бүр тусдаа шуугиан → ямар ч зайд ≈ 6 px ширхэг, түвшин хооронд (trilinear) тасралтгүй шилжинэ
+      float da = textureGrad(uGrain, gu, ggx, ggy).r - 0.5; Hd = da * fpm * 0.5;
+ #if OCT > 3
+      float db = textureGrad(uGrain, gu.yx * 0.37 + 0.43, ggx.yx * 0.12, ggy.yx * 0.12).r - 0.5; da = da * 0.6 + db * 0.6; Hd += db * fpm * 1.4;
+ #endif
+      alb *= 1.0 + da * 0.2 * mg; Hd *= mg * uDet.y;
+ #if OCT <= 3 && defined(SG_NRM)
+      if (uNrmK > 0.0) Hd = 0.0;
+ #endif
+    }
+    }
+#endif
   }
   vec3 V = normalize(-vP); vec3 Ld = uSun - vP; float dS = length(Ld); vec3 Lv = Ld / dS; vec3 Ng = normalize(vN); vec3 N = Ng;
-  if (uBump > 0.0) { vec3 dpx = dFdx(vP), dpy = dFdy(vP); float hx = dFdx(H), hy = dFdy(H); vec3 r1 = cross(dpy, Ng), r2 = cross(Ng, dpx); float det = dot(dpx, r1);
-    vec3 g = sign(det) * (hx * r1 + hy * r2); N = normalize(abs(det) * Ng - uBump * uR * g); }
+#ifdef SG_NRM
+  float nk = uNrmK * uFx;
+  if (nk > 0.0) { // налуугийн зураг (DEM-ээс урьдчилан тооцсон; дээд тал = зүүн, доод тал = хойд чиглэлийн налуу, sqrt кодчилол; uNrmK = 0.6 × томруулалт) — уламжлалын bump-аас цэвэр
+    float vv = clamp(vUv.y, 0.004, 0.996) * 0.5; vec2 e = vec2(texture2D(uNrm, vec2(vUv.x, vv + 0.5)).r, texture2D(uNrm, vec2(vUv.x, vv)).r) * 2.0 - 1.0; vec2 sl = e * abs(e) * nk; vec3 ax = normalize(vAx); vec3 ea = cross(ax, Ng); float el = length(ea);
+    if (el > 1e-4) { ea /= el; vec3 no = cross(Ng, ea); N = normalize(Ng - sl.x * ea - sl.y * no); }
+    bk *= 1.0 - uFx; }
+#endif
+  { vec3 dpx = dFdx(vP), dpy = dFdy(vP); float hx = dFdx(H) * bk, hy = dFdy(H) * bk;
+#ifdef SG_FX
+    if (uFx > 0.0) { float kd = smoothstep(0.04, 0.32, dot(Ng, Lv)); hx += dFdx(Hd) * kd; hy += dFdy(Hd) * kd; }
+#endif
+   
+    if (abs(hx) + abs(hy) > 0.0) { vec3 r1 = cross(dpy, N), r2 = cross(N, dpx); float det = dot(dpx, r1); vec3 g = sign(det) * (hx * r1 + hy * r2) * uR; float gl = length(g), lim = 0.42 * abs(det); if (gl > lim) g *= lim / gl; N = normalize(abs(det) * N - g); } }
   float ndl0 = dot(Ng, Lv); float dif = clamp(dot(N, Lv), 0.0, 1.0) * smoothstep(-0.06, 0.08, ndl0); dif = mix(dif, sqrt(dif), uLunar);
   float sh = occl(vP, Lv, dS) * ringSh(vP, Lv, uC); float lum = dot(uLight, vec3(0.333));
   vec3 col = alb * (uLight * dif * sh + uAmb);
@@ -383,9 +471,9 @@ void main(){
   col = mix(col, vec3(1.0) * (uLight * clamp(ndl0 * 1.15 + 0.05, 0.0, 1.0) * sh + uAmb), clamp(cloud, 0.0, 1.0) * 0.92);
   if (uNightK > 0.0) col += texture2D(uNight, vUv).rgb * uNightK * smoothstep(0.06, -0.2, ndl0) * (1.0 - 0.8 * cloud);
   col += emis * uEmis;
-  float fr = pow(1.0 - max(dot(Ng, V), 0.0), 3.2); float day = smoothstep(-0.2, 0.35, ndl0);
-  col += uAtm * uAtmK * (0.05 + 0.85 * fr) * day * sh * lum * 0.5;
-  col += vec3(1.0, 0.42, 0.18) * uAtmK * fr * 0.22 * smoothstep(0.16, 0.0, abs(ndl0 - 0.03)) * lum * sh;
+  if (uAtmK > 0.0) { float fr = pow(1.0 - max(dot(Ng, V), 0.0), 3.2); float day = smoothstep(-0.2, 0.35, ndl0);
+    col += uAtm * uAtmK * (0.05 + 0.85 * fr) * day * sh * lum * 0.5;
+    col += vec3(1.0, 0.42, 0.18) * uAtmK * fr * 0.22 * smoothstep(0.16, 0.0, abs(ndl0 - 0.03)) * lum * sh; }
   col = mix(col, alb + emis, uFlat) * uGain;
   gl_FragColor = vec4(col, 1.0);${GL_END}}`;
 // Агаар мандлын гадна гэрэлтэлт (BackSide бүрхүүл): харааны шугамын гаригийн төвд хамгийн ойртох зайгаар нягтыг тооцно
@@ -412,7 +500,7 @@ void main(){ float r = length(vO.xy); float u = (r - uRing.x) / (uRing.y - uRing
   vec3 col = t.rgb * (uLight * bright * sh + uAmb);
   gl_FragColor = vec4(col, t.a * uOp);${GL_END}}`;
 // Одны гадаргуу: грануляц, ирмэгийн харанхуйлал, толбо
-const FS_STAR = `
+const FS_STAR0 = `
 uniform vec3 uCol; uniform float uTime; uniform float uGain; uniform float uSpots; uniform float uGran; uniform vec3 uSeed; uniform float uLimb;
 varying vec3 vN; varying vec3 vP; varying vec3 vO;
 ${GL_NOISE}
@@ -425,24 +513,76 @@ void main(){ vec3 o = normalize(vO); vec3 V = normalize(-vP); float mu = max(dot
   vec3 col = uCol * gr * limb; col = mix(col, col * vec3(1.0, 0.7, 0.45), (1.0 - mu) * 0.55 * uLimb / 0.6);
   col *= (1.0 - 0.45 * pen) * (1.0 - 0.8 * um); col += uCol * 0.35 * smoothstep(0.62, 0.8, g2) * (1.0 - mu) * band;
   gl_FragColor = vec4(col * uGain, 1.0);${GL_END}}`;
+// Одны гадаргуу (шинэ): дэлгэцэд тулгуурласан өнгө — тод байдал (хамгийн их суваг) нь хуучны ACES муруйгаар (gain-ийн тохиргоо хэвээр),
+// харин өнгө нь ханасан хэвээр үлдэнэ (хүйтэн од улбар улаан, халуун од цэнхэр цагаан), ирмэг рүү харанхуйлж улайна; грануляц нь
+// дэлгэц дээрх хэмжээгээр (uPxR, px) нарийн давхарга нэмнэ; толбо — сүүдэр + хагас сүүдэртэй.
+const FS_STAR = `
+uniform vec3 uCol; uniform float uTime; uniform float uGain; uniform float uSpots; uniform float uGran; uniform vec3 uSeed; uniform float uLimb; uniform float uPxR; uniform vec3 uC0; uniform vec3 uC1;
+varying vec3 vN; varying vec3 vP; varying vec3 vO;
+${GL_NOISE}${GL_DISP}
+void main(){ vec3 o = normalize(vO); vec3 V = normalize(-vP); float mu = max(dot(normalize(vN), V), 0.0), q = 1.0 - mu;
+  float kf = smoothstep(70.0, 260.0, uPxR);
+#if OCT > 3
+  float g1 = fbm(o * uGran + uSeed + vec3(0.0, uTime * 0.02, 0.0));
+#else
+  float g1 = 0.5; if (kf < 0.999) g1 = fbm(o * uGran + uSeed + vec3(0.0, uTime * 0.02, 0.0));
+#endif
+#if OCT > 3
+  float g2 = 0.5; if (kf < 0.999) g2 = fbm(o * uGran * 3.3 + uSeed.yzx - vec3(uTime * 0.05));
+#else
+  float g2 = g1;
+#endif
+#if OCT > 3
+  float gv = 0.40 * (g1 - 0.5) * (1.0 - 0.6 * kf) + 0.26 * (g2 - 0.5) * (1.0 - kf);
+#else
+  float gv = (0.40 * (g1 - 0.5) + 0.26 * (g2 - 0.5)) * (1.0 - kf);
+#endif
+  if (kf > 0.0) { // ойроос: дэлгэцэд ≈ 7 px хэмжээтэй тод мөхлөг + бараан зааг (шуугианы түвшний шугам), томрох тусам нарийн давхарга тасралтгүй солигдоно
+    float l = log2(max(uPxR, 8.0) / 2.6), l0 = floor(l), lf = l - l0, f0 = exp2(l0); vec3 off = uSeed.zxy + vec3(0.0, uTime * 0.03, 0.0);
+    float na = vnoise(o * f0 + off), nb = vnoise(o * f0 * 2.0 + off);
+    float ca = (na - 0.5) * 0.9 - 0.36 * (1.0 - smoothstep(0.0, 0.16, abs(na - 0.5))), cb = (nb - 0.5) * 0.9 - 0.36 * (1.0 - smoothstep(0.0, 0.16, abs(nb - 0.5)));
+    gv += kf * (0.3 * mix(ca, cb, lf) + 0.05); }
+  float gr = 0.91 + gv * (0.45 + 0.55 * mu);
+  float lat = abs(o.y); float band = smoothstep(0.04, 0.16, lat) * smoothstep(0.62, 0.42, lat);
+  float lk = uLimb * smoothstep(3.0, 13.0, uPxR);
+  float lq = max(1.0 - lk * q - 0.37 * lk * q * q, 0.0); float I = gr * lq * sqrt(sqrt(lq)), spc = 0.0;
+  if (uSpots > 0.0) {
+#if OCT > 3
+    float fi = vnoise(o * 46.0 + uSeed.yzx);
+#else
+    float fi = g1;
+#endif
+    float sn = fbm(o * 7.5 + uSeed.zxy * 2.0 + vec3(uTime * 0.002)) + 0.022 * (fi - 0.5);
+    float pen = smoothstep(0.668, 0.694, sn) * band * uSpots, um = smoothstep(0.706, 0.722, sn) * band * uSpots;
+    I *= (1.0 - pen * (0.36 + 0.2 * fi)) * (1.0 - 0.86 * um); spc = max(pen * 0.55, um); I += 0.3 * smoothstep(0.62, 0.8, g2) * q * band * uSpots; }
+  float M = sgFit(I * uGain / 0.6);
+  vec3 c = mix(uC0, uC1, smoothstep(0.35, 1.0, M)); // uC0 — ханасан өнгө, uC1 — тод төвийн цайвар өнгө (CPU дээр uCol, sat-аас тооцно)
+  float lr = q * uCol.r * lk; c.g *= (1.0 - 0.38 * lr) * (1.0 - 0.32 * spc); c.b *= (1.0 - 0.62 * lr) * (1.0 - 0.55 * spc);
+  c /= max(max(c.r, c.g), max(c.b, 1e-4)); vec3 d = c * M;
+#ifdef SG_HDR
+  gl_FragColor = vec4(sgOut(d) + mix(c, vec3(1.0), 0.4) * max(I * uGain - 1.0, 0.0) * 0.7, 1.0);
+#else
+  gl_FragColor = vec4(d, 1.0);
+#endif
+${GL_END}}`;
 // Камер руу харсан хавтгай (billboard): титэм, гэрэлтэлт
-const VS_BILL = "uniform float uSize; varying vec2 vQ; void main(){ vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * uSize; vQ = position.xy; gl_Position = projectionMatrix * c; }";
+const VS_BILL = "uniform float uSize; varying vec2 vQ; void main(){ vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); vec3 z = normalize(-c.xyz); vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), z) + vec3(1e-6, 0.0, 0.0)); vec3 y = cross(z, x); c.xyz += (x * position.x + y * position.y) * uSize; vQ = position.xy; gl_Position = projectionMatrix * c; }";
 const FS_CORONA = `
-uniform vec3 uCol; uniform float uTime; uniform float uK; uniform float uFall; uniform float uRel; uniform vec3 uSeed; uniform float uRays;
+uniform vec3 uCol; uniform float uTime; uniform float uK; uniform float uFall; uniform float uRel; uniform vec3 uSeed; uniform float uRays; uniform float uPxF;
 varying vec2 vQ;
 ${GL_NOISE}
 void main(){ float r = length(vQ) * uRel; if (r < 0.9) discard; float a = atan(vQ.y, vQ.x);
   float rays = 1.0 - uRays + uRays * (0.5 * fbm(vec3(cos(a) * 2.5, sin(a) * 2.5, uTime * 0.02) + uSeed) + 0.5 * fbm(vec3(cos(a) * 9.0, sin(a) * 9.0, r * 0.4 + uTime * 0.01) + uSeed.yzx)) * 1.6;
   float I = pow(1.0 / max(r, 1.0), uFall) * rays * smoothstep(uRel, uRel * 0.45, r) * smoothstep(0.9, 1.02, r);
-  gl_FragColor = vec4(uCol * I * uK, 1.0);${GL_END}}`;
+  gl_FragColor = vec4(uCol * I * uK * uPxF, 1.0);${GL_END}}`;
 const FS_GLOW = `uniform vec3 uCol; uniform float uK; uniform float uFall; varying vec2 vQ;
 void main(){ float r = length(vQ); float I = pow(max(1.0 - r, 0.0), uFall); gl_FragColor = vec4(uCol * I * uK, 1.0);${GL_END}}`;
 // Тэнгэр: од (цэг), Сүүн зам (экваторын координатын тэгш өнцөгт проекц) — камерын шилжилтийг үл тооно, алсын хавтгайд
-const VS_STARS = `attribute float aMag; uniform float uPx; uniform float uGain; uniform float uLimit; varying vec3 vCol;
+const VS_STARS = `attribute float aMag; uniform float uPx; uniform float uGain; uniform float uLimit; uniform float uMin; varying vec3 vCol;
 void main(){ vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = p; gl_Position.z = p.w;
-  float s = pow(pow(10.0, -0.4 * aMag), 0.36); gl_PointSize = uPx * clamp(1.25 + 4.4 * s, 1.25, 14.0);
-  vCol = color * clamp(0.2 + 1.5 * s, 0.0, 3.2) * uGain * step(aMag, uLimit); }`;
-const FS_STARS = `varying vec3 vCol; void main(){ vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; float a = exp(-r2 * 5.5) + 0.12 * exp(-r2 * 1.4); gl_FragColor = vec4(vCol * a, 1.0);${GL_END}}`;
+  float s = pow(pow(10.0, -0.4 * aMag), 0.36); gl_PointSize = uPx * clamp(uMin + 4.4 * s, uMin, 14.5);
+  float e = (1.25 + 4.4 * s) / (uMin + 4.4 * s); vCol = color * clamp(0.2 + 1.5 * s, 0.0, 3.2) * uGain * step(aMag, uLimit) * e * e; }`;
+const FS_STARS = `varying vec3 vCol; void main(){ vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; float a = (exp(-r2 * 5.5) + 0.12 * exp(-r2 * 1.4)) * smoothstep(1.0, 0.5, r2); gl_FragColor = vec4(vCol * a, 1.0);${GL_END}}`;
 const VS_SKY = "varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = p; gl_Position.z = p.w * 0.999995; }";
 const GL_EQUV = `vec2 equv(vec3 d){ float ce = ${Math.cos(C.OBL).toFixed(8)}, se = ${Math.sin(C.OBL).toFixed(8)}; vec3 e = vec3(d.x, -d.z, d.y);
   vec3 q = vec3(e.x, e.y * ce - e.z * se, e.y * se + e.z * ce); return vec2(0.5 - atan(q.y, q.x) / 6.28318530718, 0.5 + asin(clamp(q.z, -1.0, 1.0)) / 3.14159265359); }`;
@@ -460,16 +600,17 @@ const FS_PUFF = `uniform sampler2D uTex; uniform float uGain; uniform float uDar
 void main(){ float t = texture2D(uTex, vUv).r; float a = t * vCol.a; if (a < 0.002) discard;
   gl_FragColor = uDark > 0.5 ? vec4(vCol.rgb, a) : vec4(vCol.rgb * a * uGain, 1.0);${GL_END}}`;
 // Цэгэн үүл (галактикийн од, астероидын бүс): aPol = (радиус, өнцөг, өндөр); эргэлтийн муруй uRot = (v0, rc, кеплер хувь, цаг)
-const VS_DISC = `attribute vec3 aPol; attribute float aSize; uniform vec4 uRot; uniform float uPx; uniform float uGain; uniform vec2 uClamp; uniform float uFloor; varying vec3 vCol;
+const VS_DISC = `attribute vec3 aPol; attribute float aSize; uniform vec4 uRot; uniform float uPx; uniform float uGain; uniform vec3 uClamp; uniform float uFloor; varying vec3 vCol;
 void main(){ float r = aPol.x; float wf = uRot.x / sqrt(r * r + uRot.y * uRot.y); float wk = uRot.x * sqrt(uRot.y) / pow(max(r, uRot.y * 0.25), 1.5);
   float th = aPol.y + mix(wf, wk, uRot.z) * uRot.w; vec4 mv = modelViewMatrix * vec4(r * cos(th), aPol.z, -r * sin(th), 1.0);
-  float s = aSize * uPx / max(-mv.z, 1e-9); gl_PointSize = clamp(s, uClamp.x, uClamp.y); float k = max(uFloor, min(1.0, s / uClamp.x));
+  float s = aSize * uPx / max(-mv.z, 1e-9); float s0 = clamp(s, uClamp.x, uClamp.y), s1 = max(s0, uClamp.z); gl_PointSize = s1; float k = max(uFloor, min(1.0, s / uClamp.x)) * (s0 / s1);
   vCol = color * uGain * k * k; gl_Position = projectionMatrix * mv; }`;
-const FS_DISC = `varying vec3 vCol; void main(){ vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; float a = exp(-r2 * 4.0); gl_FragColor = vec4(vCol * a, 1.0);${GL_END}}`;
+const FS_DISC0 = `varying vec3 vCol; void main(){ vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; float a = exp(-r2 * 4.0); gl_FragColor = vec4(vCol * a, 1.0);${GL_END}}`;
+const FS_DISC = `varying vec3 vCol; void main(){ vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; float a = exp(-r2 * 4.0) * smoothstep(1.0, 0.5, r2); gl_FragColor = vec4(vCol * a, 1.0);${GL_END}}`;
 // Урсгал (нарны салхи): чиглэл aDir, фаз/хурд aPh; r = rMin + fract(фаз + t·хурд)·(rMax − rMin)
-const VS_WIND = `attribute vec3 aDir; attribute vec2 aPh; uniform float uTime; uniform vec2 uRange; uniform float uPx; uniform float uSize; uniform vec3 uCol; uniform float uGain; varying vec3 vCol;
+const VS_WIND = `attribute vec3 aDir; attribute vec2 aPh; uniform float uTime; uniform vec2 uRange; uniform float uPx; uniform float uSize; uniform vec3 uCol; uniform float uGain; uniform vec2 uPs; varying vec3 vCol;
 void main(){ float f = fract(aPh.x + uTime * aPh.y); float r = mix(uRange.x, uRange.y, f); vec4 mv = modelViewMatrix * vec4(aDir * r, 1.0);
-  float s = uSize * uPx / max(-mv.z, 1e-9); gl_PointSize = clamp(s, 1.5, 6.0); vCol = uCol * uGain * smoothstep(0.0, 0.08, f) * smoothstep(1.0, 0.6, f) * min(1.0, s / 1.5); gl_Position = projectionMatrix * mv; }`;
+  float s = uSize * uPx / max(-mv.z, 1e-9); float s1 = clamp(s, uPs.x, uPs.y); float e = clamp(s, 1.5, 6.0) / s1; gl_PointSize = s1; vCol = uCol * uGain * smoothstep(0.0, 0.08, f) * smoothstep(1.0, 0.6, f) * min(1.0, s / 1.5) * e * e; gl_Position = projectionMatrix * mv; }`;
 // Хар нүх (Шварцшильд, r_s = 1): гэрлийн замыг алхам алхмаар нугалж, нимгэн аккрецийн диск (Доплерийн тодролттой) ба линзлэгдсэн тэнгэр
 const FS_BH = `
 uniform vec3 uCam; uniform float uRo; uniform float uIn; uniform float uOut; uniform float uTime; uniform float uDisk; uniform float uGain;
@@ -580,6 +721,14 @@ const CSS = `
 .sgs-card td{padding:1px 0;vertical-align:top}
 .sgs-card td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sgs-card small{display:block;margin-top:4px;opacity:.7}
+.sgs-card.sm{width:min(205px,45%);padding:6px 8px;font-size:10.5px;line-height:1.35;overflow:hidden;backdrop-filter:none}
+.sgs-card.sm h5{margin-bottom:2px;font-size:12px;pointer-events:auto;cursor:pointer}
+.sgs-card.sm h5::after{content:" ▾";opacity:.65;font-weight:600}
+.sgs-card.sm.min h5::after{content:" ▸"}
+.sgs-card.sm.min h5{margin:0}
+.sgs-card.sm.min>:not(h5){display:none}
+.sgs-card.sm canvas{max-height:92px;object-fit:contain}
+.sgs-card.sm small{margin-top:2px}
 @media (max-width:640px){.sgs-info{font-size:11px;padding:5px 8px}.sgs-nav button span{display:none}.sgs-card{font-size:11px;padding:8px 10px}.sgs-lb{font-size:10.5px}}
 `;
 let cssDone = false;
@@ -615,6 +764,21 @@ function scene(X, o = {}) {
   const v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), m4 = new T.Matrix4(), q1 = new T.Quaternion();
   const col = (c) => (c?.isColor ? c.clone() : new T.Color(c ?? "#ffffff"));
   S.col = col;
+  // Нэмэгдэх гэрэлтэлт: hi-д шугаман HDR буферт нийлж, эцэст нь нэг удаа tone map хийгдэнэ. lo-д фрагмент бүр тусдаа tone map хийгдээд
+  // 8 битийн дэлгэцэнд нэмэгддэг тул давхцсан хэсэг хурдан цав цагаан болдог → lo-д «screen» нийлүүлэлт (dst + src·(1 − dst)): ганц давхаргад
+  // яг хуучин шигээ, давхцахад зөөлөн ханана (цагаан дөрвөлжин болохгүй). Олноороо давхцдаг sprite-д (хөвсгөр үүл, цэгэн үүл, салхи, гялбаа)
+  // хэрэглэнэ; ганц давхар том хавтгай (glow, титэм, агаар мандал) ба тэнгэрийн одод энгийн нэмэгдэх хэвээр.
+  // S.ADD — өөрийн олон давхцах нэмэгдэх материалд: new ShaderMaterial({...S.ADD, …}).
+  // S.perf — lo чанарт «ойрын нэмэлт» (ширхэг, налуугийн зураг)-ийг зөвхөн төхөөрөмж чөлөөтэй (кадр < ~21 мс) зурж байхад асаана, удаашрахад
+  // (> ~31 мс) унтраана: сул төхөөрөмж, программ GPU хэзээ ч нэмэлт зардал төлөхгүй. hi-д үргэлж асаалттай. S.perf.force = true/false — албадах.
+  const fxU = { value: lo ? 0 : 1 }, perf = S.perf = { ok: !lo, k: lo ? 0 : 1, avg: 0.05, n: 0, force: null }, fxBodies = [];
+  // нэмэлтийг шейдерт хөрвүүлэх эсэх (SG_FX — ширхэг, SG_NRM — налуугийн зураг ачаалагдсан үед): hi-д үргэлж, lo-д S.perf зөвшөөрсөн (эсвэл унтарч дуусаагүй) үед
+  function fxDefs(b) { const d = b.mat.defines, on = !lo || perf.ok || perf.k > 0, wf = on && !!b._fx, wn = on && !!b._nrmOK; let ch = false;
+    if (!!d.SG_FX !== wf) { if (wf) d.SG_FX = 1; else delete d.SG_FX; ch = true; } if (!!d.SG_NRM !== wn) { if (wn) d.SG_NRM = 1; else delete d.SG_NRM; ch = true; }
+    if (ch) b.mat.needsUpdate = true; }
+  function fxAll() { for (let i = fxBodies.length - 1; i >= 0; i--) { const fb = fxBodies[i]; if (!fb.g.parent) fxBodies.splice(i, 1); else fxDefs(fb); } }
+  const ADD = lo ? { blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcColorFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor } : { blending: T.AdditiveBlending };
+  S.ADD = ADD;
   const offs = [], anims = [];
   S.onDispose = (fn) => { offs.push(fn); };
   // S.anim(fn(dt, t)) — симуляцийн цагаар (S.tick) дуудагдана → off()
@@ -629,8 +793,9 @@ function scene(X, o = {}) {
   cam.fov = fovNow(); cam.updateProjectionMatrix();
   const hemi = V.scene.children.find((c) => c.isHemisphereLight), psun = V.scene.children.find((c) => c.isDirectionalLight);
   const amb = o.ambient ?? 0.012;
-  if (hemi) { hemi.intensity = hw ? 0.1 : amb * 2; hemi.color.set(0xbfd0ff); hemi.groundColor.set(0x202838); }
-  V.scene.environmentIntensity = hw ? (o.env ?? 0.55) : 0;
+  // hardware: сүүдрийн талыг уншигдахуйц болгох бүдэг дүүргэгч гэрэл (тэнгэр/Дэлхийн гэрэл) — o.fill (анхдагч 0.2); сансрын үзэгдэлд стандарт материалд бага зэргийн орчны тусгал (металл хар болохгүй)
+  if (hemi) { hemi.intensity = hw ? (o.fill ?? 0.2) : amb * 2; hemi.color.set(0xbfd0ff); hemi.groundColor.set(hw ? 0x2a3448 : 0x202838); }
+  V.scene.environmentIntensity = hw ? (o.env ?? 0.62) : (o.env ?? 0.1);
   // Гэрлийн эх үүсвэр (нар): pos — орчлонгийн координат; fixed — hardware горимд тогтмол чиглэл (SGPro-гийн сүүдэртэй нар)
   const sun = S.sun = { pos: new T.Vector3(), r: 0, color: col("#fff6ea"), intensity: 2.2, on: true, fixed: null };
   let key = null;
@@ -660,7 +825,7 @@ function scene(X, o = {}) {
     loading++; showLoad();
     loadImg(file).then((im) => {
       if (S.dead) return; tx.image = im; tx.generateMipmaps = true; tx.minFilter = T.LinearMipmapLinearFilter; tx.magFilter = T.LinearFilter;
-      try { tx.anisotropy = Math.min(lo ? 2 : 8, ren?.capabilities.getMaxAnisotropy() || 1); } catch {}
+      try { tx.anisotropy = Math.min(to.aniso ?? (lo ? 2 : 8), ren?.capabilities.getMaxAnisotropy() || 1); } catch {}
       tx.needsUpdate = true; tx.userData.ready = true; to.onLoad?.(tx); V.wake();
     }).catch(() => { if (!S.dead) to.onFail?.(); }).finally(() => { loading--; if (!S.dead) showLoad(); });
     return tx;
@@ -685,7 +850,7 @@ function scene(X, o = {}) {
       for (let i = 0; i < n; i++) { const p = eq2three(d.ra[i], d.dec[i]); pos.set(p, i * 3); cl.set(tempRGB(bv2T(d.bv[i])), i * 3); mg[i] = d.mag[i]; }
       const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(pos, 3)); g.setAttribute("color", new T.BufferAttribute(cl, 3)); g.setAttribute("aMag", new T.BufferAttribute(mg, 1));
       const mt = new T.ShaderMaterial({ vertexShader: VS_STARS, fragmentShader: FS_STARS, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthTest: true, depthWrite: false,
-        uniforms: { uPx: { value: 1 }, uGain: { value: +skyO.gain || 1 }, uLimit: { value: +skyO.limit || 6.6 } } });
+        uniforms: { uPx: { value: 1 }, uGain: { value: +skyO.gain || 1 }, uLimit: { value: +skyO.limit || 6.6 }, uMin: { value: lo ? 1.25 : 1.7 } } });
       sky.stars = new T.Points(g, mt); sky.stars.frustumCulled = false; sky.stars.renderOrder = -999; sky.group.add(sky.stars);
       if (sky._wantLines) sky.constellations(true);
       V.wake();
@@ -732,7 +897,8 @@ function scene(X, o = {}) {
   /* ---- биет: гариг, дагуул, од ----
      S.body({k, n, r, pos: [x,y,z], color, tex, proc: "rocky"|"gas"|"ice"|"lava"|"terra"|"haze"|"flat", colors: [c1..c4], pp: [4 тоо], seed,
              tilt (°) | pole: [x,y,z], fl (хавтгайрал), atm: [өнгө, хүч, өндөр (радиусын хувь)], clouds, night, topo (зургийн нэр), bump, spec, lunar,
-             rings: "saturn"|"uranus"|{inner, outer (радиусаар), color, opacity, seed}, amb, flat, gain, emis, label, nav, prio, parent, data})
+             rings: "saturn"|"uranus"|{inner, outer (радиусаар), color, opacity, seed}, amb, flat, gain, emis, label, nav, prio, parent, data,
+             detail: 0…1 | [өнгө, рельеф] (зурагтай биеийн ойрын ширхэг), hiTex/hiPx (hi-д ойртоход ачаалах нарийн зураг), nrm/nrmK/nrmPx (налуугийн зураг)})
        → b: {k, n, r, pos (Vector3 — орчлонгийн координат; шууд өөрчилж болно), g, tiltG, mesh, u (uniform-ууд), ring, shell, occ: [халхлагч биетүүд],
              spin(рад), setR(r), show(bool), remove(), dist (камер хүртэл), px (дэлгэц дээрх радиус px), data}
      proc-ийн pp: rocky [давтамж, –, тогооны нягт, тогооны гүн] · gas [сунгалт, долгион, зурвасын тоо, шуурга] · ice [давтамж, ан цав]
@@ -751,11 +917,20 @@ function scene(X, o = {}) {
       default: return { colors: [k(0.62), k(1.15), k(0.4)], pp: [3, 0, 5, 1] };
     }
   }
+  // Ойрын ширхгийн шуугиан: 128² (R8), mip түвшин бүрийг тусад нь санамсаргүйгээр дүүргэж бага зэрэг зөөлрүүлнэ (ижил тодролтой) — үзэгдэлд нэг удаа
+  let grainTx = null;
+  function grainTex() {
+    if (grainTx) return grainTx; const rnd = rng(60613), mk = (N) => { const a = new Float32Array(N * N), d = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) a[i] = rnd();
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let t = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) t += a[((y + j + N) % N) * N + ((x + i + N) % N)] * (i ? 1 : 2) * (j ? 1 : 2);
+        d[y * N + x] = clamp(Math.round((0.5 + (t / 16 - 0.5) * 2.3) * 255), 0, 255); } return { data: d, width: N, height: N }; };
+    const lv = []; for (let N = 128; N >= 1; N >>= 1) lv.push(mk(N));
+    const tx = new T.DataTexture(lv[0].data, 128, 128, T.RedFormat, T.UnsignedByteType); tx.mipmaps = lv; tx.generateMipmaps = false; tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.minFilter = T.LinearMipmapLinearFilter; tx.magFilter = T.LinearFilter; tx.colorSpace = T.NoColorSpace; tx.unpackAlignment = 1; tx.needsUpdate = true;
+    texs.add(tx); grainTx = tx; return tx; }
   const glintGeo = new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(new Float32Array(3), 3));
-  const glintMat = (c, size, gain) => new T.ShaderMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false,
-    uniforms: { uCol: { value: col(c) }, uS: { value: size }, uK: { value: gain } },
+  const glintMat = (c, size, gain) => new T.ShaderMaterial({ transparent: true, ...ADD, depthWrite: false,
+    uniforms: { uCol: { value: col(c) }, uS: { value: size }, uK: { value: gain }, uF: { value: 1 } },
     vertexShader: "uniform float uS; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uS; }",
-    fragmentShader: "uniform vec3 uCol; uniform float uK; void main(){ vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; gl_FragColor = vec4(uCol * uK * (exp(-r2 * 6.0) + 0.1 * exp(-r2 * 1.5)), 1.0);" + GL_END + "}" });
+    fragmentShader: "uniform vec3 uCol; uniform float uK; uniform float uF; void main(){ vec2 d = gl_PointCoord - 0.5; float r2 = dot(d, d) * 4.0; float a = (exp(-r2 * 6.0) + 0.1 * exp(-r2 * 1.5)) * smoothstep(1.0, 0.45, r2); gl_FragColor = vec4(uCol * uK * uF * a, 1.0);" + GL_END + "}" });
   function ringTex(kind, ro = {}) {
     const W = 1024, cv = document.createElement("canvas"); cv.width = W; cv.height = 1; const cx = cv.getContext("2d"), im = cx.createImageData(W, 1), rnd = rng(ro.seed || 77);
     const nz = new Float32Array(W + 1); for (let i = 0; i <= W; i++) nz[i] = rnd();
@@ -798,7 +973,7 @@ function scene(X, o = {}) {
     return b;
   }
   function finishBody(b, o, glintSize, glintGain) {
-    b.glint = new T.Points(glintGeo, glintMat(o.glintColor || b.color, glintSize * (ren?.getPixelRatio?.() || 1), glintGain)); b.glint.frustumCulled = false; b.glint.visible = false; b.glint.renderOrder = 5; b.g.add(b.glint);
+    b.glint = new T.Points(glintGeo, b._gm = glintMat(o.glintColor || b.color, glintSize * (ren?.getPixelRatio?.() || 1), glintGain)); b.glint.frustumCulled = false; b.glint.visible = false; b.glint.renderOrder = 5; b.g.add(b.glint);
     S.bodies.push(b); if (b.nav && b.n) S.targets.push(b);
     if (o.label !== false && b.n) addLabel(b);
     syncHud(); V.wake(); return b;
@@ -815,13 +990,23 @@ function scene(X, o = {}) {
       uC1: { value: cs[0] }, uC2: { value: cs[1] }, uC3: { value: cs[2] }, uC4: { value: cs[3] }, uPp: { value: new T.Vector4(pp[0] || 0, pp[1] || 0, pp[2] || 0, pp[3] || 0) }, uEmis: { value: o.emis ?? 1 }, uGain: { value: o.gain ?? 1 },
       uOcc: { value: [new T.Vector4(), new T.Vector4(), new T.Vector4(), new T.Vector4()] }, uOccN: { value: 0 }, uSunR: { value: 0 },
       uRingN: { value: new T.Vector3(0, 1, 0) }, uRing: { value: new T.Vector2(1, 2) }, uRingTex: { value: blank }, uRingK: { value: 0 },
+      // uTexSz/uTopoSz — зургийн хэмжээ (px); uDet = (ойрын процедур ширхгийн хүч, түүний рельефийн хувь) — detail: 0 бол унтарна; uNrm — налуугийн зураг
+      uTexSz: { value: new T.Vector2(1, 1) }, uTopoSz: { value: new T.Vector2(1024, 512) }, uNrm: { value: blank }, uNrmK: { value: 0 }, uGrain: { value: o.tex ? grainTex() : blank }, uFx: fxU,
+      uDet: { value: new T.Vector2(...(Array.isArray(o.detail) ? o.detail : [o.detail ?? (atm && !o.topo ? 0.45 : 1), atm && !o.topo ? 0 : 1])) },
     };
-    const mat = b.mat = new T.ShaderMaterial({ vertexShader: VS_BODY, fragmentShader: FS_BODY, uniforms: u, defines: { PROC: type, OCT: lo ? 3 : 5 } });
+    const mat = b.mat = new T.ShaderMaterial({ vertexShader: VS_BODY, fragmentShader: FS_BODY, uniforms: u, defines: { PROC: type, OCT: lo ? 3 : 5, ...(o.tex ? { SG_TEX: 1 } : {}), ...(o.tex && !lo ? { SG_FX: 1 } : {}) } }); if (o.tex) { b._fx = true; if (fxBodies.length > 48) fxAll(); fxBodies.push(b); if (lo) fxDefs(b); }
     const mesh = b.mesh = new T.Mesh(sphere, mat); mesh.scale.set(b.r, b.r * (1 - fl), b.r); b.tiltG.add(mesh); mesh.userData.body = b;
-    if (o.tex) u.uMap.value = S.tex(o.tex, { onLoad: () => { u.uMapK.value = 1; if (o.bump == null && !o.topo) u.uBump.value = o.texBump ?? 0.006; } });
+    const szOf = (v, tx) => { const im = tx.image; if (im && im.width > 1) v.value.set(im.width, im.height); };
+    if (o.tex) u.uMap.value = S.tex(o.tex, { onLoad: (tx) => { u.uMapK.value = 1; szOf(u.uTexSz, tx); if (o.bump == null && !o.topo) u.uBump.value = o.texBump ?? 0.006; } });
+    // Залхуу ачаалал (камер ойртоход): hiTex — hi чанарт илүү нарийн өнгөний зураг; nrm — DEM-ээс тооцсон налуугийн зураг (lo, hi хоёуланд)
+    //   (S.planet-ийн Сар, Ангараг, Буд-д бэлэн; биеийн дэлгэц дээрх радиус босгыг давахад нэг удаа ачаална — алсын цэг болсон гаригт татахгүй)
+    if (o.tex && (o.hiTex || o.nrm)) { b.lazy = [];
+      if (o.nrm) b.lazy.push({ px: o.nrmPx ?? (lo ? 80 : 34), fx: lo, load: () => { const tn = S.tex(lo && o.nrmLo ? o.nrmLo : o.nrm, { srgb: false, aniso: lo ? 1 : 4, onLoad: () => { u.uNrm.value = tn; u.uNrmK.value = o.nrmK ?? 1; b._nrmOK = true; fxDefs(b); V.wake(); } }); } });
+      if (o.hiTex && !lo) b.lazy.push({ px: o.hiPx ?? 230, load: () => { const tx = S.tex(o.hiTex, { onLoad: () => { const old = u.uMap.value; u.uMap.value = tx; szOf(u.uTexSz, tx); if (old !== tx && old !== blank) { texs.delete(old); try { old.dispose(); } catch {} } V.wake(); } }); } });
+      if (!b.lazy.length) b.lazy = null; }
     if (o.night) u.uNight.value = S.tex(o.night, { onLoad: () => { u.uNightK.value = o.nightK ?? 1.5; } });
     if (o.clouds) u.uCloud.value = S.tex(o.clouds, { srgb: false, onLoad: () => { u.uCloudK.value = 1; } });
-    if (o.topo && !lo) u.uTopo.value = S.tex(o.topo, { srgb: false, onLoad: () => { u.uTopoK.value = 1; if (o.bump == null) u.uBump.value = o.topoBump ?? 0.02; } });
+    if (o.topo && !lo) u.uTopo.value = S.tex(o.topo, { srgb: false, onLoad: (tx) => { u.uTopoK.value = 1; szOf(u.uTopoSz, tx); if (o.bump == null) u.uBump.value = o.topoBump ?? 0.02; } });
     b.cloudRate = o.cloudRate ?? 0.0012;
     // агаар мандлын бүрхүүл
     if (atm) {
@@ -856,7 +1041,7 @@ function scene(X, o = {}) {
   const POLE = { sun: [286.13, 63.87], mercury: [281.01, 61.41], venus: [272.76, 67.16], earth: [0, 90], mars: [317.68, 52.89], jupiter: [268.06, 64.5], saturn: [40.59, 83.54], uranus: [257.31, -15.18], neptune: [299.36, 43.46], pluto: [132.99, -6.16], moon: [270, 66.54] };
   const PRE = {
     earth: { night: "earth_night", clouds: "earth_clouds", topo: "earth_topo", spec: 1, topoBump: 0.012 },
-    moon: { topo: "moon_topo", lunar: 0.55, topoBump: 0.012 }, mars: { topo: "mars_topo", topoBump: 0.02 }, mercury: { lunar: 0.4, gain: 1.5 }, callisto: { lunar: 0.3 }, ganymede: { lunar: 0.3 },
+    moon: { topo: "moon_topo", lunar: 0.55, topoBump: 0.012, hiTex: "moon_4k", nrm: "moon_nrm", nrmK: 0.96 }, mars: { topo: "mars_topo", topoBump: 0.02, hiTex: "mars_4k", nrm: "mars_nrm", nrmK: 1.8 }, mercury: { lunar: 0.4, gain: 1.5, hiTex: "mercury_4k" }, callisto: { lunar: 0.3 }, ganymede: { lunar: 0.3 },
     jupiter: { colors: ["#dccbae", "#a8794f", "#8a5a3c", "#c0502c"], pp: [1, 0.07, 22, 0.6] }, saturn: { colors: ["#e6d3a3", "#cbb07a", "#b89b68", "#f0e2bc"], pp: [1, 0.035, 15, 0] },
     uranus: { colors: ["#a9dfe2", "#9cd6da", "#b9e8ea", "#c5eef0"], pp: [1, 0.02, 5, 0] }, neptune: { colors: ["#3a5fd0", "#4f77e6", "#2c49ad", "#e6eeff"], pp: [1, 0.05, 9, 0.35] },
     venus: { colors: ["#ead7a6", "#c9a86a"], pp: [1.2, 0, 7, 0] }, titan: { colors: ["#dd9e3e", "#b87422"], pp: [1.2, 0, 5, 0] },
@@ -867,20 +1052,32 @@ function scene(X, o = {}) {
     const pl = POLE[key], pre = { k: key, n: d.n, r: d.r, color: d.col, tex: d.tex, proc: d.proc, atm: d.atm, rings: d.rings, fl: d.fl, tilt: pl ? 0 : d.tilt, pole: pl ? eq2three(pl[0] * D2R, pl[1] * D2R) : null,
       kind: d.kind, data: d, prio: d.kind === "planet" ? 5 : d.kind === "dwarf" ? 3 : 1, ...(PRE[key] || {}) };
     if (o.surface === "radar" && key === "venus") { pre.atm = null; } else if (key === "venus" && o.surface !== "radar") { pre.tex = null; } // Сугар: харагдах гэрэлд үүлэн бүрхүүл; surface:"radar" — Магелланы радарын газрын зураг
-    if (o.noTex) pre.tex = pre.night = pre.clouds = pre.topo = null;
+    if (o.noTex) pre.tex = pre.night = pre.clouds = pre.topo = pre.hiTex = pre.nrm = null;
+    if (o.tex && o.tex !== pre.tex) pre.hiTex = pre.nrm = null; // өөр зураг өгсөн бол нарийн/налуугийн зургийг хэрэглэхгүй
+    if (key === "jupiter" || key === "titan") pre.detail = [0.35, 0];
     return S.body({ ...pre, ...o });
   };
   /* S.star({k, n, r, pos, temp (K) | color, gain (1.2), spots (0…1), gran (грануляцийн давтамж 9), limb (0.6), corona: false | {size: 7 (радиусаар), k: 0.5, fall: 2.6, rays: 0.8},
-             light: true (үзэгдлийн гэрлийн эх үүсвэр болгоно), seed}) → b (S.body-тэй ижил үндсэн талбарууд + b.u, b.corona) */
+             light: true (үзэгдлийн гэрлийн эх үүсвэр болгоно), seed, sat (өнгөний ханалт: 1; color өгсөн бол 0.45), look: "classic" (хуучин цайвар гадаргуу)})
+       → b (S.body-тэй ижил үндсэн талбарууд + b.u, b.corona). gain — дискийн төвийн тод байдал (lo, hi-д ижил харагдана). */
+  // Одны өнгийг (uCol — хөдөлгүүр шууд өөрчилж болно) ханасан/цайвар хоёр өнгө болгож uniform-д бэлдэнэ: өөрчлөгдсөн үед л дахин тооцно
+  function starCol(b) {
+    const u = b.u, c = u.uCol.value, sat = u.uSat.value, key = c.r * 3.1 + c.g * 7.3 + c.b * 13.7 + sat * 29.1; if (b._sc === key) return; b._sc = key;
+    const e0 = sat * lerp(1.1, 2.6, sstep(0.55, 1, c.r)), cool = sstep(0, 0.25, c.r - c.b), r = Math.max(c.r, 1e-4), g = Math.max(c.g, 1e-4), bl = Math.max(c.b, 1e-4);
+    u.uC0.value.setRGB(Math.pow(r, e0), Math.pow(g, e0) * (1 - 0.03 * cool), Math.pow(bl, e0) * (1 - 0.3 * cool));
+    u.uC1.value.setRGB(Math.pow(r, e0 * 0.4), Math.pow(g, e0 * 0.4) * (1 - 0.03 * cool), Math.pow(bl, e0 * 0.4) * (1 - 0.3 * cool));
+  }
   S.star = (o = {}) => {
     const b = baseBody({ kind: "star", prio: 9, ...o }); const tc = o.color ? col(o.color) : new T.Color(...tempRGB(o.temp || 5772)); b.color = tc; b.temp = o.temp || 5772;
     const sd = o.seed ?? hashStr(b.k) * 100;
-    const u = b.u = { uCol: { value: tc }, uTime: { value: 0 }, uGain: { value: o.gain ?? 1.2 }, uSpots: { value: o.spots ?? 0.5 }, uGran: { value: o.gran ?? 9 }, uSeed: { value: new T.Vector3(sd * 1.7 + 3.1, sd * 0.9 + 11.3, sd * 2.3 + 5.7) }, uLimb: { value: o.limb ?? 0.6 } };
-    b.mat = new T.ShaderMaterial({ vertexShader: VS_BODY, fragmentShader: FS_STAR, uniforms: u, defines: { OCT: lo ? 3 : 5 } });
-    b.mesh = new T.Mesh(sphere, b.mat); b.mesh.scale.setScalar(b.r); b.tiltG.add(b.mesh); b.mesh.userData.body = b;
+    const u = b.u = { uCol: { value: tc }, uTime: { value: 0 }, uGain: { value: o.gain ?? 1.2 }, uSpots: { value: o.spots ?? 0.5 }, uGran: { value: o.gran ?? 9 }, uSeed: { value: new T.Vector3(sd * 1.7 + 3.1, sd * 0.9 + 11.3, sd * 2.3 + 5.7) }, uLimb: { value: o.limb ?? 0.6 }, uPxR: { value: 60 }, uSat: { value: o.sat ?? (o.color ? 0.45 : 1) }, uC0: { value: new T.Color(1, 1, 1) }, uC1: { value: new T.Color(1, 1, 1) } };
+    // look: "classic" — хуучин (цайвар) гадаргуу; анхдагч нь шинэ ханасан өнгө + ирмэгийн харанхуйлал (lo-д өөрөө tone map хийнэ: toneMapped false)
+    const classic = o.look === "classic";
+    b.mat = new T.ShaderMaterial({ vertexShader: VS_BODY, fragmentShader: classic ? FS_STAR0 : FS_STAR, uniforms: u, defines: lo || classic ? { OCT: lo ? 3 : 5 } : { OCT: 5, SG_HDR: 1 }, toneMapped: classic || !lo });
+    b.mesh = new T.Mesh(sphere, b.mat); b.mesh.scale.setScalar(b.r); b.tiltG.add(b.mesh); b.mesh.userData.body = b; starCol(b);
     if (o.corona !== false) {
       const co = { size: 7, k: 0.5, fall: 2.6, rays: 0.8, ...(o.corona || {}) };
-      const cu = b.cu = { uCol: { value: tc.clone().lerp(new T.Color(1, 1, 1), 0.35) }, uTime: u.uTime, uK: { value: co.k }, uFall: { value: co.fall }, uRel: { value: co.size }, uSize: { value: co.size * b.r }, uSeed: u.uSeed, uRays: { value: co.rays } };
+      const cu = b.cu = { uCol: { value: tc.clone().lerp(new T.Color(1, 1, 1), 0.35) }, uTime: u.uTime, uK: { value: co.k }, uFall: { value: co.fall }, uRel: { value: co.size }, uSize: { value: co.size * b.r }, uSeed: u.uSeed, uRays: { value: co.rays }, uPxF: { value: 1 } };
       b.corona = new T.Mesh(quad, new T.ShaderMaterial({ vertexShader: VS_BILL, fragmentShader: FS_CORONA, uniforms: cu, defines: { OCT: 3 }, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
       b.corona.frustumCulled = false; b.corona.renderOrder = 4; b.g.add(b.corona);
     }
@@ -922,16 +1119,23 @@ function scene(X, o = {}) {
   const marks = [];
   S.mark = (pos, text, mo = {}) => {
     const el = document.createElement("div"); el.className = "sgs-lb big"; el.style.pointerEvents = "none"; if (mo.color) el.style.color = mo.color; const sp = document.createElement("span"); sp.textContent = text; el.append(sp); lbBox.append(el);
-    const m = { pos, el, set: (t) => { sp.textContent = t; }, show: (v) => { m.off = !v; }, remove: () => { el.remove(); const i = marks.indexOf(m); if (i >= 0) marks.splice(i, 1); } }; marks.push(m); return m;
+    // {occlude: false} — биетийн ард орсон ч харуулна (анхдагч: биетийн ард нуугдана; биетийн ДОТОР байгаа цэг үргэлж харагдана) · {avoid: false} — давхцсан шошгоос зайлахгүй · {dy: px}
+    const m = { pos, el, occ: mo.occlude !== false, avoid: mo.avoid !== false, dy: +mo.dy || 0, w: String(text ?? "").length * 6.6 + 10, tf: "", set: (t) => { if (m.txt !== t) { m.txt = t; sp.textContent = t; m.w = String(t ?? "").length * 6.6 + 10; } }, show: (v) => { m.off = !v; }, remove: () => { el.remove(); const i = marks.indexOf(m); if (i >= 0) marks.splice(i, 1); } }; marks.push(m); return m;
   };
   S.onRender((c) => {
     // биет бүрийн камер хүртэлх зай, дэлгэцийн байрлал; жижиг бол гялбаа цэг; шошго
     const W = V.dom.clientWidth || 1, H = V.dom.clientHeight || 1, kpx = H / (2 * Math.tan((c.fov * D2R) / 2));
+    if (W !== cardW || H !== cardH) cardFit(W, H);
     const vis = [];
     for (const b of S.bodies) {
       v1.copy(b.pos).add(root.position); const dW = v1.distanceTo(c.position); b.dist = dW; b.px = (b.r / Math.max(dW, 1e-12)) * kpx;
       v2.copy(v1).applyMatrix4(c.matrixWorldInverse); b.front = v2.z < 0; v2.applyMatrix4(c.projectionMatrix); b.sx = (v2.x * 0.5 + 0.5) * W; b.sy = (-v2.y * 0.5 + 0.5) * H; (b._w || (b._w = new T.Vector3())).copy(v1);
-      if (b.glint) { const far = b.px < (b.kind === "star" ? 5 : 1.4); b.glint.visible = far && b.visible; }
+      if (b.glint) { // жижиг/алсын биет → зөөлөн дугуй гялбаа; kit-ийн өөрийн материалтай бол диск рүү аажим шилжинэ (хөдөлгүүр материалыг сольсон бол хуучин босго)
+        const star = b.kind === "star", own = b.glint.material === b._gm, p0 = star ? 5 : 1.4, p1 = own ? (star ? 9 : 2.4) : p0;
+        b.glint.visible = b.px < p1 && b.visible; if (own) b._gm.uniforms.uF.value = b.px <= p0 * 0.7 ? 1 : clamp((p1 - b.px) / (p1 - p0 * 0.7), 0, 1); }
+      if (b.cu) b.cu.uPxF.value = sstep(2.5, 7, b.px);
+      if (b.u?.uPxR) { b.u.uPxR.value = b.px; starCol(b); }
+      if (b.lazy && b.visible) { for (let i = b.lazy.length - 1; i >= 0; i--) if (b.px > b.lazy[i].px && (!b.lazy[i].fx || perf.ok)) { const f = b.lazy.splice(i, 1)[0]; try { f.load(); } catch (err) { console.error(err); } } if (!b.lazy.length) b.lazy = null; }
       if (b.visible && b.front) vis.push(b);
     }
     if (!labelsOn) return;
@@ -953,18 +1157,38 @@ function scene(X, o = {}) {
       if (show) { const tf = "translate(" + Math.round(b.sx) + "px," + Math.round(y) + "px) translate(-50%,0)"; if (tf !== b.lbT) { el.style.transform = tf; b.lbT = tf; } el.classList.toggle("big", big); el.classList.toggle("on", b === nav.focus); }
     }
     for (const m of marks) {
-      const p = typeof m.pos === "function" ? m.pos() : m.pos; if (!p || m.off) { m.el.hidden = true; continue; }
-      v1.copy(p).add(root.position).applyMatrix4(c.matrixWorldInverse); const fr = v1.z < 0; v1.applyMatrix4(c.projectionMatrix);
-      m.el.hidden = !fr || Math.abs(v1.x) > 1.1 || Math.abs(v1.y) > 1.1; if (!m.el.hidden) m.el.style.transform = "translate(" + Math.round((v1.x * 0.5 + 0.5) * W) + "px," + Math.round((-v1.y * 0.5 + 0.5) * H - 8) + "px) translate(-50%,-100%)";
+      const p = typeof m.pos === "function" ? m.pos() : m.pos; if (!p || m.off) { if (!m.el.hidden) m.el.hidden = true; continue; }
+      v1.copy(p).add(root.position); let hid = false;
+      if (m.occ) for (const oc of vis) { // биетийн ард орсон уу: харааны шугам бөмбөрцгийг огтолж, цэг нь бөмбөрцгийн гадна (эсвэл алсын гадаргуу дээр) байвал нуух
+        if (oc.px < 3 || !oc._w || oc.g?.visible === false || oc.mesh?.visible === false) continue;
+        v2.copy(oc._w).sub(c.position); v3.copy(v1).sub(c.position); const len = v3.length(); if (!(len > 0)) continue; const tca = v2.dot(v3) / len; if (tca <= 0) continue;
+        const rr = oc.r * oc.r, d2 = v2.lengthSq() - tca * tca; if (d2 >= rr * 0.97) continue;
+        if (len <= tca - Math.sqrt(rr - d2) + oc.r * 0.03) continue; // бөмбөрцгийн урд (эсвэл наад гадаргуу дээр)
+        if (v1.distanceToSquared(oc._w) < rr * 0.97) continue;      // биетийн дотор (цөм, зүсэлтийн шошго) — харуулна
+        hid = true; break; }
+      v1.applyMatrix4(c.matrixWorldInverse); const fr = v1.z < 0; v1.applyMatrix4(c.projectionMatrix);
+      hid = hid || !fr || Math.abs(v1.x) > 1.1 || Math.abs(v1.y) > 1.1; if (m.el.hidden !== hid) m.el.hidden = hid; if (hid) continue;
+      const x = Math.round((v1.x * 0.5 + 0.5) * W), w2 = m.w / 2 + 2; let y = Math.round((-v1.y * 0.5 + 0.5) * H - 8 + m.dy);
+      if (m.avoid) { let ok = false; for (let t = 0; t < 4 && !ok; t++) { const yy = t === 0 ? y : t === 1 ? y - 15 : t === 2 ? y + 26 : y - 30; ok = true;
+          for (const q of rects) if (x - w2 < q[2] && x + w2 > q[0] && yy - 15 < q[3] && yy > q[1]) { ok = false; break; }
+          if (ok) y = yy; } }
+      rects.push([x - w2, y - 15, x + w2, y]);
+      const tf = "translate(" + x + "px," + y + "px) translate(-50%,-100%)"; if (tf !== m.tf) { m.tf = tf; m.el.style.transform = tf; }
     }
   });
   // S.card(html | null) — баруун дээд буланд мэдээллийн карт (хүснэгт, тайлбар); S.cardFor(b | түлхүүр) — SGSpace.B-ийн өгөгдлөөр
   let cardEl = null;
   S.card = (html) => {
-    if (!cardEl) { cardEl = document.createElement("div"); cardEl.className = "sgs-card"; cardEl.hidden = true; V.dom.append(cardEl); }
+    if (!cardEl) { cardEl = document.createElement("div"); cardEl.className = "sgs-card"; cardEl.hidden = true; V.dom.append(cardEl);
+      // жижиг дэлгэцэд (sm) гарчиг дээр товшиж хураана/дэлгэнэ (3D талбайг чөлөөлнө)
+      cardEl.addEventListener("click", (e) => { if (cardEl.classList.contains("sm") && e.target.closest?.("h5")) { cardEl.classList.toggle("min"); V.wake(); } }); cardFit(); }
     if (!html) { cardEl.hidden = true; return cardEl; }
     cardEl.innerHTML = String(html); cardEl.hidden = false; return cardEl;
   };
+  // Жижиг/намхан 3D талбайд (утас) карт авсаархан болж, өндөр нь талбайн 44%-иас хэтрэхгүй
+  let cardW = 0, cardH = 0;
+  function cardFit(W = V.dom.clientWidth || 0, H = V.dom.clientHeight || 0) { if (!cardEl) return; cardW = W; cardH = H;
+    const sm = W > 0 && (W < 560 || H < 430); cardEl.classList.toggle("sm", sm); if (!sm) cardEl.classList.remove("min"); cardEl.style.maxHeight = sm ? Math.max(70, Math.round(H * 0.44)) + "px" : ""; }
   S.cardFor = (b) => {
     const d = typeof b === "string" ? B[b] : b?.data || B[b?.k]; if (!d || !d.m) return S.card(null);
     const rows = [["Радиус", fmt.num(d.r, 5) + " км"], ["Масс", fmt.sci(d.m, 4) + " кг"], ["Нягт", fmt.num(d.rho, 4) + " г/см³"], ["Таталцал", fmt.num(d.g, 3) + " м/с²"]];
@@ -1083,15 +1307,16 @@ function scene(X, o = {}) {
     modeBtn.title = fly ? "Тойрох горим руу (N)" : "Чөлөөт нислэг (N)"; listBtn.hidden = S.targets.length < 2;
   }
   // nav.distFmt(зай (нэгж), биет) → бичвэр; анхдагч нь S.unit-ээр метр болгож форматална
-  nav.distFmt = (d) => (S.unit ? fmt.dist(d * S.unit, 3) : "");
+  const distFmt0 = (d) => (S.unit ? fmt.dist(d * S.unit, 3) : ""); nav.distFmt = distFmt0;
+  const surfTxt = (b, d) => { const sfc = Math.max(0, d - b.r); return nav.distFmt === distFmt0 && !(sfc > b.r * 1e-6) ? "" : nav.distFmt(sfc, b); }; // камер биет дотор/гадаргуу дээр бол «0 см» гэж бичихгүй
   nav.speedFmt = (v) => (S.unit ? fmt.speed(v * S.unit, 3) : "");
   let infoT = 0, infoS = "";
   function updInfo(dt) {
     infoT -= dt; if (infoT > 0) return; infoT = 0.2;
     const b = nav.go ? nav.go.b : nav.mode === "orbit" ? nav.focus : nav.near; let s = "";
     if (nav.go) s = "<b>" + esc(b.n || "…") + "</b> руу нисэж байна";
-    else if (nav.mode === "fly") { const sp = nav.speedFmt(nav.speed); s = "<b>Нислэг</b>" + (sp ? " · " + sp : "") + (b && b.n ? " · " + esc(b.n) + (nav.distFmt(Math.max(0, b.dist - b.r), b) ? " хүртэл " + nav.distFmt(Math.max(0, b.dist - b.r), b) : "") : ""); }
-    else if (b && b.n) { const ds = nav.distFmt(Math.max(0, cc.distance - b.r), b); s = "<b>" + esc(b.n) + "</b>" + (ds ? " · гадаргаас " + ds : ""); }
+    else if (nav.mode === "fly") { const sp = nav.speedFmt(nav.speed); s = "<b>Нислэг</b>" + (sp ? " · " + sp : "") + (b && b.n ? " · " + esc(b.n) + (surfTxt(b, b.dist) ? " хүртэл " + surfTxt(b, b.dist) : "") : ""); }
+    else if (b && b.n) { const ds = surfTxt(b, !b.virtual && Number.isFinite(b.dist) && b.dist > 0 ? b.dist : cc.distance); s = "<b>" + esc(b.n) + "</b>" + (ds ? " · гадаргаас " + ds : ""); }
     if (s !== infoS) { infoS = s; infoEl.innerHTML = s; infoEl.hidden = !s; }
   }
   function openList() {
@@ -1187,6 +1412,9 @@ function scene(X, o = {}) {
   let realT = 0;
   V.onFrame((dt) => {
     if (S.dead) return; realT += dt;
+    if (lo) { perf.avg += (dt - perf.avg) * 0.06; const want = perf.force != null ? !!perf.force : perf.ok ? perf.avg < 0.031 : perf.avg < 0.0205;
+      if (want !== perf.ok) { if (++perf.n > (want ? 80 : 40) || perf.force != null) { perf.ok = want; perf.n = 0; if (want) fxAll(); } } else perf.n = 0;
+      const tk = perf.ok ? 1 : 0; if (perf.k !== tk) { perf.k = clamp(perf.k + (tk > perf.k ? dt : -dt) * 1.3, 0, 1); fxU.value = perf.k; if (perf.k === 0) fxAll(); V.wake(); } }
     { const fv = fovNow(); if (Math.abs(cam.fov - fv) > 0.01) { cam.fov = fv; cam.updateProjectionMatrix(); } }
     // хөвөгч эх: фокус биетийн шинэ байрлал
     if (nav.focus) fpos.copy(nav.focus.pos); else fpos.set(0, 0, 0);
@@ -1231,7 +1459,7 @@ function scene(X, o = {}) {
         биетийн ард «сүүл» болж бүдгэрнэ (trail).  S.ellipse(el {a,e,i,node,w} (нэгж = el.a), {scale, center: Vector3, …}) — Кеплерийн эллипс.
      S.line(цэгүүд [[x,y,z]…], {color, opacity, closed, parent}) · S.circle(r, {color, opacity, n, tilt/normal, center, parent})
      S.arrow(from, to, {color, head}) → {set(from, to), obj} · S.beam(from, to, {color, r, k}) (гэрлийн цацраг) · S.grid({r, rings: [..], spokes, color}) */
-  const orbits = [];
+  const orbits = [], arrows = [], q1v = new T.Vector3();
   S.orbit = (oo = {}) => {
     const n = oo.n || (lo ? 160 : 256), closed = oo.closed !== false, cnt = n + 1;
     const hi = new Float32Array(cnt * 3), lw = new Float32Array(cnt * 3), at = new Float32Array(cnt);
@@ -1260,6 +1488,10 @@ function scene(X, o = {}) {
     return S.orbit({ ...eo, at: (uu) => { const p = orbitPoint(el, uu * TAU); return [p[0] * sc + (cen ? cen.x : 0), p[2] * sc + (cen ? cen.y : 0), -p[1] * sc + (cen ? cen.z : 0)]; } });
   };
   S.line = (pts, lo2 = {}) => {
+    // subdiv: n — хэсэг бүрийг n хувааж зурна (нэг үзүүр нь камерын ард/маш хол байх урт шулуун зарим GPU-д зурагдахгүй); оройн тоо өөрчлөгдөхийг анхаар
+    if (lo2.subdiv > 1 && !lo2.segments && pts.length >= 2) { const q = [], m = Math.floor(lo2.subdiv), g = (p, i) => p[["x", "y", "z"][i]] ?? p[i]; const np = pts.length - (lo2.closed ? 0 : 1);
+      for (let i = 0; i < np; i++) { const p = pts[i], p2 = pts[(i + 1) % pts.length]; for (let k = 0; k < m; k++) { const t = k / m; q.push([g(p, 0) + (g(p2, 0) - g(p, 0)) * t, g(p, 1) + (g(p2, 1) - g(p, 1)) * t, g(p, 2) + (g(p2, 2) - g(p, 2)) * t]); } }
+      if (!lo2.closed) { const p = pts[pts.length - 1]; q.push([g(p, 0), g(p, 1), g(p, 2)]); } pts = q; }
     const a = new Float32Array(pts.length * 3); pts.forEach((p, i) => { a[i * 3] = p.x ?? p[0]; a[i * 3 + 1] = p.y ?? p[1]; a[i * 3 + 2] = p.z ?? p[2]; });
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(a, 3));
     const m = new T.LineBasicMaterial({ color: col(lo2.color || "#7f9cc4"), transparent: true, opacity: lo2.opacity ?? 0.6, depthWrite: false });
@@ -1272,10 +1504,21 @@ function scene(X, o = {}) {
   S.arrow = (from, to, ao = {}) => {
     const g = new T.Group(), c = col(ao.color || "#ffd166"), mt = new T.MeshBasicMaterial({ color: c, transparent: true, opacity: ao.opacity ?? 0.95, depthWrite: false });
     const sh = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 10, 1, true), mt), hd = new T.Mesh(new T.ConeGeometry(1, 1, 14), mt); sh.geometry.translate(0, 0.5, 0); hd.geometry.translate(0, 0.5, 0); g.add(sh, hd); g.renderOrder = 6; (ao.parent || root).add(g);
+    const A = { g, sh, hd, len: 1, w: 1, hl: 1, maxPx: ao.maxPx ?? 6, minPx: ao.minPx ?? 0.6 };
     const set = (a, b) => { v1.set(a.x ?? a[0], a.y ?? a[1], a.z ?? a[2]); v2.set(b.x ?? b[0], b.y ?? b[1], b.z ?? b[2]).sub(v1); const len = v2.length() || 1e-9, w = ao.width ?? len * 0.02, hl = Math.min(len * 0.3, (ao.head ?? 4) * w);
-      g.position.copy(v1); g.quaternion.setFromUnitVectors(Y, v2.divideScalar(len)); sh.scale.set(w, len - hl, w); hd.scale.set(w * 2.6, hl, w * 2.6); hd.position.y = len - hl; V.wake(); };
-    set(from, to); return { obj: g, set, mat: mt };
+      g.position.copy(v1); g.quaternion.setFromUnitVectors(Y, v2.divideScalar(len)); sh.scale.set(w, len - hl, w); hd.scale.set(w * 2.6, hl, w * 2.6); hd.position.y = len - hl; A.len = len; A.w = w; A.hl = hl; V.wake(); };
+    set(from, to); arrows.push(A); return { obj: g, set, mat: mt };
   };
+  // Сумны бүдүүн нь дэлгэц дээр minPx…maxPx (радиус, px)-д багтана: камер руу чиглэсэн/ойр сум бүдүүн саваа болохгүй, алсынх алга болохгүй
+  S.onRender((c) => {
+    for (let i = arrows.length - 1; i >= 0; i--) { const A = arrows[i], g = A.g; if (!g.parent || !g.visible) continue;
+      const e = g.matrixWorld.elements, ws = Math.hypot(e[4], e[5], e[6]) || 1; v1.set(e[12], e[13], e[14]); v2.set(e[4], e[5], e[6]).multiplyScalar(A.len).add(v1); // сүүл, үзүүр (дэлхийн координат)
+      v3.copy(v2).sub(v1); const L2 = v3.lengthSq() || 1e-20, t = clamp(v3.dot(q1v.copy(c.position).sub(v1)) / L2, 0, 1); v3.multiplyScalar(t).add(v1);
+      const d = Math.max(v3.distanceTo(c.position), c.near * 1.5), pxr = (A.w * ws * F.px) / d, k = clamp(pxr, A.minPx, A.maxPx) / Math.max(pxr, 1e-9);
+      const w = A.w * k, hl = k > 1 ? Math.min(A.len * 0.45, A.hl * k) : A.hl;
+      if (Math.abs(A.sh.scale.x - w) > w * 0.01 || Math.abs(A.hd.scale.y - hl) > hl * 0.01) { A.sh.scale.set(w, A.len - hl, w); A.hd.scale.set(w * 2.6, hl, w * 2.6); A.hd.position.y = A.len - hl;
+        A.sh.updateMatrix(); A.hd.updateMatrix(); A.sh.matrixWorld.multiplyMatrices(g.matrixWorld, A.sh.matrix); A.hd.matrixWorld.multiplyMatrices(g.matrixWorld, A.hd.matrix); } }
+  });
   S.beam = (from, to, bo = {}) => {
     const mt = new T.MeshBasicMaterial({ color: col(bo.color || "#fff2b0").multiplyScalar(bo.k ?? 1.6), transparent: true, opacity: bo.opacity ?? 0.7, blending: T.AdditiveBlending, depthWrite: false });
     const m = new T.Mesh(new T.CylinderGeometry(1, 1, 1, 8, 1, true), mt); m.geometry.translate(0, 0.5, 0); (bo.parent || root).add(m);
@@ -1307,7 +1550,7 @@ function scene(X, o = {}) {
     const N = 256, cv = document.createElement("canvas"); cv.width = cv.height = N; const cx = cv.getContext("2d"), im = cx.createImageData(N, N), nz = noise3(9137), h = N / 2;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const vx = x >= h ? 1 : 0, vy = y >= h ? 1 : 0, u = ((x % h) + 0.5) / h * 2 - 1, v = ((y % h) + 0.5) / h * 2 - 1, r = Math.hypot(u, v), vr = vx + vy * 2;
-      const f = nz(u * 2.2 + vr * 11, v * 2.2 + vr * 7, vr * 3.1, 5), fall = Math.pow(clamp(1 - r, 0, 1), vr === 0 ? 1.4 : 1.1), a = clamp(fall * (vr === 0 ? 0.9 + 0.2 * f : 0.25 + 1.5 * f * f) * (vr === 3 ? sstep(0.35, 0.6, f) * 1.6 : 1), 0, 1);
+      const f = nz(u * 2.2 + vr * 11, v * 2.2 + vr * 7, vr * 3.1, 5), fall = Math.pow(clamp(1 - r * r, 0, 1), vr === 0 ? 3 : 2.2), a = clamp(fall * (vr === 0 ? 0.9 + 0.2 * f : 0.25 + 1.5 * f * f) * (vr === 3 ? sstep(0.35, 0.6, f) * 1.6 : 1), 0, 1);
       const i = (y * N + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = a * 255; im.data[i + 3] = 255;
     }
     cx.putImageData(im, 0, 0); puffTx = new T.CanvasTexture(cv); puffTx.colorSpace = T.NoColorSpace; puffTx.flipY = false; puffTx.needsUpdate = true; texs.add(puffTx); return puffTx;
@@ -1323,7 +1566,7 @@ function scene(X, o = {}) {
     for (let i = 0; i < n; i++) { iPar[i * 4 + 1] = rnd() * TAU; iPar[i * 4 + 2] = 1; iPar[i * 4 + 3] = Math.floor(rnd() * 4) / 4 + 0.125 + Math.floor(rnd() * 90); iPar[i * 4] = 1; iCol[i * 3] = iCol[i * 3 + 1] = iCol[i * 3 + 2] = 1; if (po.at) set(i, po.at(i, rnd) || {}); }
     const aP = new T.InstancedBufferAttribute(iPos, 3), aR = new T.InstancedBufferAttribute(iPar, 4), aC = new T.InstancedBufferAttribute(iCol, 3); g.setAttribute("iPos", aP); g.setAttribute("iPar", aR); g.setAttribute("iCol", aC);
     const u = { uTex: { value: puffTex() }, uGain: { value: po.gain ?? 1 }, uDark: { value: po.dark ? 1 : 0 }, uFade: { value: new T.Vector2(...(po.fade || [0.25, 1.3])) }, uTime: { value: 0 }, uSpin: { value: po.spin ?? 0 }, uScale: { value: 1 } };
-    const mt = new T.ShaderMaterial({ vertexShader: VS_PUFF, fragmentShader: FS_PUFF, uniforms: u, transparent: true, depthWrite: false, blending: po.dark ? T.NormalBlending : T.AdditiveBlending });
+    const mt = new T.ShaderMaterial({ vertexShader: VS_PUFF, fragmentShader: FS_PUFF, uniforms: u, transparent: true, depthWrite: false, ...(po.dark ? { blending: T.NormalBlending } : ADD) });
     const mesh = new T.Mesh(g, mt); mesh.frustumCulled = false; mesh.renderOrder = po.order ?? (po.dark ? 8 : 7); (po.parent || root).add(mesh);
     mesh.onBeforeRender = () => { u.uTime.value = S.t; };
     return { mesh, n, u, set, commit: () => { aP.needsUpdate = aR.needsUpdate = aC.needsUpdate = true; V.wake(); } };
@@ -1376,8 +1619,8 @@ function scene(X, o = {}) {
   function discPoints(pol, pc, ss, po = {}) {
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(pol.length), 3)); g.setAttribute("aPol", new T.BufferAttribute(pol, 3)); g.setAttribute("color", new T.BufferAttribute(pc, 3)); g.setAttribute("aSize", new T.BufferAttribute(ss, 1));
     const dpr = ren?.getPixelRatio?.() || 1, cl = po.clamp || [1.2, 14], rt = po.rot || [0, 1, 0];
-    const u = { uRot: { value: new T.Vector4(rt[0], rt[1], rt[2], 0) }, uPx: { value: 1000 }, uGain: { value: po.gain ?? 1 }, uClamp: { value: new T.Vector2(cl[0] * dpr, cl[1] * dpr) }, uFloor: { value: po.floor ?? 0 } };
-    const m = new T.Points(g, new T.ShaderMaterial({ vertexShader: VS_DISC, fragmentShader: FS_DISC, uniforms: u, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+    const u = { uRot: { value: new T.Vector4(rt[0], rt[1], rt[2], 0) }, uPx: { value: 1000 }, uGain: { value: po.gain ?? 1 }, uClamp: { value: new T.Vector3(cl[0] * dpr, cl[1] * dpr, (po.minPx ?? (lo ? 0 : 2.0)) * dpr) }, uFloor: { value: po.floor ?? 0 } };
+    const m = new T.Points(g, new T.ShaderMaterial({ vertexShader: VS_DISC, fragmentShader: lo ? FS_DISC0 : FS_DISC, uniforms: u, vertexColors: true, transparent: true, ...ADD, depthWrite: false }));
     m.frustumCulled = false; m.renderOrder = po.order ?? 6; (po.parent || root).add(m); m.onBeforeRender = (r) => { u.uPx.value = F.px * r.getPixelRatio(); };
     return { points: m, u, n: ss.length, setTime: (t) => { u.uRot.value.w = t; V.wake(); } };
   }
@@ -1428,8 +1671,8 @@ function scene(X, o = {}) {
     for (let i = 0; i < N; i++) { let x, y, z; for (let k = 0; k < 200; k++) { const a = rnd() * TAU, c = rnd() * 2 - 1, s = Math.sqrt(1 - c * c); x = s * Math.cos(a); y = c * (wo.flat ?? 1); z = s * Math.sin(a); const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l; if (!cd || x * cd.x + y * cd.y + z * cd.z >= ca) break; }
       dir[i * 3] = x; dir[i * 3 + 1] = y; dir[i * 3 + 2] = z; ph[i * 2] = rnd(); ph[i * 2 + 1] = (wo.speed ?? 0.15) * (0.7 + 0.6 * rnd()); }
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute("aDir", new T.BufferAttribute(dir, 3)); g.setAttribute("aPh", new T.BufferAttribute(ph, 2));
-    const u = { uTime: { value: 0 }, uRange: { value: new T.Vector2(wo.rMin || 1, wo.rMax || 10) }, uPx: { value: 1000 }, uSize: { value: wo.size || (wo.rMax || 10) * 0.004 }, uCol: { value: col(wo.color || "#ffe9b0") }, uGain: { value: wo.gain ?? 0.8 } };
-    const m = new T.Points(g, new T.ShaderMaterial({ vertexShader: VS_WIND, fragmentShader: FS_DISC, uniforms: u, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+    const u = { uTime: { value: 0 }, uRange: { value: new T.Vector2(wo.rMin || 1, wo.rMax || 10) }, uPx: { value: 1000 }, uSize: { value: wo.size || (wo.rMax || 10) * 0.004 }, uCol: { value: col(wo.color || "#ffe9b0") }, uGain: { value: wo.gain ?? 0.8 }, uPs: { value: new T.Vector2(lo ? 1.5 : 2.4, lo ? 6 : 7) } };
+    const m = new T.Points(g, new T.ShaderMaterial({ vertexShader: VS_WIND, fragmentShader: lo ? FS_DISC0 : FS_DISC, uniforms: u, transparent: true, ...ADD, depthWrite: false }));
     m.frustumCulled = false; m.renderOrder = 6; (wo.parent?.g || wo.parent || root).add(m); m.onBeforeRender = (r) => { u.uPx.value = F.px * r.getPixelRatio(); u.uTime.value = S.t; };
     return { points: m, u };
   };
@@ -1532,16 +1775,18 @@ function scene(X, o = {}) {
     panelTx = new T.CanvasTexture(cv); panelTx.colorSpace = T.SRGBColorSpace; panelTx.wrapS = panelTx.wrapT = T.RepeatWrapping; texs.add(panelTx); return panelTx;
   }
   const hwMesh = (g, m) => new T.Mesh(g, m || S.hw.M.white);
+  // Сансрын хөлгийн будаг: хагас гялгар (clearcoat 0.3, барзгар лак) — толин гялбаа нь хавтгай нүүрийг hi-д цав цагаан болгодоггүй; металлын хувь бага тул сүүдэрт хар болохгүй
+  const hwPaint = (hex, rough = 0.5) => { const m = V.M.paint(hex, { rough, metal: 0.12, clear: 0.3 }); if (!m.userData.sgs) { m.userData.sgs = 1; m.clearcoatRoughness = 0.34; m.envMapIntensity = 0.9; } return m; };
   S.hw = {
     M: Object.defineProperties({}, {
       foil: { get: hwMat("foil", () => new T.MeshStandardMaterial({ color: col("#c9963a"), metalness: 1, roughness: 0.32, normalMap: foilNormal(), normalScale: new T.Vector2(0.4, 0.4) })) },
       silver: { get: hwMat("silver", () => new T.MeshStandardMaterial({ color: col("#cfd3d8"), metalness: 1, roughness: 0.3, normalMap: foilNormal(), normalScale: new T.Vector2(0.7, 0.7) })) },
-      white: { get: hwMat("white", () => V.M.paint("#eef0f2", { rough: 0.55 })) }, alu: { get: hwMat("alu", () => V.M.alu()) }, steel: { get: hwMat("steel", () => V.M.steel()) },
+      white: { get: hwMat("white", () => hwPaint("#eef0f2", 0.55)) }, alu: { get: hwMat("alu", () => V.M.alu()) }, steel: { get: hwMat("steel", () => V.M.steel()) },
       dark: { get: hwMat("dark", () => V.M.plastic("#17191d", 0.6)) }, nozzle: { get: hwMat("nozzle", () => V.M.metal("#4a4038", 0.45)) }, mirror: { get: hwMat("mirror", () => V.M.chrome()) },
       gold: { get: hwMat("gold", () => V.M.metal("#e0b04a", 0.18)) }, glass: { get: hwMat("glass", () => V.M.glass({ tint: "#9fc4e8", opacity: 0.35 })) },
       panel: { get: hwMat("panel", () => new T.MeshStandardMaterial({ map: panelTex(), metalness: 0.6, roughness: 0.28, side: T.DoubleSide })) },
     }),
-    paint: (hex, rough = 0.5) => V.M.paint(hex, { rough }),
+    paint: (hex, rough = 0.5) => hwPaint(hex, rough),
     cyl: (r, h, m, c = {}) => { const g = new T.CylinderGeometry(c.r2 ?? r, r, h, c.seg || 40, 1, !!c.open); g.translate(0, h / 2, 0); const ms = hwMesh(g, m); if (c.open) ms.material = ms.material.clone(), ms.material.side = T.DoubleSide; return ms; },
     cone: (r, h, m, c = {}) => { const g = new T.ConeGeometry(r, h, c.seg || 40); g.translate(0, h / 2, 0); return hwMesh(g, m); },
     box: (w, h, d, m) => { const g = new T.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); return hwMesh(g, m); },
@@ -1625,7 +1870,7 @@ function scene(X, o = {}) {
     if (S.dead) return; S.dead = true;
     for (const f of offs) { try { f(); } catch {} } if (CUR.S === S) CUR.S = null;
     homeBtn?.removeEventListener("click", onHome);
-    for (const t of texs) { try { t.dispose(); } catch {} } texs.clear(); puffTx = panelTx = foilTx = null;
+    for (const t of texs) { try { t.dispose(); } catch {} } texs.clear(); puffTx = panelTx = foilTx = grainTx = null;
     try { blank.dispose(); sphere.dispose(); quad.dispose(); glintGeo.dispose(); } catch {}
     anims.length = 0; hooks.length = 0; orbits.length = 0; S.bodies.length = 0; S.targets.length = 0;
     try { V.dispose(); } catch {}
@@ -1686,6 +1931,7 @@ function demo(X, name) {
   return lab(X, { title: "Kit үзүүлэн: " + name, scene: { unit: hwd ? 1 : name === "galaxy" ? 3e19 : name === "nebula" ? 1e16 : 1e7, hardware: hwd, sky: { mw: 0.6 } } }, (S) => { (demos[name] || demos.planets)(S); return { goal: "Сансрын kit-ийн үүсгэгчийн үзүүлэн.", read: () => [["Горим", S.nav.mode], ["Чанар", S.q]] }; });
 }
 
-window.SGSpace = { get cur() { return CUR.S; }, GLSL: { NOISE: GL_NOISE, END: GL_END, VIEW_VS: VS_VIEW, EQUV: GL_EQUV }, scene, lab, demo, demos, C, B, EL, PLANETS, DWARFS, STARS, SPEC, EXO, CONST, fmt, rng, gauss, clamp, lerp, sstep, esc, TAU, D2R, R2D,
+// Үзүүлэн (demos) нь зөвхөн хөгжүүлэлтийн горимд (?labdev → window.SGLabDev) нээгдэнэ: энгийн хэрэглэгч localStorage.spkdemo тавьсан ч хоосон жагсаалт авна
+window.SGSpace = { get cur() { return CUR.S; }, GLSL: { NOISE: GL_NOISE, END: GL_END, VIEW_VS: VS_VIEW, EQUV: GL_EQUV, BILL_VS: VS_BILL, DISP: GL_DISP }, scene, lab, demo, get demos() { return window.SGLabDev ? demos : {}; }, C, B, EL, PLANETS, DWARFS, STARS, SPEC, EXO, CONST, fmt, rng, gauss, clamp, lerp, sstep, esc, TAU, D2R, R2D,
   keplerE, elementsAt, orbitPoint, orbitXYZ, helio, moonGeo, jdOf, jdNow, jdDate, gmst, eq2three, ecl2three, tempRGB, bv2T, starData, loadImg };
 })();

@@ -210,7 +210,9 @@ MODES.m03 = { title: "Хар нүхний таталцлын орон", scene: {
   const balls = []; for (let i = 0; i < NB; i++) balls.push(dot(S, 0.13, "#7dd3fc", 64)); const link = trail(S, NB, "#e2e8f0", 0.9, 63); for (let i = 0; i < NB; i++) link.push(0, 0, 0);
   const cpos = new T.Vector3(), lpos = new T.Vector3(), lab = S.mark(() => lpos, ""), thr = over(S.circle(1, { color: "#ef4444", opacity: 0.9, n: 128 }), 61, false), tpos = new T.Vector3(), tmark = S.mark(() => (thr.visible ? tpos : null), "10 g хязгаар", { color: "#fca5a5" });
   S.target({ k: "body", n: "Туршилтын бие", pos: cpos, r: 0.6 });
-  let rsM = RSM * 10, r = 6, fall = null, broke = false, ltxt = "", mi = 0, masses = {}; S.clock.text = () => (fall ? "Биеийн цаг τ = " + tf(fall.tau * rsM / CC) : "rₛ = " + fmt.dist(rsM));
+  let rsM = RSM * 10, r = 6, fall = null, broke = false, ltxt = "", mi = 0, masses = {}, PM = {};
+  const put = (i, x, y) => { const m = PM[i] = PM[i] || new Map(); m.set(x, y); X.plotSet(i, [...m].sort((a, b) => a[0] - b[0])); };   // Δa(r) нь r-ийн функц: масс бүрийн цэгийг r-ээр эрэмбэлнэ (хэмжилт + уналт нэг муруй, зигзаггүй)
+  S.clock.text = () => (fall ? "Биеийн цаг τ = " + tf(fall.tau * rsM / CC) : "rₛ = " + fmt.dist(rsM));
   const gAt = (rr) => CC * CC / (2 * rsM) / (rr * rr * Math.sqrt(Math.max(1 - 1 / rr, 1e-9))), tid = (rr) => CC * CC * (+X.p.L || 2) / (rsM * rsM * rr * rr * rr), rbreak = () => Math.cbrt(CC * CC * (+X.p.L || 2) / (rsM * rsM * GLIM * G0));
   function setup() { rsM = RSM * (+X.p.M || 10); S.unit = rsM; mi = Math.max(0, M5.findIndex((m) => m[0] === +X.p.M)); const rb = rbreak(); thr.visible = rb > 1.02 && rb < RM; if (thr.visible) { thr.scale.setScalar(rb); thr.position.y = wy(rb); tpos.set(0, wy(rb), rb); }
     S.card("<h5>" + mname(+X.p.M) + " M☉ хар нүх</h5><table><tr><td>rₛ</td><td>" + fmt.dist(rsM) + "</td></tr><tr><td>Хаяан дээрх Δa (" + (+X.p.L || 2) + " м)</td><td>" + fmt.sci(tid(1) / G0, 3) + " g</td></tr><tr><td>10 g хязгаарын радиус</td><td>" + (rb > 1 ? fmt.num(rb, 3) + " rₛ" : "хаяаны дотор") + "</td></tr></table><small>" + (rb > 1 ? "Бие хаяанд хүрэхээс өмнө сунаж тасарна" : "Хаяаг бүтнээрээ давна") + "</small>"); }
@@ -222,7 +224,7 @@ MODES.m03 = { title: "Хар нүхний таталцлын орон", scene: {
     const s = "Δa = " + (da >= 1e4 || da < 1e-3 ? fmt.sci(da, 2) : fmt.num(da, 3)) + " g"; if (s !== ltxt) { ltxt = s; lab.set(s); }
   }
   const status = (rr) => (tid(rr) / G0 > GLIM ? (broke || fall ? "Задарсан («спагетти»)" : "Тэсвэрлэх хязгаар давсан") : tid(rr) / G0 > 1 ? "Мэдрэгдэхүйц сунгалт" : "Аюулгүй");
-  function rec(rr, tag) { const da = tid(rr) / G0; X.row([mname(+X.p.M), tag || n3(rr, 4), fmt.num(rr * rsM / 1e3, 4), fmt.sci(gAt(Math.max(rr, 1.0005)), 3), da >= 1e4 || da < 1e-3 ? fmt.sci(da, 3) : fmt.num(da, 3), status(rr)]); X.plot(mi, n3(rr, 4), +da.toPrecision(4)); masses[mi] = 1;
+  function rec(rr, tag) { const da = tid(rr) / G0; X.row([mname(+X.p.M), tag || n3(rr, 4), fmt.num(rr * rsM / 1e3, 4), fmt.sci(gAt(Math.max(rr, 1.0005)), 3), da >= 1e4 || da < 1e-3 ? fmt.sci(da, 3) : fmt.num(da, 3), status(rr)]); put(mi, n3(rr, 4), +da.toPrecision(4)); masses[mi] = 1;
     const n = X.rows ? X.rows.length : 0; if (n >= 2) X.step(1); if (Object.keys(masses).length >= 2) X.step(3);
     if (n >= 5 && Object.keys(masses).length >= 3) { X.step(4); X.result("Хар нүхний ойролцоо хамгийн аюултай нь таталцал өөрөө биш, түүний <b>зөрүү</b> буюу түрлэгийн хүч: Δa = 2GM·L/r³. Хаяан дээр Δa ∝ 1/M² тул <b>жижиг</b> хар нүх илүү «хэрцгий»: 10 M☉-ийн хаяанд хүрэхээс олон мянган км өмнө бие утас шиг сунаж тасарна («спагеттижилт»), харин M87* шиг аварга хар нүхний хаяаг юу ч мэдрэлгүй давна. Хонхрын хэлбэр w(r) = 2√(rₛ(r − rₛ)) бүх масст ижил — зөвхөн масштаб өөр."); } }
   return {
@@ -235,7 +237,7 @@ MODES.m03 = { title: "Хар нүхний таталцлын орон", scene: {
     actions: [{ k: "rec", n: "Хэмжих", pri: true, icon: "plus" }, { k: "drop", n: "Унагах", icon: "drop" }],
     chart: { x: "r / rₛ", y: "Түрлэгийн хурдатгал Δa, g", type: "both", logy: true, series: M5.map((m) => ({ n: mname(m[0]) + " M☉", c: m[2] })), lines: [{ y: GLIM, n: "тэсвэрлэх хязгаар ≈ 10 g", c: "#ef4444" }] },
     cols: ["M, M☉", "r / rₛ", "r, км", "g, м/с²", "Δa, g", "Төлөв"],
-    reset() { masses = {}; fall = null; broke = false; r = +X.p.r || 6; setup(); vis(); S.frame({ center: [0, 3.2, 0], w: 36, h: 15, dir: [0.2, 0.5, 1] }); },
+    reset() { masses = {}; PM = {}; fall = null; broke = false; r = +X.p.r || 6; setup(); vis(); S.frame({ center: [0, 3.2, 0], w: 36, h: 15, dir: [0.2, 0.5, 1] }); },
     onParam(k, v) { fall = null; broke = false; r = +X.p.r; if (k === "M" || k === "L") { setup(); X.step(3); } else X.step(0); vis(); },
     onAction(k) {
       if (k === "rec") { if (fall) return; rec(r); return; }
@@ -245,7 +247,7 @@ MODES.m03 = { title: "Хар нүхний таталцлын орон", scene: {
       if (!fall) return; let rem = Math.min(dt, 0.1) * fall.k;
       while (rem > 1e-9) { const h = Math.min(rem, 0.01 * r * r); rem -= h; r -= Math.sqrt(Math.max(1 / r - 1 / fall.r0, 1e-7)) * h; fall.tau += h; if (r <= 1) { r = 1; break; } }
       if (!broke && tid(r) / G0 > GLIM) broke = true;
-      if (fall.lastR - r > 0.06 * r || r <= 1) { fall.lastR = r; X.plot(mi, n3(r, 4), +(tid(r) / G0).toPrecision(4)); }
+      if (fall.lastR - r > 0.06 * r || r <= 1) { fall.lastR = r; put(mi, n3(r, 4), +(tid(r) / G0).toPrecision(4)); }
       if (r <= 1) { const tau = fall.tau; rec(1, "1 (хаяа)"); X.note((broke ? "Бие хаяанд хүрэхээс өмнө задарлаа. " : "Бие хаяаг бүтнээрээ давлаа. ") + "Уналтын хугацаа (биеийн цагаар): " + tf(tau * rsM / CC)); fall = null; broke = false; r = +X.p.r; }
       vis();
     },
@@ -411,9 +413,9 @@ MODES.m06 = { title: "Оддын масстай хар нүх", scene: { unit: 1
   const vr = () => d[7] - Ktrue * Math.cos(th);      // одны радиал хурд (эерэг — холдож байна): одны хурд = −a₁ω·u′, ажиглагчийн чиглэл (0, cos i, sin i)
   function solve(f, M2, inc) { let lo = 0, hi = 1e4; const si = Math.sin(inc); for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (Math.pow(m * si, 3) / ((m + M2) * (m + M2)) < f) lo = m; else hi = m; } return (lo + hi) / 2; }
   return {
-    goal: "Хар нүх харагдахгүй — тэгвэл түүнийг яаж «жинлэх» вэ? Рентген хос одны <b>харагдах дагуул од</b> үл үзэгдэх хамтрагчаа тойрон эргэхэд спектрийн шугам нь Доплерын шилжилтээр хэлбэлзэнэ. Радиал хурдны муруйг хэмжиж, хамтрагчийн массыг тооцоод нейтрон одны дээд хязгаар (≈ 3 M☉)-аас хүнд эсэхийг шалгана.",
+    goal: "Хар нүх харагдахгүй — тэгвэл түүнийг яаж «жинлэх» вэ? Рентген хос одны <b>харагдах дагуул од</b> үл үзэгдэх хамтрагчаа тойрон эргэхэд спектрийн шугам нь Доплерийн шилжилтээр хэлбэлзэнэ. Радиал хурдны муруйг хэмжиж, хамтрагчийн массыг тооцоод нейтрон одны дээд хязгаар (≈ 3 M☉)-аас хүнд эсэхийг шалгана.",
     kit: ["Рентген хос од (4 бодит систем, бодит масштаб)", "Спектрометр: Hα шугам (656.281 нм), ±2% алдаатай", "Секунд хэмжигч (тойрох үе)", "Тооцоолуур: массын функц f(M)", "Лавлах: одны масс M₂ (спектрийн ангиас), хазайлт i (гэрлийн муруйгаас)"],
-    theory: "<b>Доплерын шилжилт:</b> v<sub>r</sub> = c·(λ − λ₀)/λ₀. Тойрог замд v<sub>r</sub> = γ + K·sin(2π·фаз).<br><b>Массын функц:</b> f(M) = P·K³ / (2πG) = (M₁·sin i)³ / (M₁ + M₂)² — зөвхөн хэмжигдэх P, K-аас гарна; хамтрагчийн массын <b>доод хязгаар</b>.<br>M₂ ба i мэдэгдвэл M₁-ийг бодож олно.<br>Нейтрон одны масс ≈ 3 M☉-ээс хэтэрч чадахгүй (Толмен–Оппенгеймер–Волковын хязгаар). Үл үзэгдэх, авсаархан, 3 M☉-ээс хүнд бие → <b>хар нүх</b>.<br>Од Рошийн хөндийгөө дүүргэж, хий L1 цэгээр урсан аккрецийн диск үүсгэнэ — рентген цацрагийн эх үүсвэр.",
+    theory: "<b>Доплерийн шилжилт:</b> v<sub>r</sub> = c·(λ − λ₀)/λ₀. Тойрог замд v<sub>r</sub> = γ + K·sin(2π·фаз).<br><b>Массын функц:</b> f(M) = P·K³ / (2πG) = (M₁·sin i)³ / (M₁ + M₂)² — зөвхөн хэмжигдэх P, K-аас гарна; хамтрагчийн массын <b>доод хязгаар</b>.<br>M₂ ба i мэдэгдвэл M₁-ийг бодож олно.<br>Нейтрон одны масс ≈ 3 M☉-ээс хэтэрч чадахгүй (Толмен–Оппенгеймер–Волковын хязгаар). Үл үзэгдэх, авсаархан, 3 M☉-ээс хүнд бие → <b>хар нүх</b>.<br>Од Рошийн хөндийгөө дүүргэж, хий L1 цэгээр урсан аккрецийн диск үүсгэнэ — рентген цацрагийн эх үүсвэр.",
     safety: "Тойрог замыг тойрог гэж үзсэн. Дискийг харагдахуйцаар зурсан (дотоод ирмэгийг томруулсан); хар нүх өөрөө энэ масштабт цэг (rₛ ≈ 20–60 км). Одны нулимс хэлбэрийн гажилтыг зураагүй. Cyg X-1-д бодисын ихэнх нь одны салхиар дамждаг.",
     steps: ["Системийг сонгож, од ба хар нүх ерөнхий массын төвөө тойрохыг ажигла. Цэнхэр сум — Дэлхий рүү чиглэл.", "Тойргийн янз бүрийн фазад «Спектр авах»-ыг 8-аас доошгүй удаа дарж v<sub>r</sub>-ийг бүртгэ.", "«Үе T хэмжих»-ээр нэг бүтэн тойролтын хугацааг хэмж.", "«Масс тооцох»-ыг дарж K, f(M), хар нүхний массыг гарга.", "Өөр системд давтаж, бүгд 3 M☉-ээс хүнд эсэхийг шалга."],
     params: [{ k: "sys", n: "Систем", opts: Object.keys(XRB).map((k) => [k, XRB[k][0]]), v: "cyg" }, { k: "speed", n: "Нэг тойролтын хугацаа", opts: [[6, "6 с"], [12, "12 с"], [30, "30 с"], [0, "Зогсоох"]], v: 6 }],
@@ -523,7 +525,7 @@ MODES.m08 = { title: "Хар нүхний эргэлт", scene: { unit: RSM * 10
   const iring = over(S.circle(1, { color: "#34d399", opacity: 0.95, n: 160 }), 61, false), ip = new T.Vector3(), im = S.mark(() => ip, "ISCO", { color: "#6ee7b7" }), em = S.mark(new T.Vector3(-1.5, 0.75, 0), "Эргосфер", { color: "#c4b5fd" }), hm = S.mark(() => hp, "Хаяа r₊", { color: "#fca5a5" }), hp = new T.Vector3();
   const dust = []; for (let i = 0; i < ND; i++) dust.push({ d: dot(S, 0.11, "#7dd3fc", 64), tr: trail(S, 700, "#7dd3fc", 0.8, 62), r: R0, ph: 0, ph0: 0, w: null });
   for (const q of dust) { q.d.material.depthTest = false; q.d.visible = false; }
-  let K = kerr(0.9, false), rsM = RSM * 10, run = null, spinPh = 0, wind = null, tsim = 0, recd = {}, itxt = "";
+  let K = kerr(0.9, false), rsM = RSM * 10, run = null, spinPh = 0, wind = null, tsim = 0, recd = {}, itxt = "", PE = [new Map(), new Map()];   // η(a*) — a*-аар эрэмбэлсэн, давхардалгүй цуваа
   S.clock.text = () => "Алсын цаг t = " + tf(tsim * rsM / CC);
   function setup() {
     const as = clamp(+X.p.a, 0, 0.998), retro = X.p.dir === "retro"; K = kerr(as, retro); rsM = RSM * +X.p.M; S.unit = rsM; const p = eg.attributes.position, al2 = K.al * K.al;
@@ -537,7 +539,7 @@ MODES.m08 = { title: "Хар нүхний эргэлт", scene: { unit: RSM * 10
   function release() { stopDust(); run = { t: 0, done: false }; tsim = 0; dust.forEach((q, i) => { q.r = R0; q.ph = q.ph0 = (i / ND) * TAU; q.w = null; q.d.visible = true; q.last = -1; }); X.step(1); }
   function rec() {
     const as = clamp(+X.p.a, 0, 0.998), retro = X.p.dir === "retro"; X.row([as.toFixed(3), retro ? "эсрэг" : "дагуу", n3(K.rp, 3), n3(K.isco, 3), +(K.eta * 100).toFixed(1), wind == null ? "—" : +wind.toFixed(1), as > 0 ? fmt.num(K.om * CC / rsM / TAU, 3) : "0"]);
-    X.plot(retro ? 1 : 0, +as.toFixed(3), +(K.eta * 100).toFixed(2)); recd[as.toFixed(2) + (retro ? "r" : "p")] = 1; const n = Object.keys(recd).length; if (n >= 2) X.step(2); if (Object.keys(recd).some((k) => k.endsWith("r"))) X.step(3);
+    { const i = retro ? 1 : 0; PE[i].set(+as.toFixed(3), +(K.eta * 100).toFixed(2)); X.plotSet(i, [...PE[i]].sort((a, b) => a[0] - b[0])); } recd[as.toFixed(2) + (retro ? "r" : "p")] = 1; const n = Object.keys(recd).length; if (n >= 2) X.step(2); if (Object.keys(recd).some((k) => k.endsWith("r"))) X.step(3);
     if (n >= 4) { X.step(4); X.result("Хар нүх эргэх тусам <b>хаяа багасаж</b> (rₛ → ½ rₛ), түүний гадна <b>эргосфер</b> үүснэ: тэнд орон-цаг өөрөө чирэгдэн эргэдэг тул ямар ч бие зогсож чадахгүй. Дагуу эргэх дискийн дотоод ирмэг (ISCO) 3 rₛ-ээс 0.5 rₛ хүртэл ойртож, бодис илүү гүн унахын хэрээр <b>АҮК 5.7%-иас 42% хүртэл</b> өснө — квазарууд ийм учраас тийм хүчтэй гэрэлтдэг. Эсрэг эргэх дискийн ISCO харин 4.5 rₛ хүртэл холдож, АҮК 3.8% болж буурна. Одон орон судлаачид ISCO-г рентген спектрээс хэмжиж хар нүхний эргэлтийг тодорхойлдог."); } }
   return {
     goal: "Бодит хар нүхнүүд <b>эргэдэг</b> (Керрийн хар нүх). Эргэлтийн параметр a*-г 0-ээс 0.998 хүртэл өөрчилж, үйл явдлын хаяа, эргосфер, дискийн дотоод ирмэг (ISCO), энерги ялгаруулах үр ашиг хэрхэн өөрчлөгдөхийг хэмжинэ; тоосны бөөмс унагаж <b>орон-цагийн чирэгдлийг</b> нүдээр харна.",
@@ -550,7 +552,7 @@ MODES.m08 = { title: "Хар нүхний эргэлт", scene: { unit: RSM * 10
     actions: [{ k: "rec", n: "Бүртгэх", pri: true, icon: "plus" }, { k: "dust", n: "Тоос унагах", icon: "drop" }],
     chart: { x: "Эргэлтийн параметр a*", y: "АҮК η, %", type: "both", xr: [0, 1], series: [{ n: "дагуу эргэх диск", c: "#16a34a" }, { n: "эсрэг эргэх диск", c: "#dc2626" }] },
     cols: ["a*", "Диск", "r₊ / rₛ", "ISCO / rₛ", "η, %", "Чирэгдэл, °", "Хаяаны эргэлт, Гц"],
-    reset() { recd = {}; spinPh = 0; tsim = 0; stopDust(); setup(); S.frame({ center: [0, 0, 0], w: 13, h: 7, dir: [0.1, 0.5, 1] }); },
+    reset() { recd = {}; PE = [new Map(), new Map()]; spinPh = 0; tsim = 0; stopDust(); setup(); S.frame({ center: [0, 0, 0], w: 13, h: 7, dir: [0.1, 0.5, 1] }); },
     onParam(k) { if (k === "a") { stopDust(); X.step(0); } setup(); },
     onAction(k) { if (k === "rec") rec(); else release(); },
     tick(dt) {

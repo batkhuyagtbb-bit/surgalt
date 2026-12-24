@@ -147,7 +147,9 @@ MODES.m02 = { title: "Хар нүхний мөргөлдөөн", scene: { unit: 
   const sheet = new T.Mesh(new T.PlaneGeometry(2 * HALF, 2 * HALF, SEG, SEG).rotateX(-Math.PI / 2), new T.ShaderMaterial({ vertexShader: VS_SHEET, fragmentShader: FS_SHEET, uniforms: U, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
   sheet.frustumCulled = false; sheet.renderOrder = 55; S.root.add(sheet);
   const tr1 = trail(S, 2600, "#fdba74", 0.85, 61), tr2 = trail(S, 2600, "#7dd3fc", 0.85, 61);
-  let b1 = null, b2 = null, bf = null, m1 = 36, m2 = 29, Mt = 65, eta = 0.25, Lg = 96, tM = 3.2e-4, a0 = 16, tau0 = 1, tauM = 1.25, thc = 0, k = 1, t = 0, st = "ready", a = 16, th = 0, fin = null, dirty = 0, pts = [], lastT = 0, Tm = null;
+  let b1 = null, b2 = null, bf = null, m1 = 36, m2 = 29, Mt = 65, eta = 0.25, Lg = 96, tM = 3.2e-4, a0 = 16, tau0 = 1, tauM = 1.25, thc = 0, k = 1, t = 0, st = "ready", a = 16, th = 0, fin = null, dirty = 0, pts = [], lastT = 0, Tm = null, pend = false;
+  /* Масс солиход өмнөх хосын цэгүүд саарал цуваанд үлдэнэ (тохируулга зөвхөн одоогийн хосынх); явж буй нийлэлт дуусахад нь хүлээнэ. */
+  function park() { for (const p of pts) X.plot(1, n3(p[0], 4), n3(p[1], 4)); pts = []; pend = false; X.plotSet(0, []); }
   const shadow = (b, rs) => { const m = new T.Mesh(new T.SphereGeometry(1, 28, 18), new T.MeshBasicMaterial({ color: 0x000000, transparent: true })); m.scale.setScalar(rs * 2.55); m.renderOrder = 22; b.g.add(m); };
   const mk = (kk, n, rs) => { const b = S.blackHole({ k: kk, n, rs, disk: false, ro: 10, steps: 120 }); if (!S.lo) shadow(b, rs); return b; };
   S.clock.text = () => (st === "merged" ? "Нийлсэн · " : "") + "t = " + tf(Math.min(t, tau0 - tauM) * tM) + " · удаашруулалт ×" + fmt.num(1 / (k * tM), 2);
@@ -179,12 +181,12 @@ MODES.m02 = { title: "Хар нүхний мөргөлдөөн", scene: { unit: 
     steps: ["Хоёр хар нүхний масс, эхний зайг сонго.", "«Эхлүүлэх»-ийг дарж мушгиран ойртохыг ажигла: тойрох үе богиносож, долгион чангарна.", "Нийлэхэд хугацаа, эцсийн масс, цацарсан энерги хүснэгтэд бүртгэгдэнэ.", "Явцын дунд «Тойрох үе хэмжих»-ээр T-г хэмжиж Кеплерийн хуулиар нийт массыг шалга.", "Ижил масстайгаар эхний зайг 3-аас доошгүй өөр утгаар давтаж, графикийн налуугаас t ∝ a⁴-ийг батал."],
     params: [{ k: "m1", n: "Масс m₁", u: "M☉", min: 5, max: 80, step: 1, v: 36 }, { k: "m2", n: "Масс m₂", u: "M☉", min: 5, max: 80, step: 1, v: 29 }, { k: "a0", n: "Эхний зай a₀ (rₛ нийт)", u: "rₛ", min: 4, max: 10, step: 0.5, v: 7 }],
     actions: [{ k: "go", n: "Эхлүүлэх", pri: true, icon: "play" }, { k: "pause", n: "Түр зогсоох", icon: "stop" }, { k: "per", n: "Тойрох үе хэмжих", icon: "timer" }],
-    chart: { x: "lg a₀ (км)", y: "lg t (мс)", type: "scatter", fit: true, series: [{ n: "нийлэх хугацаа", c: "#f97316" }] },
+    chart: { x: "lg a₀ (км)", y: "lg t (мс)", type: "scatter", fit: true, series: [{ n: "нийлэх хугацаа", c: "#f97316" }, { n: "өмнөх масстай хос", c: "#94a3b8" }] },
     cols: ["m₁ + m₂, M☉", "a₀, км", "t нийлэх, мс", "M эцсийн, M☉", "E, M☉c²", "a*"],
-    reset() { pts = []; dirty = 0; build(); },
-    onParam(kk) { if (kk !== "a0" && pts.length) { pts = []; X.plotClear(); } if (st === "run" || st === "pause") { X.note("Шинэ утга дараагийн «Эхлүүлэх»-ээр хэрэгжинэ."); return; } dirty = 0.35; X.step(0); },
+    reset() { pts = []; pend = false; dirty = 0; build(); },
+    onParam(kk) { if (kk !== "a0" && pts.length) { if (st === "run" || st === "pause") pend = true; else park(); } if (st === "run" || st === "pause") { X.note("Шинэ утга дараагийн «Эхлүүлэх»-ээр хэрэгжинэ."); return; } dirty = 0.35; X.step(0); },
     onAction(kk) {
-      if (kk === "go") { dirty = 0; build(2 * +X.p.a0 === a0 && +X.p.m1 + +X.p.m2 === Mt); st = "run"; X.step(1); return; }
+      if (kk === "go") { if (pend) park(); dirty = 0; build(2 * +X.p.a0 === a0 && +X.p.m1 + +X.p.m2 === Mt); st = "run"; X.step(1); return; }
       if (kk === "pause") { if (st === "run") { st = "pause"; X.act("pause", { n: "Үргэлжлүүлэх" }); } else if (st === "pause") { st = "run"; X.act("pause", { n: "Түр зогсоох" }); } else X.note("Эхлээд «Эхлүүлэх»-ийг дар."); return; }
       if (st === "merged") { X.note("Хар нүхнүүд нийлчихсэн. Дахин эхлүүл."); return; }
       const Ts = TAU * Math.pow(a, 1.5) * tM * (1 + SP.gauss(S.rnd) * 0.01), am = a * Lg * 1e3; Tm = { T: Ts, M: 4 * Math.PI * Math.PI * am ** 3 / (C.G * Ts * Ts) / C.Msun }; card(); X.step(3);
@@ -240,7 +242,7 @@ MODES.m03 = { title: "Нейтрон одны бүтэц", scene: { unit: 1000, 
   const pv = new T.Vector3(), pm = S.mark(pv, "Зонд", { color: "#fde68a" });
   const lv = [0, 1, 2, 3].map(() => new T.Vector3()), lm = NSL.map((l, i) => S.mark(lv[i], l[0], { color: "#ffffff" }));
   S.line([[-10.6, -16.5, 10.6], [10.6, -16.5, -10.6]], { color: "#e2e8f0", opacity: 0.8 }); S.line([[-10.6, -17.2, 10.6], [-10.6, -15.8, 10.6], [10.6, -15.8, -10.6], [10.6, -17.2, -10.6]], { color: "#e2e8f0", opacity: 0.8, segments: true }); S.mark(new T.Vector3(0, -18, 0), "Улаанбаатар хотын өргөн ≈ 30 км", { color: "#e2e8f0" });
-  let md = nsModel(1.4), seen = {}, nrow = 0, scan = null, dropR = null;
+  let md = nsModel(1.4), seen = {}, nrow = 0, scan = null, dropR = null, PD = new Map();   // ρ(гүн) — гүнээр эрэмбэлсэн цуваа (гар хэмжилт ба скан зигзаггүй)
   const disp = (r) => { const cF = X.p.ex ? Math.min(0.36, 4 * md.dR / md.R) : md.dR / md.R; return r >= md.Rc ? 1 - cF * (md.R - r) / md.dR : (1 - cF) * r / md.Rc; };
   const depth = () => clamp(md.R * Math.pow(clamp(+X.p.d, 0, 100) / 100, 2.5), 0.001, md.R);
   function card() { S.card("<h5>" + fmt.num(md.M, 3) + " M☉ нейтрон од</h5><table><tr><td>Радиус R</td><td>" + fmt.num(md.R, 4) + " км</td></tr><tr><td>rₛ = 2GM/c²</td><td>" + fmt.num(md.rs, 3) + " км</td></tr><tr><td>Царцдасын зузаан</td><td>" + fmt.num(md.dR, 3) + " км</td></tr><tr><td>Төвийн нягт</td><td>" + fmt.num(md.rhoc / RHO0, 3) + " ρ₀</td></tr><tr><td>Гадаргын g</td><td>" + fmt.sci(md.gs, 3) + " м/с²</td></tr><tr><td>Зугтах хурд</td><td>" + fmt.num(Math.sqrt(md.rs / md.R), 3) + " c</td></tr>" + (dropR ? "<tr><td>1 м-ээс унах хугацаа</td><td>" + tf(dropR.t) + "</td></tr><tr><td>Буух хурд</td><td>" + fmt.num(dropR.v / 1e3, 4) + " км/с</td></tr>" : "") + "</table><small>" + (dropR ? "1 кг биеийн цохилтын энерги ≈ " + fmt.num(dropR.E / 4.184e9, 3) + " т тротил" : "ρ₀ = 2.8×10¹⁴ г/см³ — атомын цөмийн нягт") + "</small>"); }
@@ -262,11 +264,11 @@ MODES.m03 = { title: "Нейтрон одны бүтэц", scene: { unit: 1000, 
     actions: [{ k: "rec", n: "Бүртгэх", pri: true, icon: "plus" }, { k: "scan", n: "Төв рүү буулгах", icon: "play" }, { k: "drop", n: "Унагах (1 м)", icon: "drop" }],
     chart: { x: "lg гүн (м)", y: "ρ, г/см³", type: "both", logy: true, series: [{ n: "хэмжилт", c: "#f59e0b" }], lines: [{ y: RHO0, n: "цөмийн нягт ρ₀", c: "#e11d48" }, { y: 4.3e11, n: "нейтрон дуслах", c: "#0ea5e9" }] },
     cols: ["Гүн, км", "Давхарга", "ρ, г/см³", "g, ×10¹² м/с²", "m(r), M☉"],
-    reset() { seen = {}; nrow = 0; scan = null; dropR = null; md = nsModel(+X.p.M); upd(); card(); S.frame({ center: [0, -2, 0], w: 44, h: 38, dir: [-1, 0.42, -1] }, 0); },
-    onParam(k) { if (k === "M") { md = nsModel(+X.p.M); dropR = null; card(); X.clearRows(); X.plotClear(); seen = {}; nrow = 0; X.step(0); } upd(); },
+    reset() { seen = {}; PD.clear(); nrow = 0; scan = null; dropR = null; md = nsModel(+X.p.M); upd(); card(); S.frame({ center: [0, -2, 0], w: 44, h: 38, dir: [-1, 0.42, -1] }, 0); },
+    onParam(k) { if (k === "M") { md = nsModel(+X.p.M); dropR = null; card(); X.clearRows(); X.plotClear(); PD.clear(); seen = {}; nrow = 0; X.step(0); } upd(); },
     onAction(k) {
       if (k === "rec") { const dp = depth(), r = md.R - dp, rho = md.rho(r) * (1 + SP.gauss(S.rnd) * 0.02), ly = md.layer(r);
-        X.row([n3(dp, 3), NSL[ly][0], fmt.sci(rho, 3), n3(md.g(r) / 1e12, 3), n3(md.menc(r), 3)]); X.plot(0, n3(Math.log10(dp * 1e3), 3), n3(rho, 3)); seen[ly] = 1; nrow++; if (nrow >= 6) X.step(1);
+        X.row([n3(dp, 3), NSL[ly][0], fmt.sci(rho, 3), n3(md.g(r) / 1e12, 3), n3(md.menc(r), 3)]); PD.set(n3(Math.log10(dp * 1e3), 3), n3(rho, 3)); X.plotSet(0, [...PD].sort((a, b) => a[0] - b[0])); seen[ly] = 1; nrow++; if (nrow >= 6) X.step(1);
         if (nrow >= 6 && Object.keys(seen).length >= 3) { X.step(2); X.result("Нягт гадаргаас дотогш эхний ≈ " + fmt.num(md.dR, 2) + " км-т (царцдас) <b>10 зэрэг дарааллаар</b> өсөөд, цөмд бараг тогтмол <b>(1–" + fmt.num(md.rhoc / RHO0, 2) + ")·ρ₀</b> болно. ≈ " + fmt.num(0.3 * md.dR * 1e3, 2) + " м гүнд ρ ≈ 4.3×10¹¹ г/см³ — нейтрон дуслах цэг; царцдасын ёроолд ρ ≈ 1.4×10¹⁴ г/см³-д цөмүүд уусаж нейтроны шингэн үүснэ. " + fmt.num(md.M, 2) + " M☉ одны төвд 1 см³ бодис <b>" + fmt.sci(md.rhoc * 1e-6, 2) + " тонн</b>. Одны радиус " + fmt.num(md.R, 3) + " км нь rₛ = " + fmt.num(md.rs, 3) + " км-ээс ердөө " + fmt.num(md.R / md.rs, 2) + " дахин том — хар нүх болоход тун ойр."); }
         return; }
       if (k === "scan") { if (!X.p.cut) X.setParam("cut", true); scan = { v: Math.min(+X.p.d, 99) }; return; }

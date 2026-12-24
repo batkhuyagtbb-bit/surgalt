@@ -400,9 +400,12 @@ MODES.m02 = { title: "Экваторын координатын систем", s
   const hourC = cs.arc(cs.g, 49, "#f472b6", 0.75), aArc = cs.arc(cs.g, 65, "#fde047", 1), tArc = cs.arc(cs.g, 65, "#22d3ee", 1), dArc = cs.arc(cs.g, 25, "#f472b6", 1);
   const mA = cs.mark("g", (o) => cs.eq(raD / 2, -0.035, o, 1.0), "α", "#fde047"), mTt = cs.mark("g", (o) => cs.eq(lst - H / 2, 0.035, o, 0.97), "t", "#22d3ee"), mD = cs.mark("g", (o) => cs.eq(raD + 0.03, decD / 2, o, 1.0), "δ", "#f472b6");
   const tv = new T.Vector3(), o1 = {}, o2 = {};
-  let ti = -1, lst = 0, H = 0, raD = 0, decD = 0, yrs = 0, sweep = null, nRow = 0, close = false; const recT = {}, recY = {};
+  let ti = -1, lst = 0, H = 0, raD = 0, decD = 0, yrs = 0, sweep = null, nRow = 0, close = false, RP = {}; const recT = {}, recY = {};
+  /* Бүртгэсэн цэгүүд од бүрээр хадгалагдаж онаар эрэмбэлэгдэнэ (зигзаггүй); одоо сонгосон одных цуваа 1-д. */
+  const plotRec = () => { const m = RP[X.p.star]; X.plotSet(1, m ? [...m].sort((a, b) => a[0] - b[0]) : []); };
   const tname = () => NAMED[X.p.star] || X.p.star, pd = () => PI / 2 - decD;
-  function coords() { yrs = (+X.p.yr || 2000) - 2000; cs.setEpoch(yrs); if (ti >= 0) { precess(cs.data.ra[ti], cs.data.dec[ti], yrs, o1); raD = o1.ra; decD = o1.dec; } }
+  // «|| 2000» нь 0 онд 2000-ыг авч муруйд үсрэлт гаргадаг байсан
+  function coords() { yrs = (Number.isFinite(+X.p.yr) ? +X.p.yr : 2000) - 2000; cs.setEpoch(yrs); if (ti >= 0) { precess(cs.data.ra[ti], cs.data.dec[ti], yrs, o1); raD = o1.ra; decD = o1.dec; } }
   function setStar() { ti = cs.find(X.p.star); if (ti >= 0) { cs.eq(cs.data.ra[ti], cs.data.dec[ti], sl, 1.0); ret.aim(sl); mS.set("◎ " + tname()); } const b = ti >= 0; ret.show(b); mS.show(b); coords(); upd(); }
   function upd() {
     lst = lstOf(S.clock.jd, UB.lon); cs.setFrame(UB.lat, lst, QI); earth.spin(SP.gmst(S.clock.jd)); geoEcl("sun", S.clock.jd, o2); ecl2eq(o2.lon, o2.lat, o2); cs.wEq(o2.ra, o2.dec, sun.pos, 0.93);
@@ -427,15 +430,15 @@ MODES.m02 = { title: "Экваторын координатын систем", s
     actions: [{ k: "rec", n: "Координатыг бүртгэх", pri: true, icon: "plus" }, { k: "sweep", n: "26 000 жилийг гүйлгэх", icon: "play" }, { k: "view", n: "Одыг ойроос / бүтнээр харах", icon: "eye" }],
     chart: { x: "Он", y: "Тэнгэрийн туйл хүртэлх зай, °", type: "both", series: [{ n: "Прецессийн гүйлгээ", c: "#f59e0b" }, { n: "Бүртгэсэн", c: "#e11d48" }], lines: [{ y: 0, n: "Туйл", c: "#60a5fa" }] },
     cols: ["Он", "Од", "LST", "t", "α", "δ", "Туйл хүртэл, °"],
-    reset() { S.clock.jd = SP.jdOf(2026, 12, 24, 14); S.clock.rate = +X.p.rate; sweep = null; nRow = 0; close = false; for (const k in recT) delete recT[k]; for (const k in recY) delete recY[k]; setStar(); card(); view(0); },
+    reset() { S.clock.jd = SP.jdOf(2026, 12, 24, 14); S.clock.rate = +X.p.rate; sweep = null; nRow = 0; close = false; RP = {}; for (const k in recT) delete recT[k]; for (const k in recY) delete recY[k]; setStar(); card(); view(0); },
     onParam(k, v) {
-      if (k === "rate") { S.clock.rate = +v; return; } if (k === "star") { X.plotClear(); setStar(); card(); if (close) view(0.8); return; } if (k === "yr") { coords(); upd(); card(); if (Math.abs(+v - 2000) > 1500) X.step(2); return; }
+      if (k === "rate") { S.clock.rate = +v; return; } if (k === "star") { X.plotSet(0, []); if (sweep) sweep = { u: 0, last: -1 }; plotRec(); setStar(); card(); if (close) view(0.8); return; } if (k === "yr") { coords(); upd(); card(); if (Math.abs(+v - 2000) > 1500) X.step(2); return; }
       if (k === "grid") { eqg.visible = !!v; for (const m of gm) m.show(v); return; } if (k === "hor") { hz.show(v); cs.ground.visible = zen.visible = !!v; return; }
     },
     onAction(k) {
       if (k === "view") { close = !close; view(1.2); return; } if (ti < 0) { X.note("Одны каталог ачаалагдаж байна…"); return; }
-      if (k === "sweep") { if (!sweep) { X.plotClear(); sweep = { u: 0, last: -1 }; } return; }
-      const nm = tname(); X.row([String(X.p.yr), nm, hm(lst), hmS(H), hm(raD), dg(decD), +(pd() * R2D).toFixed(2)]); X.plot(1, +X.p.yr, +(pd() * R2D).toFixed(2)); nRow++;
+      if (k === "sweep") { if (!sweep) { X.plotSet(0, []); sweep = { u: 0, last: -1 }; } return; }
+      const nm = tname(); X.row([String(X.p.yr), nm, hm(lst), hmS(H), hm(raD), dg(decD), +(pd() * R2D).toFixed(2)]); (RP[X.p.star] = RP[X.p.star] || new Map()).set(+X.p.yr, +(pd() * R2D).toFixed(2)); plotRec(); nRow++;
       (recT[nm + X.p.yr] || (recT[nm + X.p.yr] = [])).push(H); (recY[nm] || (recY[nm] = new Set())).add(+X.p.yr); if (recT[nm + X.p.yr].length >= 2) X.step(0); if (Object.keys(recY).length >= 2) X.step(1);
       if (nRow >= 4) { X.step(4); X.result("Нэг эринд одны <b>α, δ тогтмол</b>, харин <b>t = LST − α</b> Дэлхийн эргэлтээр цагт 15°-аар өснө — иймээс дурангийн хөтлөгч зөвхөн туйлын тэнхлэгийг эргүүлэхэд хангалттай. Гэвч эринг солиход α, δ өөрчлөгдөнө: туйл эклиптикийн туйлыг <b>23.44° радиустай тойргоор ≈ 25 800 жилд</b> тойрдог. МЭӨ 2800 оны орчим Тубан (Лууны α) туйлаас ≈ 0.2°-т байсан, одоо Алтан гадас 0.7°-т (2100 онд хамгийн ойр ≈ 0.5°), 14 000 онд Вега 5°-т ирнэ. Каталогийн координатыг заавал эринтэй нь (B1950, J2000) бичдэгийн учир энэ."); }
     },
@@ -645,7 +648,8 @@ MODES.m06 = { title: "Одны зай тооцоолох", scene: { unit: C.AU, 
   let st = list[0], pts = [], nextJd = 0, camp = null, away = false, nRow = 0, cx = null, drawT = 0, cur = { x: 0, y: 0 }, half = 1; const refs = []; { const r2 = SP.rng(99); for (let i = 0; i < 7; i++) refs.push([r2() * 2 - 1, r2() * 2 - 1, 0.5 + r2()]); }
   const sig = () => +X.p.sig || 0.02, pc = (s) => s.d / LY_PC;
   function offs(jd, out) { parFactor(st.lon, st.lat, SP.helio("earth", jd), o2); const p = 1 / pc(st); out.fx = o2.fx; out.fy = o2.fy; out.x = p * o2.fx; out.y = p * o2.fy; return out; }
-  function sample(jd) { const q = offs(jd, {}); q.jd = jd; q.mx = q.x + SP.gauss(rnd) * sig(); q.my = q.y + SP.gauss(rnd) * sig(); pts.push(q); if (pts.length > 60) pts.shift(); X.plot(0, +((jd - pts[0].jd) / 365.25).toFixed(3), +q.mx.toFixed(5)); X.plot(1, +((jd - pts[0].jd) / 365.25).toFixed(3), +q.my.toFixed(5)); }
+  function sample(jd) { const q = offs(jd, {}); q.jd = jd; q.mx = q.x + SP.gauss(rnd) * sig(); q.my = q.y + SP.gauss(rnd) * sig(); pts.push(q); if (pts.length > 60) pts.shift();   // гүйдэг цонх: x-ийг цонхны эхнээс дахин тооцож бүтэн зурна (эх цэг шилжихэд шугам үсрэхгүй)
+    const t0 = pts[0].jd, tx = (p) => +((p.jd - t0) / 365.25).toFixed(3); X.plotSet(0, pts.map((p) => [tx(p), +p.mx.toFixed(5)])); X.plotSet(1, pts.map((p) => [tx(p), +p.my.toFixed(5)])); }
   function solve() { const n = pts.length; if (n < 4) return null; let ax = 0, ay = 0, bx = 0, by = 0; for (const q of pts) { ax += q.fx; ay += q.fy; bx += q.mx; by += q.my; } ax /= n; ay /= n; bx /= n; by /= n; let sxx = 0, sxy = 0; for (const q of pts) { sxx += (q.fx - ax) ** 2 + (q.fy - ay) ** 2; sxy += (q.fx - ax) * (q.mx - bx) + (q.fy - ay) * (q.my - by); } if (sxx < 0.2) return null; return { p: sxy / sxx, sp: sig() / Math.sqrt(sxx), n, span: (pts[n - 1].jd - pts[0].jd) / 365.25 }; }
   function setStar() { st = list.find((s) => s.k === X.p.star) || list[0]; pts = []; nextJd = S.clock.jd; camp = null; X.plotClear(); half = Math.max(1.45 / pc(st), 5 * sig()) * 1.15;
     cx = cardCv(S, "<h5>" + esc(st.n) + "</h5><table>" + row2("Спектрийн анги", esc(st.sp)) + row2("Харагдах хэмжээ V", sgn(st.V, 2)) + row2("Эклиптикийн өргөрөг β", dg(st.lat, 1)) + "</table><small>Дурангийн талбай (хойд тал дээшээ, эклиптикийн дагуу хэвтээ). Цагаан — одны одоогийн байрлал, шар цэгүүд — хэмжилтүүд.</small>", 226, 150); draw(); lines(); }
@@ -729,7 +733,7 @@ MODES.m07 = { title: "Гэрлийн жил ба парсек", scene: { unit: 1
   const theta = () => Math.atan(1 / dAU) / ASEC, tname = (k) => (TG7.find((q) => q[0] === k) || TG7[0])[1];
   function setProbe() { dAU = Math.pow(10, +X.p.lgd); const d = dAU * AUu; probe.pos.set(0, d, 0); probe.setR(Math.max(0.6, d * 0.0025)); probe.mesh.visible = false; pmod.scale.setScalar(probe.r * 0.42); const p = needle.geometry.attributes.position; needle.position.copy(probe.pos); p.setXYZ(1, 0, -d, 0); p.needsUpdate = true; if (atProbe) pview(0); }
   function pview(sec) { const k = probe.r * 14; S.view({ focus: probe, pos: [0.3 * k, 0.9 * k, 0.36 * k], target: [0.13 * k, -0.1 * k, 0.15 * k] }, sec, sec === 0); }
-  function row(name, dU, tS) { const au = dU / AUu, ly = dU / LYu, pcv = ly / LY_PC; X.row([name, fmt.num(au, 4), fmt.time(tS, 4), fmt.num(ly, 4), fmt.num(pcv, 4), arcFmt(Math.atan(1 / au) / ASEC)]); X.plot(0, +lg(au).toFixed(3), +lg(tS).toFixed(3)); nRow++; got.add(name);
+  function row(name, dU, tS) { if (got.has(name)) { X.note("«" + name + "» хүснэгтэд бүртгэгдсэн — өөр бай эсвэл зондын өөр зай сонго."); return; } const au = dU / AUu, ly = dU / LYu, pcv = ly / LY_PC; X.row([name, fmt.num(au, 4), fmt.time(tS, 4), fmt.num(ly, 4), fmt.num(pcv, 4), arcFmt(Math.atan(1 / au) / ASEC)]); X.plot(0, +lg(au).toFixed(3), +lg(tS).toFixed(3)); nRow++; got.add(name);
     if (nRow >= 4) X.result("Гэрэл секундэд 299 792 км туулна: Нарнаас Дэлхийд <b>8 мин 19 с</b>, Далайн ванд 4 цаг гаруй, хамгийн ойрын од Проксимад <b>4.24 жил</b> явна. Иймээс оддын зайг гэрлийн туулсан хугацаагаар — <b>гэрлийн жил</b>-ээр (9.461×10¹² км = 63 241 а.н.) хэмжинэ. График дээр lg t нь lg d-ээс 1 налуутай шулуун — хурд нь тогтмол c. Харин одон орон судлаачид зайг параллаксаар хэмждэг тул <b>парсек</b>-ийг илүүд үзнэ: 1 а.н. яг 1″ өнцгөөр харагдах зай, <b>1 пк = 206 265 а.н. = 3.2616 г.ж.</b> Зондыг холдуулахад өнцөг зайтай урвуу пропорциональ буурч, 1″ болоход Нарны аймаг бүхэлдээ нэг цэг болон харагдана. Тэнгэрт харагдаж буй одны гэрэл хэдэн жил, хэдэн зуун жилийн өмнө гарсан — бид өнгөрсөн цагийг харж байна."); }
   S.nav.onSelect = (b) => { if (b && b.data && b.kind !== "star") S.cardFor(b); };
   return {

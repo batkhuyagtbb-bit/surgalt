@@ -1085,14 +1085,15 @@ MODES.m12 = { title: "Усны ул мөр", scene: { unit: 1e6, sky: { mw: 0.5 
       { k: "marks", n: "Усны ул мөртэй газрууд", bool: true, v: true },
     ],
     actions: [{ k: "rec", n: "Бүртгэх", pri: true, icon: "plus" }, { k: "view", n: "Харах өнцгийг солих", icon: "eye" }],
-    chart: { x: "Усны түвшин, км (MOLA)", y: "Усан дор орсон талбай, %", type: "line", series: [{ n: "Хэмжилт", c: "#2563eb" }, { n: "Гипсометрийн муруй (бүх хотгор)", c: "#94a3b8" }] },
+    chart: { x: "Усны түвшин, км (MOLA)", y: "Усан дор орсон талбай, %", type: "line", series: [{ n: "Хэмжилт (хойд далай)", c: "#2563eb" }, { n: "Гипсометрийн муруй (бүх хотгор)", c: "#94a3b8" }, { n: "Хэмжилт (бүх хотгор)", c: "#d97706" }] },
     cols: ["Түвшин, км", "Арга", "Талбай, %", "Талбай, сая км²", "Эзэлхүүн, сая км³", "GEL, м", "Хамгийн гүн, км"],
     reset() { recs = []; vi = 0; hyp = null; preset(MO_PRE[X.p.pre] ? X.p.pre : "deu"); view(0); },
     onParam(k) { if (k === "pre") { preset(X.p.pre); X.step(0); } else { apply(); if (k === "mode") X.step(3); } },
     onAction(k) {
       if (k === "view") { vi++; view(1.4); return; }
       const L = lvl(); X.row([+L.toFixed(2), north() ? "хойд далай" : "бүх хотгор", +(st.f * 100).toFixed(1), +((st.f * MARS_AREA) / 1e6).toFixed(1), +(st.V / 1e6).toFixed(2), +st.gel.toFixed(0), +st.dmax.toFixed(2)]);
-      recs.push([+L.toFixed(2), +(st.f * 100).toFixed(1)]); recs.sort((a, b) => a[0] - b[0]); X.plotSet(0, recs); X.step(1);
+      recs.push([+L.toFixed(2), +(st.f * 100).toFixed(1), north() ? 0 : 2]); recs.sort((a, b) => a[0] - b[0]);   // арга бүр тусдаа муруй (0 — хойд далай, 2 — бүх хотгор)
+      for (const s of [0, 2]) X.plotSet(s, recs.filter((r) => r[2] === s).map((r) => [r[0], r[1]])); X.step(1);
       if (recs.length >= 4) { if (!hyp) { hyp = []; for (let q = -8; q <= 4.01; q += 0.5) hyp.push([q, +(flood(q, false, false)[0] * 100).toFixed(1)]); flood(lvl(), north(), false); } X.plotSet(1, hyp); X.step(4);
         X.result("<b>Эртний далайн хэмжээ:</b> Дейтеронилийн эрэг (−3.79 км) хүртэл дүүргэхэд хойд тал нэг том далай болж гадаргын ≈ " + (flood(-3.79, true, false)[0] * 100).toFixed(0) + " %-ийг эзэлнэ; эзэлхүүн нь хэдэн арван сая км³ — Дэлхийн далайн (1 335 сая км³) хэдхэн хувь, гаригийг жигд бүрхвэл хэдэн зуун метр зузаан давхарга. Арес, Касей зэрэг үерийн сувгууд яг энэ савны зах руу цутгадаг. Өнөөдөр туйлын мөсөнд ердөө ≈ 20 м давхаргын ус үлдсэн: бусад нь соронзон орноо алдсаны дараа нарны салхинд хийсэж сансарт алдагдсан эсвэл хөрсний гүнд хөлдсөн. Гипсометрийн муруйн хоёр шат — нам хойд тал ба өндөр өмнөд өндөрлөг — «дихотоми»-г харуулна."); flood(lvl(), north(), true); }
     },

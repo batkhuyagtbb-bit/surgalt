@@ -56,10 +56,10 @@ vec3 worley(vec3 p){ vec3 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0, 
 // ойрын харагдац (uDet → 1): зөөлөн ирмэгтэй гүдгэр грануль, өргөн бараан суваг, грануль доторх ширхэглэг, «дэлбэрч буй» том гранулын бараан төв, суваг дахь тод цэгүүд
 float gran(vec3 p){ vec3 p0 = p; p += 0.34 * (vec3(vnoise(p * 1.9), vnoise(p * 1.9 + 31.0), vnoise(p * 1.9 + 67.0)) - 0.5); vec3 w = worley(p); float e = w.y - w.x;
   float gfar = smoothstep(0.0, 0.2, e) * (0.52 + 0.42 * w.z + 0.34 * (1.0 - w.x)); if (uDet < 0.01) return gfar;
-  float soft = smoothstep(0.012, 0.36, e), dome = 1.0 - 0.6 * w.x * w.x, tex = fbm(p0 * 4.7 + vec3(w.z * 9.0, uTime * 0.04, 0.0));
+  float soft = smoothstep(0.01, 0.24, e), dome = 1.0 - 0.6 * w.x * w.x, tex = fbm(p0 * 4.7 + vec3(w.z * 9.0, uTime * 0.04, 0.0));
   float nr = soft * (0.72 + 0.36 * w.z) * (0.74 + 0.5 * dome) * (0.8 + 0.4 * tex);
   nr *= 1.0 - 0.3 * smoothstep(0.6, 0.92, w.z) * (1.0 - smoothstep(0.0, 0.3, w.x));
-  nr += 0.55 * (1.0 - smoothstep(0.0, 0.12, e)) * smoothstep(0.7, 0.88, vnoise(p0 * 5.3 + 3.0));
+  nr += 0.3 * (1.0 - smoothstep(0.0, 0.1, e)) * smoothstep(0.68, 0.9, vnoise(p0 * 2.6 + 3.0));
   return mix(gfar, nr, uDet); }
 void main(){ vec3 o = normalize(vO);
   if (uCut > 0.0) { float az = atan(vO.z, vO.x); if (az > 0.0 && az < uCut) discard; }
@@ -150,11 +150,15 @@ MODES.m01 = { title: "Нарны дотоод бүтэц", scene: { unit: 1e6, s
     const z = zoneOf(r); if (z.k !== curZone) { curZone = z.k; fu.uHi.value.set(z.a, z.k === "phot" ? 1.2 : z.b);
       S.card("<h5>" + esc(z.n) + "</h5><table><tr><td>Хязгаар</td><td>" + z.a.toFixed(3) + " – " + Math.min(1, z.b).toFixed(3) + " R</td></tr><tr><td>Зузаан</td><td>" + fmt.num((Math.min(1, z.b) - z.a) * B.sun.r, 3) + " км</td></tr><tr><td>Температур</td><td>" + tStr(smT(z.a)) + " → " + tStr(smT(Math.min(1, z.b))) + "</td></tr></table><small>" + esc(z.tr) + "</small>"); }
   }
+  /* Графикийн цэгийг r-ээр эрэмбэлж, давхардлыг арилгаж хадгална — давтан бүртгэл/шумбалт нэг муруй зурна (зигзаг үгүй). */
+  const PT = new Map(), PD = new Map();
+  function addPt(r) { const x = +r.toFixed(3); PT.set(x, +(smT(r) / 1e6).toPrecision(3)); if (smD(r) > 1e-4) PD.set(x, +smD(r).toPrecision(3));
+    const srt = (m) => [...m].sort((a, b) => a[0] - b[0]); X.plotSet(0, srt(PT)); X.plotSet(1, srt(PD)); }
   function record(r) {
     const key = r.toFixed(2); if (seen.has(key)) { X.note("r = " + key + " R-д аль хэдийн хэмжсэн. Зондоо өөр гүнд аваач."); return; } seen.add(key);
     const z = zoneOf(r), Tk = smT(r), d = smD(r); zones.add(z.k);
     X.row([key, z.n, Tk >= 1e6 ? +(Tk / 1e6).toFixed(2) + " сая" : fmt.num(Tk, 3), d >= 0.01 ? +d.toPrecision(3) : fmt.sci(d, 2), fmt.sci(smP(r), 2), +(smM(r) * 100).toFixed(1)]);
-    X.plot(0, +key, +(Tk / 1e6).toPrecision(3)); if (d > 1e-4) X.plot(1, +key, +d.toPrecision(3)); X.step(2);
+    addPt(r); X.step(2);
     if (seen.size >= 6 && zones.size >= 3) { X.step(3); X.step(4); X.result("Нарны төвд <b>15.7 сая K</b>, нягт <b>152 г/см³</b> (алтнаас 8 дахин нягт), даралт ≈ 2.3×10¹⁶ Па. Гадагшлах тусам бүгд огцом буурна: цөм (0–0.25 R) Нарны эзэлхүүний ердөө 1.6%-ийг эзлэх ч массын тал орчмыг агуулна. 0.713 R-ээс дээш хий хэт тунгалаг биш болж, энерги <b>конвекцээр</b> зөөгдөнө; гадарга дээр T ердөө 5 772 K."); }
   }
   return {
@@ -167,13 +171,13 @@ MODES.m01 = { title: "Нарны дотоод бүтэц", scene: { unit: 1e6, s
     actions: [{ k: "rec", n: "Бүртгэх", pri: true, icon: "plus" }, { k: "dive", n: "Зондыг шумбуулах", icon: "arrow" }],
     chart: { x: "r / R", y: "T (сая K) · ρ (г/см³)", type: "both", logy: true, series: [{ n: "T, сая K", c: "#e11d48" }, { n: "ρ, г/см³", c: "#2563eb" }] },
     cols: ["r / R", "Давхарга", "T, K", "ρ, г/см³", "P, Па", "M(r), %"],
-    reset() { seen = new Set(); zones = new Set(); dive = 0; lastRow = lastPl = -1; curZone = ""; setCut(); setProbe(); S.frame({ focus: "core", center: [0, 0, 0], w: 2.25 * R, h: 2.1 * R, dir: [Math.cos(cut * 0.34), 0.3, Math.sin(cut * 0.34)] }, 0); },
+    reset() { seen = new Set(); zones = new Set(); PT.clear(); PD.clear(); dive = 0; lastRow = lastPl = -1; curZone = ""; setCut(); setProbe(); S.frame({ focus: "core", center: [0, 0, 0], w: 2.25 * R, h: 2.1 * R, dir: [Math.cos(cut * 0.34), 0.3, Math.sin(cut * 0.34)] }, 0); },
     onParam(k, v) { if (k === "r") { setProbe(); X.step(1); } else if (k === "cut") setCut(); else if (k === "lab") { for (const q of zt) q.mk?.show(!!v); tmk.show(!!v); } },
     onAction(k) { if (k === "rec") record(clamp(+X.p.r, 0, 1)); else { dive = 1; lastRow = lastPl = 99; X.setParam("r", 1); setProbe(); X.note("Зонд фотосферээс төв рүү шумбаж байна…"); } },
     tick(dt) {
       sf.u.uTime.value = S.t; sf.lod(S.V.camera.position.distanceTo(S.root.position), R);
       if (dive) { const r = Math.max(0, +X.p.r - dt * 0.17); X.setParam("r", +r.toFixed(3)); setProbe(); const i = Math.floor(r * 10 + 1e-6);
-        const pl = Math.floor(r * 50); if (pl !== lastPl) { lastPl = pl; if (!seen.has(r.toFixed(2))) { X.plot(0, +r.toFixed(3), +(smT(r) / 1e6).toPrecision(3)); if (smD(r) > 1e-4) X.plot(1, +r.toFixed(3), +smD(r).toPrecision(3)); } }
+        const pl = Math.floor(r * 50); if (pl !== lastPl) { lastPl = pl; if (!seen.has(r.toFixed(2))) addPt(r); }
         if (i < lastRow) { lastRow = i; record((i + 1) / 10 > 1 ? 1 : +((i + 1) / 10).toFixed(2)); }
         if (r <= 0) { dive = 0; X.setParam("r", 0); setProbe(); record(0); X.step(3); } }
     },
@@ -655,7 +659,7 @@ MODES.m09 = { title: "Нарны соронзон орон", scene: { unit: 1e6,
   }
   function probe() { const lat = clamp(+X.p.lat, -90, 90), st = cycState(t); mn.set(0, Math.sin(lat * D2R), Math.cos(lat * D2R)); mp.copy(mn).multiplyScalar(R * 1.004); mring.position.copy(mp); mring.quaternion.setFromUnitVectors(YV, mn); const b = Bat(st, lat); mmk.set("Соронзон хэмжигч: B = " + (b > 0 ? "+" : "") + b.toFixed(1) + " Гс"); }
   function record(ext) { const st = cycState(t); X.row([t.toFixed(1), ext || st.ph, (st.Bp > 0 ? "+" : "") + st.Bp.toFixed(1), Math.round(st.ssn), st.f > 0.05 ? (st.sgn > 0 ? "N (+)" : "S (−)") : "—", st.W.toFixed(1)]); X.step(2);
-    if (ext) { nExt++; if (nExt >= 2) X.step(3); if (nExt >= 4) { X.step(4); X.result("Толбоны тоо <b>≈ 11 жилийн</b> үетэй хэлбэлзэнэ, харин соронзон туйл нь максимум бүрийн үед <b>урвадаг</b> тул анхны төлөвтөө <b>22 жилд</b> л буцна (Хэйлийн мөчлөг). Минимумд орон нь энгийн диполь (туйлд ≈ ±6 Гс); ялгаварт эргэлт хүчний шугамыг экваторын дагуу хэдэн арван удаа ороож тороид орон болгоно; хүчирхэгжсэн хоолой гадаргад хөвж гарч <b>хос толбо</b> үүсгэнэ (толбонд ≈ 3 000 Гс). Тэргүүлэх толбоны туйл хойд, өмнөд хагаст эсрэг бөгөөд мөчлөг бүрд солигдоно (Хэйлийн хууль); толбууд мөчлөгийн явцад 30°-аас экватор руу шилжинэ (Шпөрерийн хууль)."); } } }
+    if (ext) { nExt++; if (nExt >= 2) X.step(3); if (nExt >= 4) { X.step(4); X.result("Толбоны тоо <b>≈ 11 жилийн</b> үетэй хэлбэлзэнэ, харин соронзон туйл нь максимум бүрийн үед <b>урвадаг</b> тул анхны төлөвтөө <b>22 жилд</b> л буцна (Хейлийн мөчлөг). Минимумд орон нь энгийн диполь (туйлд ≈ ±6 Гс); ялгаварт эргэлт хүчний шугамыг экваторын дагуу хэдэн арван удаа ороож тороид орон болгоно; хүчирхэгжсэн хоолой гадаргад хөвж гарч <b>хос толбо</b> үүсгэнэ (толбонд ≈ 3 000 Гс). Тэргүүлэх толбоны туйл хойд, өмнөд хагаст эсрэг бөгөөд мөчлөг бүрд солигдоно (Хейлийн хууль); толбууд мөчлөгийн явцад 30°-аас экватор руу шилжинэ (Шпөрерийн хууль)."); } } }
   S.clock.text = () => "Мөчлөгийн он: " + t.toFixed(1);
   return {
     goal: "Нарны <b>соронзон орон</b> 11 жилд хэрхэн өөрчлөгдөж, 22 жилд бүтэн эргэдгийг (Бабкокийн загвар) судална: диполь орны шугам ялгаварт эргэлтээр ороогдож, хос толбо болон гадаргад гарч, туйл урвахыг ажиглан туйлын орон, толбоны тоо, тэргүүлэх толбоны туйлыг минимум, максимум бүрд бүртгэнэ.",
